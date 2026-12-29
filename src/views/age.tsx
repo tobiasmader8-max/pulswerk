@@ -1,4 +1,3 @@
-import { ChevronRight } from "lucide-react";
 import { useId } from "react";
 import { AGE_NIGHTS, bodyAge, goal, limits, yearsOf, type AgeId, type BodyAge } from "../lib/age";
 import { dateShort, num, span } from "../lib/format";
@@ -23,7 +22,7 @@ function shell(i: number, count: number, turn: number) {
 }
 const LAYERS = [Array.from({ length: 22 }, (_, i) => shell(i, 22, 1)), Array.from({ length: 16 }, (_, i) => shell(i, 16, -1))];
 
-function Orb({ mood, className, small = false }: { mood: Mood; className: string; small?: boolean }) {
+function Orb({ mood, className }: { mood: Mood; className: string }) {
   const id = useId(), [a, b, c] = TONES[mood];
   return (
     <svg viewBox="0 0 200 200" className={className} aria-hidden>
@@ -32,7 +31,7 @@ function Orb({ mood, className, small = false }: { mood: Mood; className: string
         <linearGradient id={`${id}l`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={c} /><stop offset="0.45" stopColor={a} /><stop offset="1" stopColor={b} /></linearGradient>
       </defs>
       <circle cx="100" cy="100" r="100" fill={`url(#${id}g)`} />
-      {LAYERS.map((list, n) => <g key={n} className={n ? "orb-back" : "orb"} fill="none" stroke={`url(#${id}l)`} strokeWidth={small ? 1.6 : 0.6} opacity={n ? 0.45 : 0.75}>{list.filter((_, i) => !small || i % 3 === 0).map((d) => <path key={d} d={d} />)}</g>)}
+      {LAYERS.map((list, n) => <g key={n} className={n ? "orb-back" : "orb"} fill="none" stroke={`url(#${id}l)`} strokeWidth={0.6} opacity={n ? 0.45 : 0.75}>{list.map((d) => <path key={d} d={d} />)}</g>)}
     </svg>
   );
 }
@@ -145,16 +144,5 @@ export function AgeView({ day, days, profile, go }: { day: Day; days: Map<DayKey
         <p className="mt-2">Der Alterungsfaktor zeigt, wie schnell sich dein Körperalter ändert, wenn du so weitermachst wie in den letzten 30 Tagen. Bei 1,0x altert es mit der Zeit, bei 0 bleibt es stehen, darunter sinkt es.</p>
         <p className="mt-2">Whoops Formel ist nicht öffentlich. Das hier ist eine eigene Schätzung und kann von Whoop abweichen. Kein medizinischer Befund.</p></details>
     </>
-  );
-}
-
-export function AgeCard({ day, days, profile, go }: { day: Day; days: Map<DayKey, Day>; profile: Profile; go: (to: string) => void }) {
-  const a = bodyAge(days, day.key, profile);
-  return (
-    <button type="button" className="mt-3 flex w-full items-center gap-4 rounded-2xl bg-panel p-4 text-left active:opacity-80" onClick={() => go("alter")}>
-      <span className="relative grid size-18 shrink-0 place-items-center"><Orb small mood={moodOf(a)} className="absolute inset-0 size-full" /><span className="figure relative text-xl">{a.age === null ? "–" : num(a.age, 1)}</span></span>
-      <span className="min-w-0 flex-1"><span className="block text-sm caps">Körperalter</span><span className="block text-soft">{a.delta !== null ? difference(a.delta) : profile.age === null ? "Trag dein Alter ein" : `${a.nights} von ${AGE_NIGHTS} Nächten`}</span>{a.pace !== null && <span className="block text-soft">Alterungsfaktor <b className="figure text-ink">{factor(a.pace)}</b></span>}</span>
-      <ChevronRight className="size-5 shrink-0 text-soft" aria-hidden />
-    </button>
   );
 }
