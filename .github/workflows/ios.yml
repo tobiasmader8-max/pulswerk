@@ -110,3 +110,17 @@ jobs:
             --notes "Nicht signiert. Installation mit Sideloadly, siehe README."
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # Neben der Installationsdatei liegen Bilder aus dem Simulator, mit Beispieldaten.
+  bilder:
+    needs: [release, simulator]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: simulator
+      - run: gh release upload "app-$GITHUB_RUN_NUMBER" ./*.png --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
