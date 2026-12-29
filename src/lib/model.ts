@@ -18,6 +18,8 @@ export type Sample = { kind: SampleKind; time: number; value: number };
 
 /** Zeit in Sekunden, Breite, Länge, Höhe in Metern, Genauigkeit in Metern. */
 export type TrackPoint = [time: number, lat: number, lon: number, alt: number | null, accuracy: number];
+/** Ein Satz beim Krafttraining. Bei Übungen mit dem eigenen Körper ist `weight` das Zusatzgewicht. */
+export type StrengthSet = { exercise: string; weight: number; reps: number };
 export type Workout = {
   id: string; sport: string; start: number; end: number;
   pauses: [number, number][];
@@ -28,6 +30,8 @@ export type Workout = {
   distance: number | null;
   /** Genauerer Name, wenn der Strap die Sportart kennt. */
   name?: string;
+  /** Von Hand eingetragene Sätze. */
+  sets?: StrengthSet[];
   /** Nur bei Aktivitäten vom Strap: seine eigene Messung. */
   strap?: { active: number | null; kcal: number | null };
 };
@@ -85,5 +89,5 @@ export const emptyData = (): Data => ({ minutes: new Minutes(), nights: [], samp
 
 /** Wochenziele: Schritte und Schlafminuten je Tag, Minuten in Zone 1 bis 3 und Krafteinheiten je Woche. */
 export type Plan = { steps: number; sleep: number; zone: number; strength: number };
-export type Profile = { age: number | null; weight: number | null; sex: "w" | "m" | null; maxHr: number | null; sleepGoal: number; plan: Plan; /** Untergrenzen der Zonen 1 bis 5, null heißt aus dem Höchstpuls berechnet. */ zones: number[] | null };
-export const DEFAULT_PROFILE: Profile = { age: null, weight: null, sex: null, maxHr: null, sleepGoal: 480, zones: null, plan: { steps: 8000, sleep: 420, zone: 120, strength: 2 } };
+export type Profile = { age: number | null; weight: number | null; sex: "w" | "m" | null; maxHr: number | null; sleepGoal: number; plan: Plan; /** Untergrenzen der Zonen 1 bis 5, null heißt aus dem Höchstpuls berechnet. */ zones: number[] | null; /** Gewünschte Aufstehzeit in Minuten ab Mitternacht, null heißt die übliche. */ wake: number | null };
+export const DEFAULT_PROFILE: Profile = { age: null, weight: null, sex: null, maxHr: null, sleepGoal: 480, zones: null, wake: null, plan: { steps: 8000, sleep: 420, zone: 120, strength: 2 } };

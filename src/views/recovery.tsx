@@ -1,3 +1,4 @@
+import { HabitCard } from "./habits";
 import { useState } from "react";
 import { clock, hours, num } from "../lib/format";
 import { bandOf, NIGHTS_NEEDED, type Day, type Factor } from "../lib/metrics";
@@ -25,7 +26,7 @@ function signal(id: SignalId, data: Data, from: number, to: number): Signal {
 }
 const factor = (d: Day, f: Factor) => d.recovery?.contributors.find((c) => c.factor === f) ?? null;
 
-export function RecoveryView({ day, days, data, today }: { day: Day; days: Map<DayKey, Day>; data: Data; today: boolean }) {
+export function RecoveryView({ day, days, data, today, go }: { day: Day; days: Map<DayKey, Day>; data: Data; today: boolean; go: (to: string) => void }) {
   const [chosen, setChosen] = useState<SignalId>("hrv"), r = day.recovery, s = day.sleep, score = r?.score ?? null, band = score === null ? null : bandOf(score);
   const past = before(days, day.key, 30).filter((d) => d.sleep), row = { day, past };
   const color = (id: SignalId) => { const c = factor(day, id); return c ? BAND_COLOR[bandOf(c.score)] : "var(--color-sleep)"; };
@@ -61,6 +62,7 @@ export function RecoveryView({ day, days, data, today }: { day: Day; days: Map<D
       {band && <Insight title={{ gut: "Gut erholt", mittel: "Teilweise erholt", niedrig: "Wenig erholt" }[band]}>{{ gut: "Dein Körper ist bereit für ein hartes Training.", mittel: "Dein Körper arbeitet normal. Ein mittleres Training passt gut.", niedrig: "Dein Körper braucht Ruhe. Halte es locker und schlaf früh." }[band]}</Insight>}
 
       <div className="mt-8" />
+      <HabitCard days={days} journal={data.journal} until={day.key} go={go} />
       <Trend title="Erholung" days={days} day={day.key}>
         {(list) => {
           const avg = average(list.map((l) => l.day?.recovery?.score));

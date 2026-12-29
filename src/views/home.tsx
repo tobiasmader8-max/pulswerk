@@ -1,4 +1,5 @@
-import { Activity, BedDouble, Check, ChevronDown, ChevronRight, Droplets, Footprints, HeartPulse, Plus, Settings, Sunrise, Sunset, Sun, Thermometer, Timer, Wind, type LucideIcon } from "lucide-react";
+import { MessageCircle } from "lucide-react";
+import { Activity, BedDouble, Check, ChevronRight, Droplets, Footprints, HeartPulse, Plus, Settings, Sunrise, Sunset, Thermometer, Timer, Wind, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { clock, hours, num, shortDay } from "../lib/format";
 import { bandOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, tonight, vitals, weekOf, type Day, type StressBand } from "../lib/metrics";
@@ -55,7 +56,7 @@ export function Home({ day, days, data, profile, today, go }: { day: Day; days: 
   const checks = vitals(day.sleep, before(days, day.key, 60).flatMap((d) => d.sleep ?? [])), known = checks.filter((v) => v.state), fine = known.filter((v) => v.state === "gut").length;
   const stress = stressOf(day, data), stressValue = today ? stress.now?.value ?? null : average(stress.points), band = stressValue === null ? null : stressBand(stressValue);
   const plan = planProgress(days, day.key, profile.plan), r = day.recovery?.score ?? null;
-  const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), profile.sleepGoal);
+  const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), profile.sleepGoal, day.strain ?? 0, profile.wake), target = r === null ? null : strainTarget(r);
   return (
     <>
       <div className={`fixed inset-x-0 top-0 z-20 bg-[#2b373e] pt-[env(safe-area-inset-top)] shadow-lg transition-transform motion-reduce:transition-none ${stuck ? "" : "invisible -translate-y-full"}`}>
@@ -83,28 +84,32 @@ export function Home({ day, days, data, profile, today, go }: { day: Day; days: 
         <Tile title="Stress&shy;monitor" onClick={() => go("stress")} badge={stressValue === null ? "–" : num(stressValue, 1)} color={band ? STRESS_COLOR[band] : "var(--color-soft)"} head={band ?? "Kein Wert"} note={today && stress.now ? clock(stress.now.time) : band ? "Schnitt" : "Nicht gemessen"} />
       </div>
 
+      {today && <button type="button" className="mt-3 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-panel px-4 text-left active:opacity-80" onClick={() => go("coach")}><MessageCircle className="size-6 text-soft" aria-hidden /><span className="flex-1"><span className="block text-sm caps">Coach</span><span className="block text-soft">Frag etwas zu deinen Werten</span></span><ChevronRight className="size-5 text-soft" aria-hidden /></button>}
+
       <AgeCard day={day} days={days} profile={profile} go={go} />
 
       <Section title={today ? "Mein Tag" : "Der Tag"} aside={<button type="button" className="grid size-11 place-items-center rounded-xl bg-ink text-ground" aria-label="Aktivität starten" onClick={() => go("start")}><Plus /></button>}>
         <div className="space-y-3">
-          {today && r !== null && (
-            <details className="group rounded-2xl bg-panel">
-              <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 text-lg font-medium [&::-webkit-details-marker]:hidden"><Sun className="size-5 text-soft" aria-hidden /><span className="flex-1">Dein Tagesausblick</span><ChevronDown className="size-5 text-soft transition-transform group-open:rotate-180" aria-hidden /></summary>
-              <p className="px-4 pb-4 text-soft">{outlook(day, r)}</p>
-            </details>
+          {today && (
+            <Card title="Tagesziel Belastung" onClick={() => go("belastung")}>
+              {target === null ? <p className="text-soft">Ein Ziel erscheint, sobald es einen Erholungswert gibt.</p> : (
+                <><p className="flex items-baseline justify-between"><span className="figure text-4xl">{target[0]} bis {target[1]}</span><span className="text-soft">bisher <b className="figure text-xl text-ink">{num(day.strain ?? 0, 1)}</b></span></p>
+                  <Track className="mt-3" share={(day.strain ?? 0) / 21} range={[target[0] / 21, target[1] / 21]} color="var(--color-strain)" /><p className="mt-2 text-soft">{outlook(day, r!)}</p></>
+              )}
+            </Card>
           )}
           <Card title={today ? "Heutige Aktivitäten" : "Aktivitäten"}>
             {day.sleep || day.workouts.length ? <Events day={day} go={go} /> : <p className="text-soft">Noch nichts aufgezeichnet.</p>}
             <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" className={`${secondary} px-2 text-xs`} onClick={() => go("nachtragen")}><Plus className="size-4" aria-hidden />Nachtragen</button><button type="button" className={`${secondary} px-2 text-xs`} onClick={() => go("start")}><Timer className="size-4" aria-hidden />Starten</button></div>
           </Card>
           {today && night && (
-            <Card title="Schlaf heute Nacht">
+            <Card title="Schlaf heute Nacht" onClick={() => go("schlafplaner")}>
               <div className="flex items-start justify-between text-center">
                 <div><p className="figure flex items-center justify-center gap-2 text-3xl"><Sunset className="size-5 text-soft" aria-hidden />{minuteClock(night.bed)}</p><p className="mt-1 text-xs text-soft caps">Empfohlene<br />Bettzeit</p></div>
                 <span className="mt-5 w-14 border-t-2 border-dashed border-field" aria-hidden />
-                <div><p className="figure flex items-center justify-center gap-2 text-3xl"><Sunrise className="size-5 text-soft" aria-hidden />{minuteClock(night.wake)}</p><p className="mt-1 text-xs text-soft caps">Übliches<br />Aufstehen</p></div>
+                <div><p className="figure flex items-center justify-center gap-2 text-3xl"><Sunrise className="size-5 text-soft" aria-hidden />{minuteClock(night.wake)}</p><p className="mt-1 text-xs text-soft caps">{profile.wake === null ? "Übliches" : "Geplantes"}<br />Aufstehen</p></div>
               </div>
-              <p className="mt-3 text-center text-sm text-soft">So kommst du auf {hours(night.need)} Stunden Schlaf.</p>
+              <p className="mt-3 text-center text-sm text-soft">So kommst du auf {hours(night.need.total)} Stunden Schlaf.{night.need.strain > 0 && ` Davon ${night.need.strain} Minuten für die heutige Belastung.`}</p>
             </Card>
           )}
           <Card title="Mein Tagebuch" onClick={() => go("tagebuch")}><JournalWeek day={day.key} journal={data.journal} /></Card>
@@ -129,7 +134,7 @@ export function Home({ day, days, data, profile, today, go }: { day: Day; days: 
 
 function outlook(d: Day, score: number) {
   const [lo, hi] = strainTarget(score), v = d.strain ?? 0;
-  return v > hi ? `Du hast deinen Bereich von ${lo} bis ${hi} schon überschritten. Lass es ruhiger angehen.` : v >= lo ? `Mit ${num(v, 1)} bist du in deinem Bereich von ${lo} bis ${hi}.` : `Zu deiner Erholung passt heute eine Belastung von ${lo} bis ${hi}. Bisher sind es ${num(v, 1)}.`;
+  return v > hi ? `Du hast deinen Bereich von ${lo} bis ${hi} schon überschritten. Lass es ruhiger angehen.` : v >= lo ? `Mit ${num(v, 1)} bist du in deinem Bereich von ${lo} bis ${hi}.` : `Zu deiner Erholung passt heute ${{ gut: "ein hartes", mittel: "ein mittleres", niedrig: "höchstens ein leichtes" }[bandOf(score)]} Training.`;
 }
 
 function Tile({ title, badge, color, head, note, onClick }: { title: string; badge: ReactNode; color: string; head: string; note: string; onClick: () => void }) {

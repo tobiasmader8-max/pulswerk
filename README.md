@@ -6,7 +6,11 @@ Liest den Amazfit Helio Strap direkt per Bluetooth aus, im Browser oder als iPho
 - **Schlaf:** Phasen, Effizienz, Schlafmangel, Puls in der Nacht
 - **Belastung:** 0 bis 21 aus Training und Alltag, Pulszonen, Zielbereich
 - **Gesundheit und Stress:** Nachtwerte gegen den üblichen Bereich, Stress je Tag von 0 bis 3
-- **Tagebuch und Wochenplan:** Gewohnheiten antippen, eigene Ziele
+- **Schlafplaner:** Bedarf aus Ziel, Belastung und Schlafmangel, dazu eine Bettzeit
+- **Tagebuch und Wochenplan:** Gewohnheiten antippen und sehen, wie sie mit der Erholung zusammenhängen, eigene Ziele
+- **Muskelbelastung:** Sätze beim Krafttraining eintragen, sie zählen zur Belastung
+- **Körperalter:** Schätzung aus Schlaf, Bewegung und Fitness
+- **Coach:** Fragen zu den eigenen Werten an Claude, freiwillig und mit eigenem API-Schlüssel
 - **Aktivitäten:** starten, pausieren, Strecke, Tempo, Puls, später ansehen. Trainings, die der Strap selbst aufgezeichnet hat, kommen beim Abruf dazu
 
 GPS läuft im Browser nur, solange die Seite sichtbar und der Bildschirm an ist. Der Strap hält Minutenwerte nur etwa 43 Stunden, darum täglich abrufen.
@@ -33,7 +37,7 @@ Die App nicht löschen, sonst sind auch ihre Daten weg. Neue Versionen einfach d
 
 ## Datenschutz
 
-Schlüssel, Messwerte und Strecken bleiben im Browser oder in der App. Für gespeicherte Strecken lädt die Seite Satellitenbilder von Esri. Dabei erfährt Esri den gezeigten Kartenausschnitt und die IP-Adresse, nicht die Strecke selbst. Sonst dürfen beide per Content-Security-Policy mit keinem anderen Server sprechen. Am Strap wird nichts verstellt oder gelöscht.
+Schlüssel, Messwerte und Strecken bleiben im Browser oder in der App. Für gespeicherte Strecken lädt die Seite Satellitenbilder von Esri. Dabei erfährt Esri den gezeigten Kartenausschnitt und die IP-Adresse, nicht die Strecke selbst. Der Coach ist aus, bis du einen API-Schlüssel einträgst. Dann gehen mit jeder Frage Profil und Tageswerte der letzten 30 Tage an Anthropic, ohne Orte und Strecken. Mit anderen Servern dürfen Website und App per Content-Security-Policy nicht sprechen. Am Strap wird nichts verstellt oder gelöscht.
 
 ## Entwickeln
 

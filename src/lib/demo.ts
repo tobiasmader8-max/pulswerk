@@ -10,10 +10,11 @@ function random(seed: number) {
 
 export function demoData(now = Date.now() / 1000, days = 45): Data {
   const data = emptyData(), today = dayKey(now), m = data.minutes;
+  let last: string[] = [];
   for (let back = days; back >= 0; back--) {
     const key = shiftDay(today, -back), day = dayStart(key), rnd = random(Math.round(day / 3600));
     const around = (spread: number) => (rnd() + rnd() + rnd() - 1.5) * spread;
-    const form = Math.sin(back / 4) * 0.8 + around(0.8) - (rnd() < 0.14 ? 2 : 0); // ab und zu eine schlechte Nacht
+    const form = Math.sin(back / 4) * 0.8 + around(0.8) - (rnd() < 0.14 ? 2 : 0) - (last.includes("alkohol") ? 1.1 : 0) + (last.includes("gedehnt") ? 0.4 : 0); // ab und zu eine schlechte Nacht
     const rest = Math.round(51 - form * 3), hrv = 62 + form * 11;
 
     // Nacht
@@ -38,7 +39,7 @@ export function demoData(now = Date.now() / 1000, days = 45): Data {
       }
     }
 
-    if (back && rnd() > 0.15) data.journal[key] = ["alkohol", "koffein", "bildschirm", "gedehnt"].filter(() => rnd() < 0.3);
+    if (back && rnd() > 0.15) last = data.journal[key] = ["alkohol", "koffein", "bildschirm", "gedehnt"].filter(() => rnd() < 0.3);
 
     // Training
     const plan = [null, "run", "strength", null, "bike", "run", "walk"][(Math.round(day / 86400) % 7 + 7) % 7];
@@ -60,6 +61,7 @@ export function demoData(now = Date.now() / 1000, days = 45): Data {
   return data;
 }
 
+const lifts = [["squat", 90], ["bench", 70], ["row", 60], ["press", 40], ["pullup", 0]] as const;
 function workout(sport: string, start: number, seconds: number, rnd: () => number): Workout {
   const top = { run: 166, bike: 148, strength: 132, walk: 104 }[sport]!, hr: Workout["hr"] = [], track: TrackPoint[] = [];
   for (let s = 0; s <= seconds; s += 5) {
@@ -76,5 +78,7 @@ function workout(sport: string, start: number, seconds: number, rnd: () => numbe
   }
   const last = hr.at(-1)![1], slow = 150 + rnd() * 130, after: Workout["hr"] = [];
   for (let s = 5; s < 840; s += 5) after.push([start + seconds + s, Math.round(76 + (last - 76) * Math.exp(-s / slow) + (rnd() - 0.5) * 3)]);
-  return { id: `demo-${start}`, sport, start, end: start + seconds, pauses: [], hr, after, track, distance: track.length ? Math.round(trackDistance(track, [])) : null };
+  const heavier = 1 + ((start / 86400) % 40) / 400;
+  const sets = sport === "strength" ? lifts.flatMap(([exercise, kg]) => [8, 8, 7].map((reps) => ({ exercise, weight: Math.round((kg * heavier) / 2.5) * 2.5, reps }))) : undefined;
+  return { id: `demo-${start}`, sets, sport, start, end: start + seconds, pauses: [], hr, after, track, distance: track.length ? Math.round(trackDistance(track, [])) : null };
 }

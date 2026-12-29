@@ -152,7 +152,7 @@ function DataTools({ demo, setDemo, reload }: { demo: boolean; setDemo: (v: bool
   };
   return (
     <Section title="Deine Daten">
-      <p className="text-soft">Alles liegt nur in diesem Browser. Löscht du dessen Daten, ist es weg. Sichere es darum ab und zu als Datei.</p>
+      <p className="text-soft">Alles liegt in diesem Browser. Nur wenn du den Coach einschaltest, gehen Tageswerte an Anthropic. Löscht du dessen Daten, ist es weg. Sichere es darum ab und zu als Datei.</p>
       <div className="mt-4 flex flex-wrap gap-3">
         <button type="button" className={secondary} onClick={() => void save()}>Sicherung speichern</button>
         <label className={`${secondary} cursor-pointer focus-within:outline-2`}>Sicherung laden<input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ""; }} /></label>

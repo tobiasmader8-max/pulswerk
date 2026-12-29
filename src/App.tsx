@@ -2,6 +2,7 @@ import { Activity, Bluetooth, HeartPulse, Hourglass, House, Plus, Square, X, typ
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadKey, parseKey } from "./key";
 import { NO_FILTER } from "./lib/activities";
+import { newChat } from "./lib/coach";
 import { deleteWorkout, loadData, saveJournal, saveWorkout } from "./lib/db";
 import { demoData } from "./lib/demo";
 import { timer } from "./lib/format";
@@ -17,8 +18,10 @@ import { DayNav, Mark, primary, secondary } from "./ui/parts";
 import { useStrap } from "./use-strap";
 import { Activities, AddPast, Detail, Start } from "./views/activities";
 import { AgeView } from "./views/age";
+import { CoachView } from "./views/coach";
 import { Health, JournalView, Metric, PlanView, StressView } from "./views/health";
 import { Home, METRICS, type MetricId } from "./views/home";
+import { PlannerView } from "./views/planner";
 import { More } from "./views/more";
 import { Record, useClock } from "./views/record";
 import { RecoveryView } from "./views/recovery";
@@ -29,7 +32,7 @@ const TABS: [string, string, LucideIcon][] = [["", "Übersicht", House], ["gesun
 const DETAILS = [["", "Übersicht"], ["schlaf", "Schlaf"], ["erholung", "Erholung"], ["belastung", "Belastung"]] as const;
 const DAY_VIEWS = ["", "schlaf", "erholung", "belastung", "gesundheit", "stress", "wert", "alter"];
 /** Zu welchem Bereich der unteren Leiste eine Ansicht gehört. */
-const HOME_OF: Record<string, string> = { schlaf: "", erholung: "", belastung: "", stress: "", tagebuch: "", plan: "", wert: "gesundheit", start: "aktivitaeten", nachtragen: "aktivitaeten", training: "aktivitaeten" };
+const HOME_OF: Record<string, string> = { schlaf: "", erholung: "", belastung: "", stress: "", tagebuch: "", plan: "", schlafplaner: "", coach: "", wert: "gesundheit", start: "aktivitaeten", nachtragen: "aktivitaeten", training: "aktivitaeten" };
 const DEMO = "pulswerk.beispiel";
 const route = () => location.hash.replace(/^#\/?/, "");
 const go = (to: string) => { location.hash = `/${to}`; };
@@ -84,7 +87,7 @@ export function App() {
   const days = useMemo(() => (shown && today ? buildDays(shown, profile) : new Map<DayKey, Day>()), [shown, profile, today]);
   const empty = !!shown && !shown.nights.length && !shown.workouts.length && !shown.minutes.chunks.size;
   const changeProfile = (p: typeof profile) => { setProfile(p); saveProfile(p); };
-  const setDemo = (v: boolean) => { setDemoState(v); setDay(today); try { localStorage.setItem(DEMO, v ? "1" : "0"); } catch { /* gilt nur jetzt */ } };
+  const setDemo = (v: boolean) => { newChat(); setDemoState(v); setDay(today); try { localStorage.setItem(DEMO, v ? "1" : "0"); } catch { /* gilt nur jetzt */ } };
 
   const keep = async (w: Parameters<typeof saveWorkout>[0]) => {
     try { await saveWorkout(w); await clearDraft(); setSaveError(false); await reload(); setDay(dayKey(w.start)); location.replace(`#/training/${w.id}`); }
@@ -123,13 +126,13 @@ export function App() {
             <div className="mt-3 flex flex-wrap gap-2"><button type="button" className={primary} onClick={() => { recorder.continue(draft); setDraft(null); go("aufnahme"); }}>Fortsetzen</button><button type="button" className={secondary} onClick={() => { setDraft(null); void keep(toWorkout(draft, draft.pausedSince ?? draft.saved)); }}>Speichern</button><button type="button" className={secondary} onClick={() => { setDraft(null); void clearDraft(); }}>Verwerfen</button></div>
           </div>
         )}
-        {(dayView || name === "tagebuch" || name === "plan") && empty && <Welcome demo={() => setDemo(true)} />}
+        {(dayView || ["tagebuch", "plan", "schlafplaner", "coach"].includes(name)) && empty && <Welcome demo={() => setDemo(true)} />}
         {dayView && !empty && current && (
           <>
             {DETAILS.some(([to]) => to === name) && name !== "" && <nav className="mt-4 flex justify-between" aria-label="Kennzahlen">{DETAILS.map(([to, label]) => <a key={to} href={`#/${to}`} aria-current={to === name ? "page" : undefined} className={`grid min-h-11 place-items-center border-b-2 text-xs caps ${to === name ? "border-ink" : "border-transparent text-soft"}`}>{label}</a>)}</nav>}
             {name === "" && <Home day={current} days={days} data={shown!} profile={profile} today={current.key === today} go={go} />}
             {name === "schlaf" && <SleepView day={current} days={days} data={shown!} today={current.key === today} />}
-            {name === "erholung" && <RecoveryView day={current} days={days} data={shown!} today={current.key === today} />}
+            {name === "erholung" && <RecoveryView day={current} days={days} data={shown!} today={current.key === today} go={go} />}
             {name === "belastung" && <StrainView day={current} days={days} data={shown!} profile={profile} go={go} today={current.key === today} />}
             {name === "alter" && <AgeView day={current} days={days} profile={profile} go={go} />}
             {name === "gesundheit" && <Health day={current} days={days} go={go} />}
@@ -137,8 +140,10 @@ export function App() {
             {name === "wert" && id in METRICS && <Metric key={id} id={id as MetricId} day={current} days={days} back={() => window.history.back()} />}
           </>
         )}
-        {name === "tagebuch" && !empty && current && <JournalView day={current.key} data={shown!} back={back("")} pick={setDay} save={async (tags) => { await saveJournal(current.key, tags); await reload(); }} />}
+        {name === "tagebuch" && !empty && current && <JournalView day={current.key} today={today} days={days} data={shown!} back={back("")} pick={setDay} save={async (tags) => { await saveJournal(current.key, tags); await reload(); }} />}
         {name === "plan" && !empty && current && <PlanView day={current.key} days={days} profile={profile} setProfile={changeProfile} back={back("")} />}
+        {name === "schlafplaner" && !empty && <PlannerView days={days} today={today} profile={profile} setProfile={changeProfile} back={() => window.history.back()} />}
+        {name === "coach" && !empty && shown && <CoachView key={String(demo)} days={days} data={shown} profile={profile} today={today} demo={demo} back={back("")} />}
         {name === "nachtragen" && <AddPast back={() => window.history.back()} save={(w) => void keep(w)} />}
         {name === "aktivitaeten" && <Activities days={days} go={go} recording={!!rec} today={today} filter={filter} setFilter={setFilter} />}
         {name === "start" && <Start back={() => window.history.back()} begin={(sport) => { setDraft(null); recorder.start(sport); location.replace("#/aufnahme"); }} />}

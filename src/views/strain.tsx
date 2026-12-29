@@ -7,6 +7,7 @@ import { Empty, Events, Insight, Section } from "../ui/parts";
 import { Head, Lane, Lanes, Line, Lines, RangeKey, Sheet, Track, typical } from "../ui/sheet";
 import { average, Trend } from "../ui/trend";
 import { before } from "./home";
+import { MuscleWeek } from "./strength";
 
 const zoneColor = (z: number) => `var(--color-zone${z})`;
 /** `usual`: Zonen früherer Aktivitäten derselben Sportart. */
@@ -55,6 +56,7 @@ export function StrainView({ day, days, data, profile, go, today }: { day: Day; 
       </Sheet>
       <Insight title={!target || v === null ? "Noch kein Ziel" : v < target[0] ? "Unter dem Ziel" : v <= target[1] ? "Im Zielbereich" : "Über dem Ziel"}>{target ? `Zu deiner Erholung passt eine Belastung von ${target[0]} bis ${target[1]}.` : "Ein Zielbereich erscheint, sobald es einen Erholungswert gibt."}</Insight>
       <Section title="Aktivitäten">{day.workouts.length ? <Events day={day} go={go} sleep={false} /> : <Empty>An diesem Tag gibt es keine Aufzeichnung.</Empty>}</Section>
+      <MuscleWeek days={days} day={day.key} />
       <div className="mt-8" />
 
       <Trend title="Belastung" days={days} day={day.key}>

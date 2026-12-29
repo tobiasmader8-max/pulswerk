@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@capacitor-community/bluetooth-le": "^9.0.0",
     "@capacitor/core": "^9.2.1",
     "@capacitor/ios": "^9.2.1",

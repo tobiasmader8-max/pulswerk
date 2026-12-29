@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
-/** Nur im Build: Außer Satellitenbildern darf die Seite nichts von anderen Servern laden. So können Schlüssel und Messwerte sie nicht verlassen. */
+/** Nur im Build: Erlaubt sind nur Satellitenbilder von Esri und Anfragen an Anthropic, die erst der eingeschaltete Coach stellt. An andere Server kann die Seite nichts schicken. */
 const csp: Plugin = {
   name: "csp",
   apply: "build",
@@ -13,7 +13,7 @@ const csp: Plugin = {
       injectTo: "head-prepend",
       attrs: {
         "http-equiv": "Content-Security-Policy",
-        content: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://server.arcgisonline.com; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'",
+        content: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://server.arcgisonline.com; font-src 'self'; connect-src https://api.anthropic.com; base-uri 'none'; form-action 'none'",
       },
     },
   ],

@@ -101,6 +101,14 @@ function Factors({ age, profile }: { age: BodyAge; profile: Profile }) {
   );
 }
 
+/** Auf einen Blick, was das Körperalter senkt und was es hebt. */
+function Balance({ age }: { age: BodyAge }) {
+  const list = age.factors.filter((f) => f.years !== null && Math.abs(f.years) >= 0.05).sort((x, y) => Math.abs(y.years!) - Math.abs(x.years!));
+  return <div className="mt-8 grid gap-3">{([["Macht dich jünger", -1], ["Macht dich älter", 1]] as const).map(([title, way]) => { const part = list.filter((f) => Math.sign(f.years!) === way); return (
+    <Card key={title} title={title}>{part.length ? <ul className="space-y-2">{part.map((f) => <li key={f.id} className="flex justify-between gap-3"><span>{FACTS[f.id].name}</span><b className="figure shrink-0" style={{ color: way < 0 ? "var(--color-gut)" : "var(--color-warm)" }}>{way < 0 ? "−" : "+"}{num(Math.abs(f.years!), 1)} Jahre</b></li>)}</ul> : <p className="text-soft">Gerade nichts.</p>}</Card>
+  ); })}</div>;
+}
+
 function advice(a: BodyAge) {
   const open = a.factors.filter((f) => f.years !== null).map((f) => ({ id: f.id, gain: (f.recent ?? f.years!) - limits(f.id)[0] })).filter((f) => f.id !== "rhr" && f.id !== "vo2max").sort((x, y) => y.gain - x.gain)[0];
   if (!open || open.gain < 0.3) return "Deine Gewohnheiten liegen überall im günstigen Bereich. Halte sie so.";
@@ -127,6 +135,7 @@ export function AgeView({ day, days, profile, go }: { day: Day; days: Map<DayKey
           : <p className="text-center text-pretty text-soft">Es braucht {AGE_NIGHTS} Nächte aus den letzten 31 Tagen. Trage den Strap nachts, dann erscheint hier dein Körperalter.</p>}
       {a.delta !== null && <Pace pace={a.pace} />}
       {a.delta !== null && <Insight title="Dein größter Hebel">{advice(a)}</Insight>}
+      {a.delta !== null && <Balance age={a} />}
       {known.length > 1 && <Card className="mt-6" title="Verlauf"><LineChart points={history} color={TONES[mood][0]} usual={profile.age!} ticks={[history[0], history[6], history[12]].map((h, i) => ({ at: i * 6, text: dateShort(h.key) }))} dots label="Körperalter je Woche" format={(v) => `${num(v, 1)} Jahre`} idle="Je Woche, gestrichelt dein echtes Alter" /></Card>}
       <Factors age={a} profile={profile} />
       <details className="mt-8 rounded-2xl bg-panel p-4 text-soft"><summary className="cursor-pointer font-medium text-ink">So wird gerechnet</summary>

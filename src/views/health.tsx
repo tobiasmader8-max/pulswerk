@@ -1,3 +1,5 @@
+import { HABITS } from "../lib/habits";
+import { HabitEffects } from "./habits";
 import { useState } from "react";
 import { clock, dayName, hours, num } from "../lib/format";
 import { NIGHTS_NEEDED, planProgress, stressBand, stressOf, vitals, type Day, type StressBand } from "../lib/metrics";
@@ -90,8 +92,7 @@ export function StressView({ day, days, data, today, back }: { day: Day; days: M
   );
 }
 
-const HABITS: [string, string][] = [["alkohol", "Alkohol getrunken"], ["koffein", "Koffein nach 16 Uhr"], ["essen", "Spät gegessen"], ["bildschirm", "Bildschirm im Bett"], ["stress", "Stressiger Tag"], ["krank", "Krank gefühlt"], ["gedehnt", "Gedehnt oder meditiert"], ["lesen", "Vor dem Schlafen gelesen"]];
-export function JournalView({ day, data, back, pick, save }: { day: DayKey; data: Data; back: () => void; pick: (d: DayKey) => void; save: (tags: string[] | null) => Promise<void> }) {
+export function JournalView({ day, today, days, data, back, pick, save }: { day: DayKey; today: DayKey; days: Map<DayKey, Day>; data: Data; back: () => void; pick: (d: DayKey) => void; save: (tags: string[] | null) => Promise<void> }) {
   const tags = data.journal[day], [failed, setFailed] = useState(false);
   const put = (t: string[] | null) => void save(t).then(() => setFailed(false), () => setFailed(true));
   return (
@@ -103,6 +104,7 @@ export function JournalView({ day, data, back, pick, save }: { day: DayKey; data
       <ul className="mt-3 space-y-2">{HABITS.map(([id, name]) => { const on = !!tags?.includes(id); return <li key={id}><button type="button" aria-pressed={on} onClick={() => put(on ? tags!.filter((t) => t !== id) : [...(tags ?? []), id])} className={`flex min-h-14 w-full items-center justify-between rounded-2xl px-4 text-left text-lg font-medium ${on ? "bg-gut text-ground" : "bg-panel"}`}>{name}<span className="text-sm caps">{on ? "Ja" : "Nein"}</span></button></li>; })}</ul>
       <button type="button" className="mt-3 min-h-14 w-full rounded-2xl bg-raised text-sm caps" onClick={() => put(tags ? null : [])}>{tags ? "Eintrag löschen" : "Nichts davon"}</button>
       {failed && <p role="alert" className="mt-3 text-bad">Der Eintrag ließ sich nicht speichern.</p>}
+      <HabitEffects days={days} journal={data.journal} until={today} />
     </>
   );
 }
