@@ -6,9 +6,10 @@ import { BarChart, LineChart } from "../ui/charts";
 import { Card, Empty, Insight, Section } from "../ui/parts";
 import { average, Trend } from "../ui/trend";
 import { Back } from "./activities";
+import { AgeCard } from "./age";
 import { before, JournalWeek, METRICS, MetricRow, PlanList, STRESS_COLOR, type MetricId } from "./home";
 
-export function Health({ day, days, go }: { day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
+export function Health({ day, days, profile, go }: { day: Day; days: Map<DayKey, Day>; profile: Profile; go: (to: string) => void }) {
   const list = vitals(day.sleep, before(days, day.key, 60).flatMap((d) => d.sleep ?? [])), known = list.filter((v) => v.state), odd = known.filter((v) => v.state === "auffällig");
   return (
     <>
@@ -28,6 +29,7 @@ export function Health({ day, days, go }: { day: Day; days: Map<DayKey, Day>; go
         })}
       </div>
       <p className="mt-3 text-sm text-soft">Verglichen mit deinen letzten 60 Tagen. Kein medizinischer Befund.</p>
+      <Section title="Langfristig"><AgeCard day={day} days={days} profile={profile} go={go} /></Section>
       <Section title="Alltag"><div className="space-y-2"><MetricRow id="asleep" day={day} days={days} go={go} /><MetricRow id="steps" day={day} days={days} go={go} /></div></Section>
     </>
   );

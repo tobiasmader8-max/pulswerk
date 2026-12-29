@@ -15,6 +15,7 @@ import type { History } from "./strap/history";
 import { DayNav, Mark, primary, secondary } from "./ui/parts";
 import { useStrap } from "./use-strap";
 import { Activities, AddPast, Detail, Start } from "./views/activities";
+import { AgeView } from "./views/age";
 import { Health, JournalView, Metric, PlanView, StressView } from "./views/health";
 import { Home, METRICS, type MetricId } from "./views/home";
 import { More } from "./views/more";
@@ -25,9 +26,9 @@ import { StrainView } from "./views/strain";
 
 const TABS: [string, string, LucideIcon][] = [["", "Übersicht", House], ["gesundheit", "Gesundheit", HeartPulse], ["aktivitaeten", "Aktivitäten", Activity], ["mehr", "Mehr", Menu]];
 const DETAILS = [["", "Übersicht"], ["schlaf", "Schlaf"], ["erholung", "Erholung"], ["belastung", "Belastung"]] as const;
-const DAY_VIEWS = ["", "schlaf", "erholung", "belastung", "gesundheit", "stress", "wert"];
+const DAY_VIEWS = ["", "schlaf", "erholung", "belastung", "gesundheit", "stress", "wert", "alter"];
 /** Zu welchem Bereich der unteren Leiste eine Ansicht gehört. */
-const HOME_OF: Record<string, string> = { schlaf: "", erholung: "", belastung: "", stress: "", tagebuch: "", plan: "", wert: "gesundheit", start: "aktivitaeten", nachtragen: "aktivitaeten", training: "aktivitaeten" };
+const HOME_OF: Record<string, string> = { schlaf: "", erholung: "", belastung: "", stress: "", tagebuch: "", plan: "", wert: "gesundheit", alter: "gesundheit", start: "aktivitaeten", nachtragen: "aktivitaeten", training: "aktivitaeten" };
 const DEMO = "pulswerk.beispiel";
 const route = () => location.hash.replace(/^#\/?/, "");
 const go = (to: string) => { location.hash = `/${to}`; };
@@ -125,7 +126,8 @@ export function App() {
             {name === "schlaf" && <SleepView day={current} days={days} data={shown!} today={current.key === today} />}
             {name === "erholung" && <RecoveryView day={current} days={days} data={shown!} today={current.key === today} />}
             {name === "belastung" && <StrainView day={current} days={days} data={shown!} profile={profile} setProfile={changeProfile} go={go} today={current.key === today} />}
-            {name === "gesundheit" && <Health day={current} days={days} go={go} />}
+            {name === "alter" && <AgeView day={current} days={days} profile={profile} go={go} back={() => window.history.back()} />}
+            {name === "gesundheit" && <Health day={current} days={days} profile={profile} go={go} />}
             {name === "stress" && <StressView day={current} days={days} data={shown!} today={current.key === today} back={back("")} />}
             {name === "wert" && id in METRICS && <Metric key={id} id={id as MetricId} day={current} days={days} back={() => window.history.back()} />}
           </>
