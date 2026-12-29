@@ -110,16 +110,16 @@ export function Home({ day, days, data, profile, today, demo, go }: { demo: bool
       {today && <button type="button" className="mt-3 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-panel px-4 py-2 text-left active:opacity-80" onClick={() => go("coach")}><MessageCircle className="size-6 text-soft" aria-hidden /><span className="flex-1"><span className="block text-sm caps">Coach</span><span className="block text-soft">Frag etwas zu deinen Werten</span></span><ChevronRight className="size-5 text-soft" aria-hidden /></button>}
 
       <Section title={today ? "Mein Tag" : "Der Tag"} aside={<button type="button" className="grid size-11 place-items-center rounded-xl bg-ink text-ground" aria-label="Aktivität starten" onClick={() => go("start")}><Plus /></button>}>
-        <div className="space-y-3">
-          {today && (
+        <Stack key={day.key} named items={[
+          ...(today ? [{ id: "Tagesziel Belastung", node: (
             <Card title="Tagesziel Belastung" onClick={() => go("belastung")}>
               {target === null ? <p className="text-soft">Ein Ziel erscheint, sobald es einen Erholungswert gibt.</p> : (
                 <><p className="flex items-baseline justify-between"><span className="figure text-4xl">{target[0]} bis {target[1]}</span><span className="text-soft">bisher <b className="figure text-xl text-ink">{num(day.strain ?? 0, 1)}</b></span></p>
                   <Track className="mt-3" share={(day.strain ?? 0) / 21} range={[target[0] / 21, target[1] / 21]} color="var(--color-strain)" /><p className="mt-2 text-soft">{outlook(day, r!)}</p></>
               )}
             </Card>
-          )}
-          {today && night && (
+          ) }] : []),
+          ...(today && night ? [{ id: "Schlaf heute Nacht", node: (
             <Card title="Schlaf heute Nacht" onClick={() => go("schlafplaner")}>
               <div className="flex items-start justify-between text-center">
                 <div><p className="figure flex items-center justify-center gap-2 text-3xl"><Sunset className="size-5 text-soft" aria-hidden />{minuteClock(night.bed)}</p><p className="mt-1 text-xs text-soft caps">Empfohlene<br />Bettzeit</p></div>
@@ -128,9 +128,9 @@ export function Home({ day, days, data, profile, today, demo, go }: { demo: bool
               </div>
               <p className="mt-3 text-center text-sm text-soft">So kommst du auf {hours(night.need.total)} Stunden Schlaf.{night.need.strain > 0 && ` Davon ${night.need.strain} Minuten für die heutige Belastung.`}</p>
             </Card>
-          )}
-          <Card title="Mein Tagebuch" onClick={() => go("tagebuch")}><JournalWeek day={day.key} journal={data.journal} /></Card>
-        </div>
+          ) }] : []),
+          { id: "Mein Tagebuch", node: <Card title="Mein Tagebuch" onClick={() => go("tagebuch")}><JournalWeek day={day.key} journal={data.journal} /></Card> },
+        ]} />
       </Section>
 
       <Section title="Mein Plan">
