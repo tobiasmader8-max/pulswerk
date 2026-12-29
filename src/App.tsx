@@ -1,4 +1,4 @@
-import { Activity, HeartPulse, Hourglass, House, Plus, Square, X, type LucideIcon } from "lucide-react";
+import { Activity, Bluetooth, HeartPulse, Hourglass, House, Plus, Square, X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadKey, parseKey } from "./key";
 import { NO_FILTER } from "./lib/activities";
@@ -11,7 +11,7 @@ import { loadProfile, saveProfile } from "./lib/profile";
 import { activeSeconds, clearDraft, loadDraft, recorder, toWorkout, useRecording, type Draft, type Recording } from "./lib/recorder";
 import { sportOf } from "./lib/sports";
 import { syncAll } from "./lib/sync";
-import { hasBluetooth, IN_APP, knownStrap } from "./platform";
+import { hasBluetooth } from "./platform";
 import type { History } from "./strap/history";
 import { DayNav, Mark, primary, secondary } from "./ui/parts";
 import { useStrap } from "./use-strap";
@@ -56,7 +56,7 @@ export function App() {
   const strap = useStrap(sync, (v) => recorder.pulse(v));
 
   // Rückkehr zur Seite: neuer Tag, und der Strap verbindet sich ohne Fingertipp neu, wo das geht.
-  const { phase, connect: open, resume, history, write } = strap, paused = useRef(false);
+  const { phase, connect: open, auto, resume, history, write } = strap, paused = useRef(false);
   useEffect(() => {
     const back = () => {
       if (document.visibilityState !== "visible") return;
@@ -66,12 +66,14 @@ export function App() {
       if (phase === "on") { const h = history(); if (h) void sync(h, write).catch(() => {}); }
       if (phase !== "off" || paused.current || resume()) return;
       const key = parseKey(loadKey());
-      if (IN_APP && key && knownStrap()) void open(key, false, () => {});
+      if (key) void auto(key);
     };
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
-  }, [phase, open, resume, history, write, sync, today]);
-  useEffect(() => { const key = parseKey(loadKey()); if (IN_APP && key && knownStrap()) void open(key, false, () => {}); }, [open]);
+  }, [phase, auto, resume, history, write, sync, today]);
+  // Beim Öffnen und Neuladen. Der Schlüssel liegt erst nach der ersten Anmeldung vor.
+  useEffect(() => { const key = parseKey(loadKey()); if (key && hasBluetooth()) void auto(key); }, [auto]);
+  const tapToConnect = () => { const key = parseKey(loadKey()); paused.current = false; if (key) void open(key, false, () => {}); else go("mehr"); };
 
   const shown = useMemo<Data | null>(() => {
     if (!demo || !data) return data;
@@ -112,6 +114,7 @@ export function App() {
       </header>
       <main className="mx-auto max-w-lg px-4 pb-[calc(10rem+env(safe-area-inset-bottom))]">
         {demo && name !== "mehr" && <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-raised px-4 text-sm">Beispieldaten, nicht deine Werte<button type="button" className="min-h-11 underline underline-offset-4" onClick={() => setDemo(false)}>Beenden</button></p>}
+        {strap.needsTap && phase === "off" && name !== "mehr" && <button type="button" className={`${primary} mt-3 w-full`} onClick={tapToConnect}><Bluetooth className="size-5" aria-hidden />Strap verbinden</button>}
         {dbError && <p role="alert" className="mt-2 text-bad">Dieser Browser speichert nichts. Im privaten Modus gehen Werte beim Schließen verloren.</p>}
         {saveError && <p role="alert" className="mt-2 text-bad">Die Aktivität ließ sich nicht speichern. Sie liegt noch als Entwurf vor, versuche es gleich noch einmal.</p>}
         {failed.length > 0 && !syncing && dayView && <p className="mt-2 text-sm text-soft">Nicht abrufbar: {failed.join(", ")}. Beim nächsten Abruf versucht Pulswerk es wieder.</p>}

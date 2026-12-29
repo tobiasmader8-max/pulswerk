@@ -7,7 +7,19 @@ export async function chooseInBrowser(all: boolean): Promise<Chosen> {
   const optionalServices = [MAIN, HEART, INFO];
   const device = await navigator.bluetooth.requestDevice(
     all ? { acceptAllDevices: true, optionalServices } : { filters: NAMES.map((namePrefix) => ({ namePrefix })), optionalServices });
-  return { open: (log, onLost) => WebLink.open(device, log, onLost) };
+  return chosen(device);
+}
+const chosen = (device: BluetoothDevice): Chosen => ({ id: device.id, open: (log, onLost) => WebLink.open(device, log, onLost) });
+
+/**
+ * Ein früher erlaubter Strap, ohne Fingertipp. Nicht jeder Browser merkt sich Geräte, manche vergeben auch jedes Mal eine neue Kennung,
+ * darum zählt sonst der Name. Der Text sagt fürs Protokoll, woran es lag.
+ */
+export async function recallInBrowser(id: string | null): Promise<Chosen | string> {
+  if (typeof navigator.bluetooth?.getDevices !== "function") return "Dieser Browser merkt sich keine Geräte";
+  const list = await withTimeout(navigator.bluetooth.getDevices(), 5_000, "Gemerkte Geräte");
+  const device = list.find((d) => d.id === id) ?? list.find((d) => NAMES.some((n) => d.name?.startsWith(n)));
+  return device ? chosen(device) : `Kein gemerkter Strap, ${list.length} andere Geräte`;
 }
 
 const withTimeout = <T,>(p: Promise<T>, ms: number, what: string) => {
@@ -27,7 +39,8 @@ class WebLink implements StrapRadio {
 
   static async open(device: BluetoothDevice, log: Log, onLost: () => void): Promise<WebLink> {
     if (!device.gatt) throw new Error("Dieses Gerät lässt sich nicht verbinden");
-    const server = await withTimeout(device.gatt.connect(), 30_000, "Verbinden");
+    // Nach Ablauf der Zeit abbrechen, sonst hinge der alte Versuch neben dem nächsten.
+    const server = await withTimeout(device.gatt.connect(), 30_000, "Verbinden").catch((e) => { device.gatt?.disconnect(); throw e; });
     log("Funkverbindung steht");
     const link = new WebLink(server, log);
     device.addEventListener("gattserverdisconnected", () => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorDetail, errorText } from "./errors";
-import { chooseStrap, rememberStrap } from "./platform";
+import { chooseStrap, recallStrap, rememberStrap } from "./platform";
 import { DisconnectedError, liveHeartRate, readBattery, type Chosen, type StrapRadio } from "./strap/ble";
 import { History, HistoryType, lastNight, nightHrv, parseHrv, parseSleep, type Night } from "./strap/history";
 import { AuthError, Session } from "./strap/session";
@@ -19,6 +19,8 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
   const [phase, setPhase] = useState<Phase>("off");
   const [steps, setSteps] = useState<Steps>(IDLE);
   const [error, setError] = useState<string | null>(null);
+  /** Es braucht einen Fingertipp zum Verbinden, von selbst geht es nicht oder nicht mehr. */
+  const [needsTap, setNeedsTap] = useState(false);
   const [bpm, setBpm] = useState<number | null>(null);
   const [night, setNight] = useState<{ night: Night; hrv: number | null } | null>(null);
   const [log, setLog] = useState<string[]>([]);
@@ -73,7 +75,7 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
   /** Der Strap ist schon gewählt, darum braucht ein neuer Versuch keinen Fingertipp. */
   const retry = useCallback(() => {
     const a = again.current;
-    if (!a || a.tries >= RETRY.length) return;
+    if (!a || a.tries >= RETRY.length) { setNeedsTap(true); return; }
     clearTimeout(timer.current);
     timer.current = setTimeout(() => void connectRef.current(a.key, false, () => {}, a.chosen), RETRY[a.tries++] * 1000);
   }, []);
@@ -101,6 +103,8 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
   const connect = useCallback(async (key: Uint8Array, all: boolean, accepted: () => void, known?: Chosen) => {
     clearTimeout(timer.current);
     if (!known) again.current = null;
+    else again.current ??= { key, chosen: known, tries: 0 };
+    setNeedsTap(false);
     const mine = ++attempt.current;
     setError(null);
     setSteps(IDLE);
@@ -146,10 +150,20 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
       if (attempt.current !== mine) return;
       setError(errorText(e));
       setPhase("off");
-      if (e instanceof AuthError) again.current = null; else if (known) retry();
+      if (e instanceof AuthError) again.current = null; else if (known) retry(); else setNeedsTap(true);
     }
   }, [loadNight, retry, step, write]);
   useEffect(() => { connectRef.current = connect; }, [connect]);
 
-  return { phase, steps, error, bpm, night, log, connect, disconnect, resume, loadNight, write, history: () => current.current?.history ?? null };
+  /** Verbindet beim Öffnen der Seite mit dem zuletzt benutzten Strap. */
+  const auto = useCallback(async (key: Uint8Array) => {
+    const before = attempt.current;
+    const found = await recallStrap().catch((e) => errorDetail(e));
+    if (attempt.current !== before) return;
+    if (typeof found === "string") { write(`Automatisch verbinden geht nicht: ${found}`); setNeedsTap(true); return; }
+    write("Verbinde automatisch");
+    await connect(key, false, () => {}, found);
+  }, [connect, write]);
+
+  return { auto, needsTap, phase, steps, error, bpm, night, log, connect, disconnect, resume, loadNight, write, history: () => current.current?.history ?? null };
 }

@@ -1,4 +1,4 @@
-import { chooseInBrowser } from "./strap/ble-web";
+import { chooseInBrowser, recallInBrowser } from "./strap/ble-web";
 
 /** Steht beim Bauen fest. So enthält die Website den App-Teil nicht. */
 export const IN_APP = import.meta.env.MODE === "app";
@@ -12,3 +12,9 @@ export const forgetStrap = () => { try { localStorage.removeItem(PLACE); } catch
 /** Im Browser ohne Umweg: Nach einem Nachladen gälte der Fingertipp nicht mehr. */
 export const chooseStrap = (all: boolean) =>
   (IN_APP ? import("./strap/ble-native").then((m) => m.chooseInApp(all, knownStrap())) : chooseInBrowser(all));
+/** Der zuletzt verbundene Strap, ohne Auswahl. Ein Text sagt, warum es nicht geht. */
+export const recallStrap = async () => {
+  const id = knownStrap();
+  if (!IN_APP) return recallInBrowser(id);
+  return id ? (await import("./strap/ble-native")).chooseInApp(false, id) : "Noch kein Strap gewählt";
+};
