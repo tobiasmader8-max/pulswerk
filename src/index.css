@@ -86,6 +86,17 @@ html:not(.swiping) .pull { transition: transform 220ms ease-out, opacity 220ms e
 [data-nav="back"]::view-transition-new(root) { animation-name: from-left; mix-blend-mode: normal; }
 [data-nav="tab"]::view-transition-old(root), [data-nav="tab"]::view-transition-new(root) { animation-duration: 140ms; }
 
+/* Nur in der App ab iOS 26: Bedienelemente aus dem Glas des iPhones, Karten bleiben ruhig. Der Wert gilt nur dort, wo die App ihn freischaltet. */
+html.glass-ui .bar { background: none; }
+@supports (-apple-visual-effect: -apple-system-glass-material) {
+  html.glass-ui :is(.glass, .pull) { -apple-visual-effect: -apple-system-glass-material; background: none; box-shadow: none; }
+  html.glass-ui header .glass:not(.day-nav) { padding-inline: 0.75rem; }
+  html.glass-ui .day-nav span[aria-live] { background: none; padding-inline: 0; }
+  /* Auf Blättern steht Text, dafür bleibt das Glas dunkel getönt. */
+  html.glass-ui .drawer { background: rgb(16 21 24 / 0.55); }
+  html.glass-ui .drawer::backdrop { background: rgb(0 0 0 / 0.35); }
+}
+
 .gauge { transition: stroke-dashoffset 700ms cubic-bezier(0.16, 1, 0.3, 1); }
 @keyframes orb { to { rotate: 1turn; } }
 .orb, .orb-back { transform-origin: 100px 100px; animation: orb 70s linear infinite; }

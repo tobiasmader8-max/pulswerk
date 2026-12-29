@@ -53,21 +53,46 @@ jobs:
         with:
           name: ipa
           path: Pulswerk.ipa
-      - name: Im Simulator starten
+
+  # Läuft daneben, damit ein träger Simulator die Installationsdatei nicht aufhält.
+  simulator:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Simulator vorab starten
         run: |
-          xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath sim CODE_SIGNING_ALLOWED=NO -quiet
           id=$(xcrun simctl list devices available -j | node -e "const d=JSON.parse(require('fs').readFileSync(0)).devices;console.log(Object.entries(d).filter(([k])=>k.includes('iOS')).flatMap(([,v])=>v).filter(x=>x.name.startsWith('iPhone')).at(-1).udid)")
-          xcrun simctl bootstatus "$id" -b
-          xcrun simctl install "$id" sim/Build/Products/Debug-iphonesimulator/App.app
-          xcrun simctl launch "$id" de.pulswerk.app
-          sleep 20
-          xcrun simctl io "$id" screenshot simulator.png
-          xcrun simctl spawn "$id" launchctl list | grep de.pulswerk.app
+          echo "SIM=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
+      - run: npm ci
+      - run: npm run build:app
+      - run: npx cap sync ios
+      - name: Mit Beispieldaten durch die App führen
+        run: |
+          cp .github/simulator.js ios/App/App/public/simulator.js
+          sed -i '' 's|<head>|<head><script src="./simulator.js"></script>|' ios/App/App/public/index.html
+          grep -c simulator.js ios/App/App/public/index.html
+      - run: |
+          xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination "id=$SIM" -derivedDataPath sim ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Bilder aufnehmen
+        run: |
+          xcrun simctl bootstatus "$SIM" -b
+          xcrun simctl install "$SIM" sim/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$SIM" de.pulswerk.app
+          mkdir bilder
+          for i in 1 2 3 4 5 6 7 8 9 10; do sleep 12; xcrun simctl io "$SIM" screenshot "bilder/$i.png"; done
+          xcrun simctl spawn "$SIM" launchctl list | grep de.pulswerk.app
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: simulator
-          path: simulator.png
+          path: bilder
 
   release:
     needs: build
@@ -82,6 +107,6 @@ jobs:
       - run: |
           gh release create "app-$GITHUB_RUN_NUMBER" Pulswerk.ipa --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "Pulswerk für iPhone, Bau $GITHUB_RUN_NUMBER" \
-            --notes "Nicht signiert. Installation mit SideStore, siehe README."
+            --notes "Nicht signiert. Installation mit Sideloadly, siehe README."
         env:
           GH_TOKEN: ${{ github.token }}

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { demoData } from "../lib/demo";
 import { buildDays, tonight, type Day } from "../lib/metrics";
 import { dayKey, dayStart, DEFAULT_PROFILE } from "../lib/model";
-import { parseMorning } from "../lib/morning";
 import { KINDS, notices, type Kind, type Seen } from "../lib/notices";
+import { describeWorkout, fits, parseReading, workoutOf } from "../lib/readings";
 
 const all = Object.fromEntries(KINDS.map(([k]) => [k, true])) as Record<Kind, boolean>, today = dayKey(Date.now() / 1000), noon = dayStart(today) + 12 * 3600;
 const days = buildDays(demoData(), DEFAULT_PROFILE, noon), day = days.get(today)!;
@@ -41,8 +41,20 @@ describe("Mitteilungen", () => {
   });
 });
 
-it("nimmt nur vollständige Morgenanalysen an", () => {
-  const good = { fazit: " Gut erholt. ", schlaf: "Lang.", erholung: "Hoch.", tipps: ["a", "b", "c"] };
-  expect(parseMorning(JSON.stringify(good))).toEqual({ fazit: "Gut erholt.", schlaf: "Lang.", erholung: "Hoch.", tipps: ["a", "b"] });
-  for (const bad of ["", "{", "null", JSON.stringify({ ...good, schlaf: "" }), JSON.stringify({ ...good, tipps: [] })]) expect(parseMorning(bad)).toBeNull();
+describe("Einblicke der KI", () => {
+  it("nimmt nur vollständige Antworten an", () => {
+    const good = { fazit: " Gut erholt. ", schlaf: "Lang.", erholung: "Hoch.", tipps: ["a", "b", "c"] };
+    expect(parseReading(JSON.stringify(good), "nacht")).toEqual({ fazit: "Gut erholt.", teile: ["Lang.", "Hoch."], tipps: ["a", "b"] });
+    for (const bad of ["", "{", "null", JSON.stringify({ ...good, schlaf: "" }), JSON.stringify({ ...good, tipps: [] })]) expect(parseReading(bad, "nacht")).toBeNull();
+    expect(parseReading(JSON.stringify(good), "training")).toBeNull();
+  });
+  it("gehört zu einem Stand der Werte und nennt keine Orte", () => {
+    const item = [...days.values()].flatMap((d) => d.workouts).filter((w) => w.workout.track.length > 1).at(-1)!, reading = { fazit: "a", teile: ["b", "c"] as [string, string], tipps: ["d"] };
+    expect([fits({ of: "1000", reading }, "1900"), fits({ of: "1000", reading }, "9000"), fits(undefined, "1")]).toEqual([true, false, false]);
+    expect(fits({ of: workoutOf(item), reading }, workoutOf({ ...item, workout: { ...item.workout, sport: "climb" } }))).toBe(false);
+    const told = describeWorkout(item, days), [, lat, lon] = item.workout.track[0];
+    expect(told).toMatch(/Frühere Einheiten derselben Sportart, älteste zuerst:\n- /);
+    expect(told).not.toContain(String(lat).slice(0, 5));
+    expect(told).not.toContain(String(lon).slice(0, 5));
+  });
 });

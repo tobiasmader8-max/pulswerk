@@ -2,10 +2,11 @@ import BackgroundTasks
 import Capacitor
 import CoreLocation
 import UIKit
+import WebKit
 
 /// Was die Website nicht kann: GPS bei gesperrtem iPhone, Abruf im Hintergrund, Ablaufdatum der Installation.
 @objc(PulswerkPlugin)
-public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
+public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, UITabBarDelegate {
     public let identifier = "PulswerkPlugin"
     public let jsName = "Pulswerk"
     public let pluginMethods: [CAPPluginMethod] = [
@@ -15,7 +16,8 @@ public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         CAPPluginMethod(name: "setRefresh", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "refreshDone", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "info", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "bar", returnType: CAPPluginReturnPromise)
     ]
 
     static let taskId = "de.pulswerk.abruf"
@@ -27,6 +29,8 @@ public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
     private var points: [CLLocation] = []
     private var startedAt = Date.distantPast
     private var task: BGTask?
+    private var tabBar: UITabBar?
+    private var round: UIButton?
     private var grace: UIBackgroundTaskIdentifier = .invalid
 
     override public func load() {
@@ -165,6 +169,63 @@ public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         grace = .invalid
     }
 
+    // MARK: Leiste unten
+
+    /// Ab iOS 26 zeichnet das System Tableiste und Knopf aus Liquid Glass. Darunter bleibt die Leiste der Webseite.
+    @objc func bar(_ call: CAPPluginCall) {
+        let items = (call.getArray("items") ?? []).compactMap { $0 as? JSObject }, selected = call.getInt("selected") ?? -1
+        let hidden = call.getBool("hidden") ?? false, action = call.getObject("action") ?? [:]
+        DispatchQueue.main.async {
+            guard #available(iOS 26.0, *), let view = self.bridge?.viewController?.view else { return call.resolve(["glass": false]) }
+            if self.tabBar == nil { self.addBar(to: view) }
+            guard let tabBar = self.tabBar, let round = self.round else { return call.resolve(["glass": false]) }
+            if tabBar.items?.count != items.count {
+                tabBar.items = items.enumerated().map { index, item in
+                    UITabBarItem(title: item["title"] as? String, image: UIImage(systemName: item["symbol"] as? String ?? ""), tag: index)
+                }
+            }
+            tabBar.selectedItem = tabBar.items?.first { $0.tag == selected }
+            round.configuration?.image = UIImage(systemName: action["symbol"] as? String ?? "plus")
+            round.accessibilityLabel = action["label"] as? String
+            for part in [tabBar, round] as [UIView] where part.isHidden != hidden {
+                UIView.transition(with: part, duration: 0.2, options: .transitionCrossDissolve) { part.isHidden = hidden }
+            }
+            call.resolve(["glass": true])
+        }
+    }
+
+    @available(iOS 26.0, *)
+    private func addBar(to view: UIView) {
+        let bar = UITabBar(), button = UIButton(type: .system)
+        bar.delegate = self
+        bar.tintColor = .white
+        var look = UIButton.Configuration.glass()
+        look.cornerStyle = .capsule
+        look.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)
+        look.baseForegroundColor = .white
+        button.configuration = look
+        button.addAction(UIAction { [weak self] _ in self?.notifyListeners("bar", data: ["index": -1]) }, for: .touchUpInside)
+        for part in [bar, button] as [UIView] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(part)
+        }
+        NSLayoutConstraint.activate([
+            bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            bar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            bar.trailingAnchor.constraint(equalTo: button.leadingAnchor, constant: 12),
+            button.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            button.widthAnchor.constraint(equalToConstant: 60),
+            button.heightAnchor.constraint(equalToConstant: 60),
+            button.topAnchor.constraint(equalTo: bar.topAnchor)
+        ])
+        tabBar = bar
+        round = button
+    }
+
+    public func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
+        notifyListeners("bar", data: ["index": item.tag])
+    }
+
     // MARK: Sonstiges
 
     @objc func info(_ call: CAPPluginCall) {
@@ -193,5 +254,14 @@ public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
 }
 
 class PulswerkViewController: CAPBridgeViewController {
+    /// Schaltet in CSS `-apple-visual-effect` frei, das Glasmaterial für Teile der Webseite. Die Einstellung ist nicht öffentlich.
+    override func webViewConfiguration(for instanceConfiguration: InstanceConfiguration) -> WKWebViewConfiguration {
+        let configuration = super.webViewConfiguration(for: instanceConfiguration)
+        if configuration.preferences.responds(to: NSSelectorFromString("_setUseSystemAppearance:")) {
+            configuration.preferences.setValue(true, forKey: "useSystemAppearance")
+        }
+        return configuration
+    }
+
     override func capacitorDidLoad() { bridge?.registerPluginInstance(PulswerkPlugin()) }
 }

@@ -37,7 +37,7 @@ export function Drawer({ title, close, children }: { title: string; close: () =>
     return () => { d.removeEventListener("touchstart", down); d.removeEventListener("touchmove", move); d.removeEventListener("touchend", up); d.removeEventListener("touchcancel", up); };
   }, []);
   return (
-    <dialog ref={ref} className="drawer mx-auto mt-auto mb-0 max-h-[88dvh] w-full max-w-lg flex-col rounded-t-3xl bg-[#1d2529] text-ink open:flex" aria-label={title} onCancel={(e) => { e.preventDefault(); void leave(); }} onClick={(e) => { if (e.target === e.currentTarget) void leave(); }}>
+    <dialog ref={ref} className="drawer glass mx-auto mt-auto mb-0 max-h-[88dvh] w-full max-w-lg flex-col rounded-t-3xl bg-[#1d2529] text-ink open:flex" aria-label={title} onCancel={(e) => { e.preventDefault(); void leave(); }} onClick={(e) => { if (e.target === e.currentTarget) void leave(); }}>
       <div className="shrink-0 px-4 pt-2.5">
         <span className="mx-auto block h-1.5 w-10 rounded-full bg-field" aria-hidden />
         <div className="mt-2 flex items-center justify-between gap-3"><h1 className="text-2xl font-medium">{title}</h1><button type="button" className="-mr-2 grid size-11 shrink-0 place-items-center text-soft" aria-label="Schließen" onClick={() => void leave()}><X className="size-6" aria-hidden /></button></div>

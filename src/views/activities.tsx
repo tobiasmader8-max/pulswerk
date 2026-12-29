@@ -1,5 +1,5 @@
 import { ChevronLeft, HeartPulse, MapPin, Pencil, Play, Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { climb, legs, splits } from "../lib/geo";
 import { applyFilter, byWeek, itemsOf, NO_FILTER, slots, sportsOf, totals, type Filter, type Item, type Slot } from "../lib/activities";
 import { clock, dateShort, dayName, hours, km, num, shortDay, span, speed, speedUnit, timer } from "../lib/format";
@@ -142,7 +142,7 @@ export function Start({ begin, recent, unsaved }: { begin: (sport: string) => vo
 
 export const Back = ({ onClick }: { onClick: () => void }) => <button type="button" className="-ml-2 inline-flex min-h-11 items-center gap-1 pr-3 text-soft" onClick={onClick}><ChevronLeft className="size-5" aria-hidden />Zurück</button>;
 
-export function Detail({ item, days, profile, back, remove, change }: { item: Day["workouts"][number]; days: Map<DayKey, Day>; profile: Profile; back: () => void; /** Beides fehlt bei erfundenen Aktivitäten. */ remove?: () => Promise<void>; change?: (w: Workout) => Promise<void> }) {
+export function Detail({ reading, item, days, profile, back, remove, change }: { /** Einordnung durch die KI. */ reading: ReactNode; item: Day["workouts"][number]; days: Map<DayKey, Day>; profile: Profile; back: () => void; /** Beides fehlt bei erfundenen Aktivitäten. */ remove?: () => Promise<void>; change?: (w: Workout) => Promise<void> }) {
   const { workout: w, stats: s } = item, sport = sportOf(w.sport), added = w.id.startsWith("m-"), [editing, setEditing] = useState(false), [error, setError] = useState("");
   const attempt = (job: Promise<void>, text: string) => { setError(""); job.catch(() => setError(text)); };
   const track = useMemo(() => legs(w.track, w.pauses), [w]), up = climb(w.track), parts = sport.speed === "pace" ? splits(w.track, w.pauses) : [];
@@ -187,6 +187,7 @@ export function Detail({ item, days, profile, back, remove, change }: { item: Da
       </Section>
       {(w.sport === "strength" || w.sport === "climb" || w.sets) && <MuscleSection key={w.id} workout={w} load={s.load} muscle={s.muscle} earlier={[...days.values()].flatMap((d) => d.workouts.map((x) => x.workout)).filter((x) => x.start < w.start)} change={change} />}
       {s.cooldown && <CooldownSection cooldown={s.cooldown} end={w.end} earlier={same.flatMap((x) => x.stats.cooldown?.seconds ?? [])} profile={profile} />}
+      <div className="mt-9">{reading}</div>
       {parts.length > 1 && (
         <Section title="Kilometer">
           {parts.length >= 7 && <p className="mb-3 text-sm text-soft"><RangeKey>Übliches Tempo in dieser Aktivität</RangeKey></p>}

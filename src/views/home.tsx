@@ -7,7 +7,7 @@ import { shiftDay, type Data, type DayKey, type Profile } from "../lib/model";
 import { Arrow, Card, Events, Ring, button, scores, Section, Stat } from "../ui/parts";
 import { RangeKey, Track, vitalLook } from "../ui/sheet";
 import { average } from "../ui/trend";
-import { MorningCard } from "./morning";
+import { NightReading, WorkoutReading } from "./readings";
 
 export const STRESS_COLOR: Record<StressBand, string> = { niedrig: "var(--color-sleep)", mittel: "var(--color-gut)", hoch: "var(--color-warm)" };
 export const before = (days: Map<DayKey, Day>, key: DayKey, count: number) => Array.from({ length: count }, (_, i) => days.get(shiftDay(key, i - count))).filter((d) => d !== undefined);
@@ -69,11 +69,12 @@ export function Home({ day, days, data, profile, today, demo, go }: { demo: bool
   const checks = vitalsOf(day, days), known = checks.filter((v) => v.state), fine = known.filter((v) => v.state !== "auffällig").length;
   const stress = stressOf(day, data), stressValue = today ? stress.now?.value ?? null : average(stress.points), band = stressValue === null ? null : stressBand(stressValue);
   const plan = planProgress(days, day.key, goalsOf(profile)), r = day.recovery?.score ?? null;
+  const latest = day.workouts.reduce<Day["workouts"][number] | null>((a, b) => (a && a.workout.end > b.workout.end ? a : b), null);
   const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), profile.sleepGoal, day.strain ?? 0, profile.wake), target = r === null ? null : strainTarget(r);
   return (
     <>
       <h1 className="sr-only">Übersicht</h1>
-      <div className={`fixed inset-x-0 top-0 z-20 bg-[#2b373e] pt-[env(safe-area-inset-top)] shadow-lg transition-transform motion-reduce:transition-none ${stuck ? "" : "invisible -translate-y-full"}`}>
+      <div className={`glass fixed inset-x-0 top-0 z-20 bg-[#2b373e] pt-[env(safe-area-inset-top)] shadow-lg transition-transform motion-reduce:transition-none ${stuck ? "" : "invisible -translate-y-full"}`}>
         <div className="mx-auto grid max-w-lg grid-cols-3 px-3">{three.map((s) => <button key={s.to} type="button" className="flex min-h-13 items-center justify-center gap-2 text-xs caps" onClick={() => go(s.to)}><span className="shrink-0"><Ring share={s.share} color={s.color} size={26} width={3.5} label={s.value ?? "ohne Wert"} /></span>{s.name}</button>)}</div>
       </div>
 
@@ -103,7 +104,8 @@ export function Home({ day, days, data, profile, today, demo, go }: { demo: bool
         <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" className={soft} onClick={() => go("nachtragen")}><Plus className="size-4" aria-hidden />Nachtragen</button><button type="button" className={soft} onClick={() => go("start")}><Timer className="size-4" aria-hidden />Starten</button></div>
       </Card>
 
-      {today && <MorningCard day={day} days={days} data={data} profile={profile} demo={demo} go={go} />}
+      {today && latest && <WorkoutReading item={latest} check days={days} data={data} profile={profile} demo={demo} go={go} />}
+      {today && <NightReading day={day} days={days} data={data} profile={profile} demo={demo} go={go} />}
 
       {today && <button type="button" className="mt-3 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-panel px-4 py-2 text-left active:opacity-80" onClick={() => go("coach")}><MessageCircle className="size-6 text-soft" aria-hidden /><span className="flex-1"><span className="block text-sm caps">Coach</span><span className="block text-soft">Frag etwas zu deinen Werten</span></span><ChevronRight className="size-5 text-soft" aria-hidden /></button>}
 

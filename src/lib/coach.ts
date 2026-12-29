@@ -98,11 +98,13 @@ export const reasonOf = (e: unknown) => {
   return `Groq meldet einen Fehler (${e.status}). Versuche es gleich noch einmal.`;
 };
 
-/** Eine einzelne Antwort als JSON, außerhalb des Gesprächs. Mit Schema kann Groq nicht stückweise antworten. */
-export async function complete(facts: string, task: string, schema: object): Promise<string> {
+/** Eine einzelne Antwort als JSON, außerhalb des Gesprächs. Mit Schema kann Groq nicht stückweise antworten. Ist das Limit der Minute erreicht, wartet sie einmal. */
+export async function complete(facts: string, task: string, schema: object, again = true): Promise<string> {
   const r = await fetch(URL, { method: "POST", signal: AbortSignal.timeout(45_000), headers: { Authorization: `Bearer ${loadCoachKey()}`, "Content-Type": "application/json" },
     body: JSON.stringify({ model: MODEL, max_completion_tokens: ANSWER, reasoning_effort: "low", include_reasoning: false, response_format: { type: "json_schema", json_schema: { name: "analyse", strict: true, schema } }, messages: [{ role: "system", content: system(facts) }, { role: "user", content: task }] }) });
   const body = (await r.json().catch(() => null)) as { choices?: { message?: { content?: string | null } }[]; error?: { message?: string; code?: string } } | null;
+  const wait = waitOf(body?.error?.message ?? "");
+  if (r.status === 429 && again && wait && wait <= 65) { await new Promise((ok) => setTimeout(ok, (wait + 1) * 1000)); return complete(facts, task, schema, false); }
   if (r.status === 400 && body?.error?.code === "json_validate_failed") return "";
   if (!r.ok) throw new Failure(r.status, body?.error?.message ?? "");
   return body?.choices?.[0]?.message?.content ?? "";

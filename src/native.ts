@@ -14,7 +14,9 @@ interface Plugin {
   refreshDone(o: { ok: boolean }): Promise<void>;
   info(): Promise<{ refresh: boolean; expires?: number }>;
   openSettings(): Promise<void>;
+  bar(o: { items: { title: string; symbol: string }[]; selected: number; hidden: boolean; action: { symbol: string; label: string } }): Promise<{ glass: boolean }>;
   addListener(name: "gps" | "refresh", fn: () => void): Promise<PluginListenerHandle>;
+  addListener(name: "bar", fn: (e: { index: number }) => void): Promise<PluginListenerHandle>;
 }
 const plugin = registerPlugin<Plugin>("Pulswerk");
 
@@ -58,6 +60,14 @@ export async function onRefresh(job: () => Promise<unknown>): Promise<() => void
 export const setRefresh = (on: boolean) => plugin.setRefresh({ on });
 export const appInfo = () => plugin.info().catch(() => ({ refresh: true, expires: undefined }));
 export const openSettings = () => plugin.openSettings();
+
+/** Gibt zurück, ob das iPhone die Leiste zeichnet. */
+export const showBar = (o: Parameters<Plugin["bar"]>[0]) => plugin.bar(o).then((r) => r.glass);
+/** `index` -1 ist der runde Knopf daneben. */
+export async function onBarTap(tap: (index: number) => void): Promise<() => void> {
+  const l = await plugin.addListener("bar", (e) => tap(e.index));
+  return () => void l.remove();
+}
 
 export const mayNotify = async () => (await LocalNotifications.checkPermissions()).display === "granted";
 export const askNotify = async () => (await LocalNotifications.requestPermissions()).display === "granted";

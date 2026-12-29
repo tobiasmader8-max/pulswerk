@@ -12,10 +12,10 @@ import { dayKey, emptyData, type Data, type DayKey, type Journal } from "./lib/m
 import { calm, go, goBack, replace, SHEET, useRoute, withoutMotion } from "./lib/nav";
 import { loadProfile, saveProfile } from "./lib/profile";
 import { activeSeconds, clearDraft, loadDraft, recorder, toWorkout, useRecording, type Draft, type Recording } from "./lib/recorder";
+import { switchReadings } from "./lib/readings";
 import { sportOf } from "./lib/sports";
 import { syncAll } from "./lib/sync";
 import { feel } from "./lib/haptics";
-import { resetMorning } from "./lib/morning";
 import { loadApp, loadSeen, notices, saveApp, saveSeen } from "./lib/notices";
 import { hasBluetooth, IN_APP } from "./platform";
 import type { History } from "./strap/history";
@@ -26,6 +26,7 @@ import { Confirm, DayNav, Mark, primary, secondary } from "./ui/parts";
 import { loadStand, saveStand, StrapStatus } from "./ui/status";
 import { useStrap } from "./use-strap";
 import { Activities, AddPast, Detail, Start } from "./views/activities";
+import { useNativeBar } from "./ui/native-bar";
 import { NoticeOffer } from "./views/app-settings";
 import { AgeView } from "./views/age";
 import { CoachView } from "./views/coach";
@@ -33,12 +34,14 @@ import { Health, JournalView, Metric, PlanView, StressView, type JournalChange }
 import { Home, METRICS, type MetricId } from "./views/home";
 import { PlannerView } from "./views/planner";
 import { More } from "./views/more";
+import { WorkoutReading } from "./views/readings";
 import { Record, useClock } from "./views/record";
 import { RecoveryView } from "./views/recovery";
 import { SleepView } from "./views/sleep";
 import { StrainView } from "./views/strain";
 
-const TABS: [string, string, LucideIcon][] = [["", "Übersicht", House], ["gesundheit", "Gesundheit", HeartPulse], ["aktivitaeten", "Aktivitäten", Activity], ["alter", "Körperalter", Hourglass]];
+/** Zuletzt das Zeichen für die Leiste, die iOS in der App selbst zeichnet. */
+const TABS: [string, string, LucideIcon, string][] = [["", "Übersicht", House, "house.fill"], ["gesundheit", "Gesundheit", HeartPulse, "heart.fill"], ["aktivitaeten", "Aktivitäten", Activity, "figure.run"], ["alter", "Körperalter", Hourglass, "hourglass"]];
 const DETAILS = [["", "Übersicht"], ["schlaf", "Schlaf"], ["erholung", "Erholung"], ["belastung", "Belastung"]] as const;
 const DAY_VIEWS = ["", "schlaf", "erholung", "belastung", "gesundheit", "stress", "wert", "alter"];
 /** Zu welchem Bereich der unteren Leiste eine Ansicht gehört. */
@@ -49,7 +52,7 @@ const ROOTS = TABS.map(([to]) => to);
 
 export function App() {
   const place = useRoute(ROOTS), path = place.under, [data, setData] = useState<Data | null>(null), [dbError, setDbError] = useState(false);
-  const [profile, setProfile] = useState(loadProfile), [demo, setDemoState] = useState(() => { try { return localStorage.getItem(DEMO) === "1"; } catch { return false; } });
+  const [profile, setProfile] = useState(loadProfile), [demo, setDemoState] = useState(() => { try { const on = localStorage.getItem(DEMO) === "1"; if (on) switchReadings(true); return on; } catch { return false; } });
   const [syncing, setSyncing] = useState<string | null>(null), [failed, setFailed] = useState<string[]>([]), [draft, setDraft] = useState<Draft | null>(null), [saveError, setSaveError] = useState(false);
   const [today, setToday] = useState(() => dayKey(Date.now() / 1000)), [day, setDay] = useState<DayKey>(today);
   const [filter, setFilter] = useState(NO_FILTER);
@@ -155,7 +158,7 @@ export function App() {
   const days = useMemo(() => (measured && today ? buildDays(measured, profile) : new Map<DayKey, Day>()), [measured, profile, today]);
   const empty = !!shown && !shown.nights.length && !shown.workouts.length && !shown.minutes.chunks.size;
   const changeProfile = (p: typeof profile) => { setProfile(p); saveProfile(p); };
-  const setDemo = (v: boolean) => { newChat(); resetMorning(); setNotes({}); setDemoState(v); setDay(today); try { localStorage.setItem(DEMO, v ? "1" : "0"); } catch { /* gilt nur jetzt */ } };
+  const setDemo = (v: boolean) => { newChat(); switchReadings(v); setNotes({}); setDemoState(v); setDay(today); try { localStorage.setItem(DEMO, v ? "1" : "0"); } catch { /* gilt nur jetzt */ } };
 
   const keep = async (w: Parameters<typeof saveWorkout>[0]) => {
     try { await saveWorkout(w); await clearDraft(); feel("erfolg"); setSaveError(false); await reload(); setDay(dayKey(w.start)); replace(`training/${w.id}`); }
@@ -179,6 +182,9 @@ export function App() {
 
   const [name, id] = path.split("/"), current = days.get(day) ?? days.get(today);
   const tab = HOME_OF[name] ?? name, back = (to: string) => () => goBack(to);
+  const pressed = (to: string) => { feel("auswahl"); if (path === to) scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); };
+  const glass = useNativeBar({ items: TABS.map(([, title, , symbol]) => ({ title, symbol })), selected: TABS.findIndex(([to]) => to === tab), action: rec ? { symbol: "stop.fill", label: "Zur laufenden Aktivität" } : { symbol: "plus", label: "Aktivität starten" } },
+    (i) => { if (i < 0) return go(rec ? "aufnahme" : SHEET); pressed(TABS[i][0]); go(TABS[i][0]); });
   const list = [...days.keys()], spot = current ? list.indexOf(current.key) : -1, dayView = DAY_VIEWS.includes(name) && !empty && !!current;
   const recording = !!rec && place.path === "aufnahme";
   useGestures(page, sign, {
@@ -214,7 +220,7 @@ export function App() {
       <header className="mx-auto grid max-w-lg grid-cols-[1fr_auto_1fr] items-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <button type="button" className="grid size-11 place-items-center rounded-full bg-ink text-ground" aria-label="Zur Übersicht" onClick={() => { setDay(today); go(""); }}><Mark className="size-6" /></button>
         <div>{dayView ? <DayNav day={current.key} first={days.keys().next().value!} onChange={setDay} pick={() => setPicking(path)} /> : <p className="font-medium">Pulswerk</p>}</div>
-        <button type="button" className="flex min-h-11 items-center gap-1.5 justify-self-end" onClick={() => go("mehr")} aria-label={`Strap ${phase === "on" ? `verbunden${battery ? `, Akku ${battery}` : ""}` : phase === "off" ? "nicht verbunden" : "wird verbunden"}, Einstellungen öffnen`}>
+        <button type="button" className="glass flex min-h-11 items-center gap-1.5 justify-self-end rounded-full" onClick={() => go("mehr")} aria-label={`Strap ${phase === "on" ? `verbunden${battery ? `, Akku ${battery}` : ""}` : phase === "off" ? "nicht verbunden" : "wird verbunden"}, Einstellungen öffnen`}>
           <span className="figure text-soft">{phase === "on" ? (syncing ? "Lädt" : battery) : phase === "off" ? "" : "…"}</span>
           <span className="relative"><svg viewBox="0 0 24 28" className="h-7 w-6" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden><rect x="5" y="2" width="14" height="24" rx="6" /><rect x="9" y="9" width="6" height="10" rx="1.5" /></svg><span className={`absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-[#2b373e] ${phase === "on" ? "bg-gut" : "bg-field"}`} /></span>
         </button>
@@ -253,7 +259,7 @@ export function App() {
         {name === "coach" && !empty && shown && <CoachView key={String(demo)} days={days} data={shown} profile={profile} today={today} demo={demo} back={back("")} />}
         {name === "nachtragen" && <AddPast back={back("")} recent={recentSports(days, 1)} save={async (w) => { await store(w); setDay(dayKey(w.start)); replace(`training/${w.id}`); }} />}
         {name === "aktivitaeten" && <Activities days={days} go={go} recording={!!rec} today={today} filter={filter} setFilter={setFilter} />}
-        {name === "training" && shown && (item ? <Detail key={id} item={item} days={days} profile={profile} change={id.startsWith("demo-") ? undefined : store} back={back("aktivitaeten")} remove={id.startsWith("demo-") ? undefined : async () => { await deleteWorkout(id); back("aktivitaeten")(); await reload(); }} /> : <p className="mt-6 text-soft">Diese Aktivität gibt es nicht mehr.</p>)}
+        {name === "training" && shown && (item ? <Detail key={id} reading={<WorkoutReading item={item} days={days} data={shown} profile={profile} demo={demo} go={go} />} item={item} days={days} profile={profile} change={id.startsWith("demo-") ? undefined : store} back={back("aktivitaeten")} remove={id.startsWith("demo-") ? undefined : async () => { await deleteWorkout(id); back("aktivitaeten")(); await reload(); }} /> : <p className="mt-6 text-soft">Diese Aktivität gibt es nicht mehr.</p>)}
         {name === "mehr" && <More app={app} setApp={changeApp} days={days} strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={changeProfile} demo={demo} setDemo={setDemo} reload={reload} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
       </main>
       {place.path === SHEET && !rec && <Drawer title="Was machst du?" close={back("")}><Start recent={recentSports(days, 4)} unsaved={!!draft} begin={(sport) => void begin(sport)} /></Drawer>}
@@ -261,12 +267,12 @@ export function App() {
       <div className="bar pointer-events-none fixed inset-x-0 bottom-0 z-10 bg-linear-to-t from-ground via-ground/85 to-transparent px-3 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="pointer-events-auto mx-auto max-w-lg">
           {rec && <RecordingBar rec={rec} />}
-          <div className="flex gap-2">
+          {glass ? <div className="h-14" /> : <div className="flex gap-2">
             <nav className="grid flex-1 grid-cols-4 rounded-3xl bg-[#323c43] px-1" aria-label="Bereiche">
-              {TABS.map(([to, label, Icon]) => <a key={to} href={`#/${to}`} aria-current={tab === to ? "page" : undefined} onClick={() => { feel("auswahl"); if (path === to) scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); }} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-medium max-[350px]:text-[0.625rem] ${tab === to ? "text-ink" : "text-soft"}`}><Icon className="size-6" strokeWidth={tab === to ? 2.4 : 1.8} aria-hidden />{label}</a>)}
+              {TABS.map(([to, label, Icon]) => <a key={to} href={`#/${to}`} aria-current={tab === to ? "page" : undefined} onClick={() => pressed(to)} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-medium max-[350px]:text-[0.625rem] ${tab === to ? "text-ink" : "text-soft"}`}><Icon className="size-6" strokeWidth={tab === to ? 2.4 : 1.8} aria-hidden />{label}</a>)}
             </nav>
             <button type="button" className="grid size-16 shrink-0 place-items-center rounded-3xl bg-[#323c43]" aria-label={rec ? "Zur laufenden Aktivität" : "Aktivität starten"} onClick={() => go(rec ? "aufnahme" : SHEET)}><span className="grid size-10 place-items-center rounded-full border-2 border-strain">{rec ? <Square className="size-4 fill-current" /> : <Plus className="size-5" />}</span></button>
-          </div>
+          </div>}
         </div>
       </div>
     </>

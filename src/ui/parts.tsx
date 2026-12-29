@@ -55,7 +55,7 @@ export function Value({ text }: { text: string }) {
 export function DayNav({ day, first, onChange, pick }: { day: DayKey; first: DayKey; onChange: (d: DayKey) => void; /** Öffnet die Auswahl eines Tages. */ pick: () => void }) {
   const arrow = "grid size-11 place-items-center disabled:opacity-30";
   return (
-    <div className="flex items-center">
+    <div className="glass day-nav flex items-center rounded-full">
       <button type="button" className={arrow} aria-label="Ein Tag zurück" disabled={day <= first} onClick={() => onChange(shiftDay(day, -1))}><ChevronLeft className="size-5" strokeWidth={3} /></button>
       <button type="button" className="grid min-h-11 place-items-center" aria-haspopup="dialog" onClick={pick}><span className="min-w-24 rounded-xl bg-raised px-3 py-1.5 text-center text-sm whitespace-nowrap caps" aria-live="polite">{dayName(day).replace(/ (\S{3})\S{2,}$/, " $1")}</span><span className="sr-only">, Tag auswählen</span></button>
       <button type="button" className={arrow} aria-label="Ein Tag weiter" disabled={day >= dayKey(Date.now() / 1000)} onClick={() => onChange(shiftDay(day, 1))}><ChevronRight className="size-5" strokeWidth={3} /></button>

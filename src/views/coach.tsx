@@ -2,7 +2,7 @@ import { ArrowUp, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ask, askAgain, describe, loadCoachKey, newChat, saveCoachKey, stopCoach, useCoach, validCoachKey } from "../lib/coach";
 import type { Day } from "../lib/metrics";
-import { forgetMorning } from "../lib/morning";
+import { forgetReadings } from "../lib/readings";
 import type { Data, DayKey, Profile } from "../lib/model";
 import { primary, quiet, secondary } from "../ui/parts";
 import { Back } from "./activities";
@@ -43,7 +43,7 @@ export function CoachView({ days, data, profile, today, demo, back }: { days: Ma
           : <button type="submit" className="grid size-14 shrink-0 place-items-center rounded-2xl bg-ink text-ground" aria-label="Frage senden" disabled={!text.trim()}><ArrowUp className="size-6" strokeWidth={2.5} /></button>}
       </form>
       <p className="mt-3 text-sm text-soft">Antworten können falsch sein und ersetzen keine ärztliche Beratung. Das Gespräch wird hier nicht gespeichert.</p>
-      <button type="button" className={`${quiet} text-sm`} onClick={() => { newChat(); forgetMorning(); saveCoachKey(""); setKey(""); }}>Coach ausschalten und Schlüssel löschen</button>
+      <button type="button" className={`${quiet} text-sm`} onClick={() => { newChat(); forgetReadings(); saveCoachKey(""); setKey(""); }}>Coach ausschalten und Schlüssel löschen</button>
       <div ref={end} className="scroll-mb-8" />
     </>
   );
@@ -55,9 +55,9 @@ function Setup({ back, facts, done }: { back: () => void; facts: () => string; d
     <>
       <Back onClick={back} />
       <h1 className="mt-2 text-2xl font-medium">Coach einschalten</h1>
-      <p className="mt-2 text-lg text-soft">Du stellst Fragen, und eine KI antwortet mit deinen eigenen Werten. Jeden Morgen fasst sie dir außerdem Schlaf und Erholung zusammen. Sie läuft beim Dienst Groq.</p>
+      <p className="mt-2 text-lg text-soft">Du stellst Fragen, und eine KI antwortet mit deinen eigenen Werten. Jeden Morgen fasst sie dir außerdem Schlaf und Erholung zusammen, und nach einer Aktivität ordnet sie diese ein. Sie läuft beim Dienst Groq.</p>
       <h2 className="mt-8 text-lg font-medium">Was dafür dein Gerät verlässt</h2>
-      <p className="mt-1 text-soft">Mit jeder Frage und einmal am Morgen gehen dein Profil und die Tageswerte der letzten 14 Tage an Groq, ein Unternehmen aus den USA: Schlaf, Erholung, Puls, Aktivitäten und Tagebuch, dazu Schnitte über 30 Tage. Orte, Strecken und der Schlüssel des Straps sind nicht dabei. Groq kann Anfragen bis zu 30 Tage aufbewahren. Das schaltest du dort unter „Data Controls“ mit „Zero Data Retention“ ab.</p>
+      <p className="mt-1 text-soft">Mit jeder Frage, einmal am Morgen und nach einer Aktivität gehen dein Profil und die Tageswerte der letzten 14 Tage an Groq, ein Unternehmen aus den USA: Schlaf, Erholung, Puls, Aktivitäten und Tagebuch, dazu Schnitte über 30 Tage. Orte, Strecken und der Schlüssel des Straps sind nicht dabei. Groq kann Anfragen bis zu 30 Tage aufbewahren. Das schaltest du dort unter „Data Controls“ mit „Zero Data Retention“ ab.</p>
       <details className="mt-3 rounded-2xl bg-panel p-4"><summary className="cursor-pointer font-medium">Genau das wird gesendet</summary><Preview facts={facts} /></details>
       <h2 className="mt-8 text-lg font-medium">Dein API-Schlüssel</h2>
       <p className="mt-1 text-soft">Den legst du in der <a className="text-ink underline underline-offset-4" href="https://console.groq.com/keys" target="_blank" rel="noreferrer">Groq Console</a> an. Das kostenlose Konto reicht für einige Fragen am Tag.</p>
