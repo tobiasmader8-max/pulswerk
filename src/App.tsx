@@ -215,7 +215,7 @@ export function App() {
   }, [screen, loaded]);
   if (rec && recording) {
     return (
-      <main className="mx-auto max-w-lg px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <main className="still fixed inset-0 mx-auto flex max-w-lg flex-col overflow-hidden px-5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
         <Record rec={rec} bpm={strap.bpm} connected={phase === "on"} profile={profile} rest={restingOf([...days.values()].flatMap((d) => d.sleep ?? []))} tiles={app.tiles} setTiles={(tiles) => changeApp({ ...app, tiles })} connect={() => go("mehr/strap")} finish={() => { const w = recorder.finish(); if (w) void keep(w); }} discard={() => { void recorder.discard(); replace("aktivitaeten"); }} minimize={back("")} />
       </main>
     );

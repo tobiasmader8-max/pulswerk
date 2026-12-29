@@ -15,6 +15,19 @@ function useWidth() {
   return [ref, width] as const;
 }
 
+/** Breite und Höhe, für alles, was den Platz einer Kachel ausfüllt. */
+export function useSize() {
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const ref = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const read = () => setSize({ width: el.clientWidth, height: el.clientHeight }), o = new ResizeObserver(read);
+    read();
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
+  return [ref, size] as const;
+}
+
 /**
  * Der gewählte Messpunkt. Nach einem Fingertipp bleibt er stehen, bis woanders getippt oder gerollt wird, mit der Maus nur unter dem Zeiger.
  * Die Pfeiltasten gehen Punkt für Punkt weiter.
@@ -139,7 +152,7 @@ export function BarChart({ bars, max, height = 170, label, format, axis = short(
 
 /** Verlauf seit dem Start, für die laufende Aufzeichnung. */
 export function LiveChart({ points, from, to, color, steps, label, unit, least }: { points: Signal; from: number; to: number; color: string; steps?: [number, string][]; label: string; unit: string; /** So viel zeigt die Achse mindestens. */ least: number }) {
-  const [ref, width] = useWidth(), id = useId(), height = 120, top = 8, h = height - top - 22, plot = Math.max(1, width - 40), span = Math.max(120, to - from), slot = Math.max(5, span / 120);
+  const [ref, { width, height }] = useSize(), id = useId(), top = 8, h = height - top - 22, plot = Math.max(1, width - 40), span = Math.max(120, to - from), slot = Math.max(5, span / 120);
   // Je Abschnitt ein Mittel, damit auch lange Aktivitäten ruhig aussehen.
   const sums = new Map<number, [number, number]>();
   for (const [t, v] of points) { const i = Math.floor((t - from) / slot), s = sums.get(i) ?? [0, 0]; sums.set(i, [s[0] + v, s[1] + 1]); }
@@ -147,9 +160,9 @@ export function LiveChart({ points, from, to, color, steps, label, unit, least }
   const min = Math.max(0, Math.min(lowest, middle - least / 2)), max = Math.max(highest, min + least), x = (i: number) => (((i + 0.5) * slot) / span) * plot, y = (v: number) => top + h - ((v - min) / (max - min)) * h;
   const d = list.map(([i, v], k) => `${k && (i - list[k - 1][0]) * slot <= Math.max(30, slot * 1.5) ? "L" : "M"}${Math.min(plot, x(i)).toFixed(1)} ${y(v).toFixed(1)}${k ? "" : "h0"}`).join("");
   return (
-    <div ref={ref} className="min-h-[120px]">
-      {width > 0 && (list.length < 2 ? <p className="grid h-[120px] place-content-center text-sm text-soft">Der Verlauf erscheint nach ein paar Messungen.</p> : (
-        <svg width={width} height={height} role="img" aria-label={`${label}, von ${Math.round(lowest)} bis ${Math.round(highest)} ${unit}`}>
+    <div ref={ref} className="relative min-h-0 flex-1">
+      {width > 0 && height > 40 && (list.length < 2 ? <p className="absolute inset-0 grid place-content-center text-center text-sm text-soft">Der Verlauf erscheint nach ein paar Messungen.</p> : (
+        <svg className="absolute inset-0" width={width} height={height} role="img" aria-label={`${label}, von ${Math.round(lowest)} bis ${Math.round(highest)} ${unit}`}>
           {steps && <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={y(min)} y2={y(max)}>{steps.map(([v, c], i) => <stop key={i} offset={Math.max(0, Math.min(1, (v - min) / (max - min)))} stopColor={c} />)}</linearGradient></defs>}
           {[min, max].map((v) => <g key={v}><line x1={0} x2={plot} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={width} y={y(v) + 4} textAnchor="end" className="fill-soft text-xs tabular-nums">{Math.round(v)}</text></g>)}
           <path d={d} fill="none" stroke={steps ? `url(#${id})` : color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
@@ -161,11 +174,11 @@ export function LiveChart({ points, from, to, color, steps, label, unit, least }
 }
 
 /** Gezeichnete Strecke ohne Karte, für die laufende Aufzeichnung. */
-export function Route({ lines, width, height, live = false }: { lines: Line[]; width: number; height: number; live?: boolean }) {
+export function Route({ lines, width, height, live = false }: { lines: Line[]; width: number; height: number; /** Unterwegs füllt sie die Kachel aus. */ live?: boolean }) {
   const path = lines.map((l) => l.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join("")).join("");
   const first = lines[0]?.[0], last = lines.at(-1)?.at(-1);
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="block w-full rounded-xl bg-panel" role="img" aria-label="Gezeichnete Strecke, Norden ist oben">
+    <svg viewBox={`0 0 ${width} ${height}`} className={live ? "absolute inset-0 size-full" : "block w-full rounded-xl bg-panel"} role="img" aria-label="Gezeichnete Strecke, Norden ist oben">
       {lines.slice(1).map((l, i) => { const a = lines[i].at(-1)!; return <line key={i} x1={a.x} y1={a.y} x2={l[0].x} y2={l[0].y} stroke="var(--color-field)" strokeWidth={2} strokeDasharray="3 6" />; })}
       <path d={path} fill="none" stroke="var(--color-strain)" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
       {first && <circle cx={first.x} cy={first.y} r={6} fill="var(--color-ground)" stroke="var(--color-ink)" strokeWidth={3} />}

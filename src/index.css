@@ -52,8 +52,12 @@ button:disabled { cursor: default; opacity: 0.5; }
 /* Wie eine App: nichts zoomt beim Doppeltipp, Knöpfe geben nach, Beschriftungen lassen sich nicht versehentlich markieren. */
 html { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
 html.swiping, html.swiping body { overflow-x: clip; }
-html:has(dialog[open]) { overflow: hidden; }
+html:has(dialog[open]), html:has(.still) { overflow: hidden; }
+html:has(.still) body::before { height: 100%; position: fixed; }
 body { touch-action: manipulation; }
+/* Unterwegs gibt es nur die Seiten nebeneinander, nichts darunter. */
+.pages { touch-action: pan-x; scrollbar-width: none; }
+.pages::-webkit-scrollbar { display: none; }
 button, nav, header, summary { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 button, nav a { transition: scale 160ms ease-out; }
 button:active:not(:disabled), nav a:active { scale: 0.97; transition-duration: 40ms; }

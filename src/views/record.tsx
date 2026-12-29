@@ -1,5 +1,5 @@
-import { Bike, ChevronDown, Heart, LayoutGrid, MapPin, Pause, Play, Square } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Bike, ChevronDown, Heart, LayoutGrid, Pause, Play, Square, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { connectTrainer, releaseTrainer, resumeTrainer, useTrainer } from "../bike/trainer";
 import { climb, project } from "../lib/geo";
 import { clock, km, num, span, speed, speedUnit, timer } from "../lib/format";
@@ -9,10 +9,10 @@ import { activeSeconds, recorder, toWorkout, type GpsState, type Recording } fro
 import { sportOf } from "../lib/sports";
 import { feel } from "../lib/haptics";
 import { IN_APP } from "../platform";
-import { tilesOf, type TileId } from "../lib/tiles";
-import { LiveChart, Route, zoneSteps } from "../ui/charts";
+import { pagesOf, tilesOf, type Block, type TileId } from "../lib/tiles";
+import { LiveChart, Route, useSize, zoneSteps } from "../ui/charts";
 import { Drawer } from "../ui/drawer";
-import { Confirm, primary, quiet, secondary, SportIcon } from "../ui/parts";
+import { primary, quiet, secondary, SportIcon } from "../ui/parts";
 import { TileEditor } from "./tiles";
 
 export const GPS: Record<GpsState, string> = { aus: "", sucht: "GPS wird gesucht", gut: "GPS gut", schwach: "GPS ungenau", verboten: `GPS ist nicht erlaubt. Erlaube den Standort in den iPhone-Einstellungen für ${IN_APP ? "Pulswerk" : "diesen Browser"}.`, fehlt: "Dieser Browser hat kein GPS" };
@@ -34,6 +34,10 @@ function current({ draft }: Recording, now: number, kind: "pace" | "kmh") {
 
 /** Während der Aufzeichnung zählt nur der mitgeschriebene Puls. */
 const NOTHING = new Minutes();
+/** Kacheln über die ganze Breite mit der Höhe, die sie mindestens brauchen. */
+const WIDE: Record<string, number> = { puls: 112, pulsverlauf: 150, wattverlauf: 150, karte: 170, zonen: 116, watt: 88 };
+/** Nur diese nutzen allen übrigen Platz, Zahlen werden sonst zu großen leeren Flächen. */
+const GROWS = new Set(["pulsverlauf", "wattverlauf", "karte"]);
 type Props = { rec: Recording; bpm: number | null; connected: boolean; profile: Profile; /** Ruhepuls am Tag. */ rest: number; tiles: Record<string, string[]>; setTiles: (t: Record<string, string[]>) => void; finish: () => void; discard: () => void; connect: () => void; /** Zurück in die App, die Aufzeichnung läuft weiter. */ minimize: () => void };
 export function Record({ rec, bpm, connected, profile, rest, tiles, setTiles, finish, discard, connect, minimize }: Props) {
   const now = useClock(), d = rec.draft, sport = sportOf(d.sport), paused = d.pausedSince !== null, bike = d.sport === "spin", [editing, setEditing] = useState(false), t = useTrainer();
@@ -55,7 +59,7 @@ export function Record({ rec, bpm, connected, profile, rest, tiles, setTiles, fi
           <p className="flex items-center gap-1.5 text-soft"><Heart className="size-4" aria-hidden />{bpm === null ? (connected ? "Warte auf Puls" : "Nicht verbunden") : zone ? `Zone ${zone}` : "Unter Zone 1"}</p>
         </div>
         <div className="mt-4 grid grid-cols-5 gap-1" aria-hidden>{[1, 2, 3, 4, 5].map((z) => <span key={z} className="h-2 rounded-sm bg-raised" style={z <= zone ? { background: `var(--color-zone${z})` } : undefined} />)}</div>
-        {!connected && <div className="mt-3 text-sm text-soft">Die Aufzeichnung läuft auch so. Fehlender Puls wird beim nächsten Abruf ergänzt.<button type="button" className={`${quiet} block`} onClick={connect}>Strap verbinden</button></div>}
+        {!connected && <button type="button" className={`${quiet} -mb-3 self-start text-sm`} onClick={connect}>Strap verbinden</button>}
       </>
     ),
     pulsverlauf: () => chart("Pulsverlauf", <LiveChart points={d.hr} from={d.start} to={until} color="var(--color-strain)" steps={zoneSteps(zoneBounds(profile))} label="Pulsverlauf" unit="bpm" least={40} />),
@@ -65,7 +69,7 @@ export function Record({ rec, bpm, connected, profile, rest, tiles, setTiles, fi
         <dl className="mt-3 grid grid-cols-5 gap-1 text-center">{zones.map((z, i) => <div key={i}><dt className="flex items-center justify-center gap-1 text-xs text-soft"><span className="size-2 rounded-xs" style={{ background: `var(--color-zone${i + 1})` }} aria-hidden />Z{i + 1}</dt><dd className="figure mt-0.5 text-lg">{z < 60 ? timer(Math.round(z * 60)) : span(z)}</dd></div>)}</dl></>
     )); },
     watt: () => <div className="flex items-end justify-between"><p className="figure text-6xl leading-none">{number(watt)}<span className="ml-2 text-lg font-normal text-soft">Watt</span></p><p className="text-soft">Ø {number(stats.ride?.average)} Watt</p></div>,
-    karte: () => { const lines = project(d.track, d.pauses, 340, 200, 22); return chart("Bisherige Strecke", lines.length ? <Route lines={lines} width={340} height={200} live /> : <p className="grid h-28 place-content-center text-sm text-soft">Die Strecke erscheint, sobald GPS da ist.</p>); },
+    karte: () => { const lines = project(d.track, d.pauses, 340, 200, 22); return chart("Bisherige Strecke", lines.length ? <div className="relative min-h-0 flex-1"><Route lines={lines} width={340} height={200} live /></div> : <p className="grid flex-1 place-content-center text-center text-sm text-soft">Die Strecke erscheint, sobald GPS da ist.</p>); },
     strecke: () => box("Strecke", bike && !powered ? "–" : km(rec.distance), "km"),
     tempo: () => (bike ? box("Geschwindigkeit", live?.[2] != null ? num(live[2] * 3.6, 1) : "–", unit) : box(kind === "pace" ? "Tempo gerade" : "Geschwindigkeit", current(rec, now, kind), unit)),
     schnitt: () => box("Im Schnitt", speed(rec.distance, active, kind), unit),
@@ -74,37 +78,51 @@ export function Record({ rec, bpm, connected, profile, rest, tiles, setTiles, fi
     pulsschnitt: () => box("Puls im Schnitt", number(stats.average), "bpm"),
     pulshoch: () => box("Höchster Puls", number(stats.peak), "bpm"),
     belastung: () => box("Belastung", number(stats.strain, 1)),
-    energie: () => box("Energie", number(stats.kcal), "kcal"),
+    energie: () => (profile.age && profile.weight ? box("Energie", number(stats.kcal), "kcal") : box("Energie", "–", "Profil fehlt")),
     uhrzeit: () => box("Uhrzeit", clock(now)),
   };
-  const list = tilesOf(tiles, d.sport), wide = new Set<TileId>(["puls", "pulsverlauf", "zonen", "watt", "wattverlauf", "karte"]);
+  const list = tilesOf(tiles, d.sport), [pager, room] = useSize(), strip = useRef<HTMLDivElement>(null), [at, setAt] = useState(0), [dropping, setDropping] = useState(false);
+  const noGps = sport.gps && (rec.gps === "verboten" || rec.gps === "fehlt"), noBike = bike && t.phase !== "an", sleepy = !IN_APP && !rec.awake;
+  const note = (text: string) => <p className="text-sm text-soft">{text}</p>;
+  // Hinweise sind selbst Kacheln, damit auch sie nie unter den Rand rutschen.
+  const notes: Record<string, ReactNode> = {
+    rad: <BikeState />, gps: <p className="text-sm text-bad">{GPS[rec.gps]}</p>, leer: note("Keine Kachel gewählt. Oben rechts fügst du welche hinzu."),
+  };
+  const blocks: Block[] = [
+    ...(noBike ? [{ id: "rad", wide: true, height: t.phase === "aus" ? 156 : 64 }] : []), ...(noGps ? [{ id: "gps", wide: true, height: 84 }] : []),
+    ...list.map((id) => ({ id, wide: id in WIDE, height: WIDE[id] ?? 80 })).map((b) => (b.id === "puls" && !connected ? { ...b, height: b.height + 40 } : b)),
+    ...(list.length ? [] : [{ id: "leer", wide: true, height: 64 }]),
+  ];
+  const pages = room.height ? pagesOf(blocks, room.height, 8) : [], page = Math.min(at, Math.max(0, pages.length - 1));
+  const turn = (i: number) => strip.current?.scrollTo({ left: i * strip.current.clientWidth, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  const state = [sport.gps && !noGps && GPS[rec.gps] + (rec.gaps > 0 ? `, ${rec.gaps} ${rec.gaps === 1 ? "Lücke" : "Lücken"}` : ""), bike && !noBike && `${t.name} verbunden`, sleepy && "Bildschirm anlassen"].filter(Boolean).join(", ");
   return (
-    <div className="flex min-h-[calc(100dvh-3rem)] flex-col">
+    <>
       <div className="flex min-h-11 items-center gap-1"><button type="button" className="-ml-3 grid size-11 place-items-center text-soft" aria-label="Verkleinern, die Aufzeichnung läuft weiter" onClick={minimize}><ChevronDown className="size-7" aria-hidden /></button><h1 className="flex items-center gap-2 text-lg font-semibold"><SportIcon sport={d.sport} />{sport.name}</h1>{paused && <p className="ml-2 rounded-md bg-mittel px-2 py-0.5 text-sm font-semibold text-ground">Pause</p>}<button type="button" className="-mr-3 ml-auto grid size-11 place-items-center text-soft" aria-label="Kacheln ändern" onClick={() => setEditing(true)}><LayoutGrid className="size-6" aria-hidden /></button></div>
-      <p className="figure mt-4 text-center text-8xl leading-none max-[350px]:text-7xl" role="timer">{timer(active)}</p>
+      <p className="figure text-center text-[clamp(3.5rem,12dvh,6rem)] leading-none max-[350px]:text-[clamp(3rem,11dvh,4.5rem)]" role="timer">{timer(active)}</p>
+      <p className="mt-1 mb-2 min-h-5 truncate text-center text-sm text-soft" role="status">{state}</p>
 
-      <div className="mt-6 grid grid-flow-row-dense grid-cols-2 gap-2">{list.map((id) => <div key={id} className={`min-w-0 rounded-2xl bg-panel p-4 ${wide.has(id) ? "col-span-2" : ""}`}>{show[id]()}</div>)}</div>
-      {!list.length && <p className="text-center text-soft">Keine Kachel gewählt. Oben rechts fügst du welche hinzu.</p>}
-      {list.includes("energie") && (!profile.age || !profile.weight) && !stats.kcal && <p className="mt-2 text-sm text-soft">Für die Energie braucht Pulswerk Alter und Gewicht in deinem Profil.</p>}
-
-      {bike && <BikeState />}
-      {sport.gps && <p className={`mt-3 flex items-start gap-1.5 text-sm ${rec.gps === "verboten" || rec.gps === "fehlt" ? "text-bad" : "text-soft"}`} role="status"><MapPin className="mt-0.5 size-4 shrink-0" aria-hidden />{GPS[rec.gps]}{rec.gaps > 0 && `, ${rec.gaps} ${rec.gaps === 1 ? "Lücke" : "Lücken"}`}</p>}
-      {IN_APP && sport.gps && rec.gps !== "verboten" && <p className="mt-4 text-sm text-soft">Du kannst das iPhone sperren, die Strecke läuft weiter. Schließ Pulswerk nur nicht ganz.</p>}
-      {!IN_APP && !rec.awake && <p className="mt-4 text-sm text-soft">Der Bildschirm lässt sich hier nicht automatisch anlassen. Stell die automatische Sperre für die Aktivität aus, sonst stoppen GPS und Puls.</p>}
-
-      <div className="sticky bottom-0 -mx-5 mt-auto bg-linear-to-t from-ground from-70% to-transparent px-5 pt-8 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        {paused ? (
-          <>
-            <div className="grid grid-cols-2 gap-3">
-              <button type="button" className={`${secondary} min-h-16 text-base`} onClick={() => { feel("mittel"); recorder.resume(); }}><Play className="size-5 fill-current" aria-hidden />Weiter</button>
-              <button type="button" className={`${primary} min-h-16 text-base`} onClick={finish}><Square className="size-4 fill-current" aria-hidden />Speichern</button>
-            </div>
-            <div className="mt-2 text-center"><Confirm label="Verwerfen" question="Diese Aufzeichnung endgültig verwerfen?" yes="Verwerfen" run={discard} /></div>
-          </>
-        ) : <button type="button" className={`${primary} min-h-16 w-full text-base`} onClick={() => { feel("mittel"); recorder.pause(); }}><Pause className="size-5 fill-current" aria-hidden />Pause</button>}
+      <div ref={pager} className="-mx-5 min-h-0 flex-1">
+        <div ref={strip} className="pages flex h-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-contain" tabIndex={pages.length > 1 ? 0 : undefined} role="group" aria-label="Kacheln, seitlich blättern" onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}>
+          {pages.map((rows, i) => (
+            <div key={i} className="flex h-full w-full shrink-0 snap-center snap-always flex-col gap-2 px-5">{rows.map((row) => (
+              <div key={row[0].id} className="flex min-h-0 gap-2" style={{ flex: `${row[0].height} 1 ${Math.max(...row.map((b) => b.height))}px`, maxHeight: GROWS.has(row[0].id) ? undefined : row[0].height * 1.5 }}>{row.map((b) => <div key={b.id} className="flex min-w-0 flex-1 flex-col justify-center overflow-hidden rounded-2xl bg-panel px-4 py-3">{notes[b.id] ?? show[b.id as TileId]()}</div>)}</div>
+            ))}</div>
+          ))}
+        </div>
       </div>
-      {editing && <Drawer title="Kacheln" close={() => setEditing(false)}><TileEditor sport={d.sport} tiles={tiles} setTiles={setTiles} /></Drawer>}
-    </div>
+
+      <div className="flex h-9 shrink-0 items-center justify-center">{pages.length > 1 && pages.map((_, i) => <button key={i} type="button" className="grid h-9 w-8 place-items-center" aria-label={`Seite ${i + 1} von ${pages.length}`} aria-current={i === page || undefined} onClick={() => turn(i)}><span className={`size-2 rounded-full ${i === page ? "bg-ink" : "bg-field"}`} /></button>)}</div>
+      {paused ? (
+        <div className="grid shrink-0 grid-cols-[1fr_1fr_auto] gap-2">
+          <button type="button" className={`${secondary} min-h-16 px-2 text-base`} onClick={() => { feel("mittel"); recorder.resume(); }}><Play className="size-5 fill-current max-[350px]:hidden" aria-hidden />Weiter</button>
+          <button type="button" className={`${primary} min-h-16 px-2 text-base`} onClick={finish}><Square className="size-4 fill-current max-[350px]:hidden" aria-hidden />Speichern</button>
+          <button type="button" className={`${secondary} min-h-16 w-14 px-0 text-bad`} aria-label="Verwerfen" onClick={() => { feel("warnung"); setDropping(true); }}><Trash2 className="size-5" aria-hidden /></button>
+        </div>
+      ) : <button type="button" className={`${primary} min-h-16 w-full shrink-0 text-base`} onClick={() => { feel("mittel"); recorder.pause(); }}><Pause className="size-5 fill-current" aria-hidden />Pause</button>}
+      {editing && <Drawer title="Kacheln" close={() => setEditing(false)}><TileEditor sport={d.sport} tiles={tiles} setTiles={(x) => { strip.current?.scrollTo({ left: 0 }); setTiles(x); }} /></Drawer>}
+      {dropping && <Drawer title="Verwerfen?" close={() => setDropping(false)}><p className="text-soft">Diese Aufzeichnung ist danach endgültig weg.</p><div className="mt-5 grid grid-cols-2 gap-2"><button type="button" className={primary} onClick={() => setDropping(false)}>Behalten</button><button type="button" className={`${secondary} text-bad`} onClick={discard}>Verwerfen</button></div></Drawer>}
+    </>
   );
 }
 

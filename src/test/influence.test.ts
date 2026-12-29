@@ -5,7 +5,7 @@ import { influences } from "../lib/habits";
 import { buildDays, type Day } from "../lib/metrics";
 import { dayKey, DEFAULT_PROFILE, emptyData, shiftDay } from "../lib/model";
 import { recoveryBySteps, stepDay, stepsUntil } from "../lib/steps";
-import { LOOKS, tilesFor, tilesOf } from "../lib/tiles";
+import { LOOKS, pagesOf, tilesFor, tilesOf } from "../lib/tiles";
 
 const T = new Date(2026, 5, 15).getTime() / 1000, KEY = dayKey(T);
 const fake = (key: string, steps: number, score: number | null): [string, Day] => [key, { key, start: 0, end: 0, steps, seen: 900, strain: 5, zones: [0, 0, 0, 0, 0, 0], workouts: [], sleep: null, recovery: score === null ? null : { score, contributors: [], nights: 20 } } as unknown as Day];
@@ -54,6 +54,13 @@ describe("Kacheln und Tabelle", () => {
     expect(tilesOf({ run: ["karte", "watt", "gibtsnicht", "puls"] }, "run")).toEqual(["karte", "puls"]);
     expect(tilesOf({ run: [] }, "run")).toEqual([]);
     for (const s of ["run", "spin", "yoga"]) for (const [, look] of LOOKS) expect(look(s).length).toBeGreaterThan(0);
+  });
+  it("verteilt die Kacheln auf Seiten, die nie höher sind als der Platz", () => {
+    const small = (id: string) => ({ id, wide: false, height: 80 }), wide = (id: string) => ({ id, wide: true, height: 150 });
+    const names = (room: number) => pagesOf([wide("a"), small("b"), wide("c"), small("d"), small("e")], room, 8).map((p) => p.map((r) => r.map((b) => b.id).join("")));
+    expect(names(500)).toEqual([["a", "bd", "c", "e"]]);
+    expect(names(240)).toEqual([["a", "bd"], ["c", "e"]]);
+    expect(names(100)).toEqual([["a"], ["bd"], ["c"], ["e"]]);
   });
   it("schreibt jeden Tag mit gleich vielen Spalten", () => {
     const lines = daysCsv(buildDays(demoData(T, 10), DEFAULT_PROFILE, T)).trim().split("\r\n"), columns = new Set(lines.map((l) => l.split(";").length));

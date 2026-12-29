@@ -39,3 +39,24 @@ export function tilesOf(saved: Record<string, string[]>, sport: string): TileId[
   const own = saved[sport];
   return own ? pick(sport, own as TileId[]) : LOOKS[0][1](sport);
 }
+
+export type Block = { id: string; wide: boolean; /** So viel Höhe braucht die Kachel mindestens. */ height: number };
+/** Verteilt die Kacheln auf Seiten, die ohne Scrollen passen. Zwei schmale teilen sich eine Zeile, die Reihenfolge bleibt sonst erhalten. */
+export function pagesOf(blocks: Block[], room: number, gap: number): Block[][][] {
+  const rows: Block[][] = [];
+  let open: Block[] | null = null;
+  for (const b of blocks) {
+    if (b.wide) rows.push([b]);
+    else if (open) { open.push(b); open = null; }
+    else rows.push((open = [b]));
+  }
+  const pages: Block[][][] = [];
+  let left = 0;
+  for (const row of rows) {
+    const h = Math.max(...row.map((b) => b.height));
+    if (!pages.length || h > left) { pages.push([]); left = room; }
+    pages.at(-1)!.push(row);
+    left -= h + gap;
+  }
+  return pages;
+}
