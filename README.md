@@ -1,6 +1,13 @@
 # Pulswerk
 
-Liest den Amazfit Helio Strap direkt per Bluetooth aus, im Browser oder als iPhone-App. Zurzeit eine Testversion: Sie prüft Verbindung, Anmeldung, Akku, Live-Puls und den Abruf der letzten Nacht.
+Liest den Amazfit Helio Strap direkt per Bluetooth aus, im Browser oder als iPhone-App. Zeigt Erholung, Schlaf, Belastung und Vitalwerte und zeichnet Aktivitäten mit dem GPS des Handys auf. Mit einem echten Strap noch nicht geprüft, dafür gibt es Beispieldaten zum Ansehen.
+
+- **Erholung:** Vergleich der Nacht mit deinem eigenen Üblichen, ab 7 Nächten
+- **Schlaf:** Phasen, Effizienz, Schlafmangel, Puls in der Nacht
+- **Belastung:** 0 bis 21 aus Training und Alltag, Pulszonen, Zielbereich
+- **Aktivitäten:** starten, pausieren, Strecke, Tempo, Puls, später ansehen
+
+GPS läuft im Browser nur, solange die Seite sichtbar und der Bildschirm an ist. Der Strap hält Minutenwerte nur etwa 43 Stunden, darum täglich abrufen.
 
 ## Im Browser
 
@@ -24,7 +31,7 @@ Die App nicht löschen, sonst sind auch ihre Daten weg. Neue Versionen einfach d
 
 ## Datenschutz
 
-Der Schlüssel bleibt im Browser oder in der App. Beide dürfen per Content-Security-Policy mit keinem Server sprechen. Am Strap wird nichts verstellt oder gelöscht.
+Schlüssel, Messwerte und Strecken bleiben im Browser oder in der App. Strecken werden ohne Karte gezeichnet, weil Kartenbilder von einem fremden Server kämen. Beide dürfen per Content-Security-Policy mit keinem Server sprechen. Am Strap wird nichts verstellt oder gelöscht.
 
 ## Entwickeln
 
@@ -36,6 +43,6 @@ npm run lint && npm run typecheck && npm test && npm run build
 
 Die App ist dieselbe Oberfläche in einer Capacitor-Hülle (`ios/`). `npm run build:app` baut ihren Inhalt, `.github/workflows/ios.yml` daraus die `Pulswerk.ipa`. Der Ablauf startet nur von Hand und veröffentlicht nur, wenn `release` gewählt ist. Das Capacitor-Programm braucht Node 24.
 
-`src/strap/` enthält das Protokoll, `src/test/sim-strap.ts` einen nachgebauten Strap für die Tests. Kein medizinisches Produkt, keine Verbindung zu Zepp Health oder Amazfit.
+`src/strap/` enthält das Protokoll, `src/lib/` Speicher, Abruf und Auswertung, `src/views/` die Ansichten, `src/test/sim-strap.ts` einen nachgebauten Strap für die Tests. Kein medizinisches Produkt, keine Verbindung zu Zepp Health oder Amazfit.
 
 Das Protokoll stammt aus [unstrap](https://github.com/sayed0am/unstrap), siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

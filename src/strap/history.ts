@@ -1,10 +1,10 @@
-import { bytes, concat, Reader, readU32, u16le } from "./bytes";
+import { bytes, concat, Reader, readU16, readU32, u16le } from "./bytes";
 import { crc32 } from "./crypto";
 import { Emitter } from "./emitter";
 import { Endpoint, type Log, type Session } from "./session";
 
 /** Abruf gespeicherter Werte. Die Steuerung läuft über den Dienst 004b, die Daten kommen auf 0005. */
-export const HistoryType = { SLEEP: 72, HRV: 73 } as const;
+export const HistoryType = { MINUTES: 1, SPO2: 38, TEMPERATURE: 46, BREATH: 56, SLEEP: 72, HRV: 73 } as const;
 const START = 1, TRANSFER = 2, ACK = 3;
 const OK = 1, FAILED = 4, GAP = 6, BAD_CRC = 8, INFLATE_FAILED = 13, BAD_SIZE = 14;
 const TIMEOUT = 20_000, TRAILING = 300;
@@ -19,10 +19,20 @@ export function encodeTime(epoch: number): Uint8Array {
   return concat(u16le(d.getFullYear()), bytes(d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), Math.trunc(-d.getTimezoneOffset() / 15) & 0xff));
 }
 
+/** Gegenstück zu `encodeTime`, für die Startzeit eines Blocks. */
+export function decodeTime(b: Uint8Array): number {
+  const r = new Reader(b);
+  const utc = Date.UTC(r.u16(), r.u8() - 1, r.u8(), r.u8(), r.u8(), r.u8()) / 1000;
+  return utc - r.s8() * 900;
+}
+
 async function inflate(data: Uint8Array): Promise<Uint8Array> {
   const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
+
+/** Rohdaten mit der Startzeit und der Größenangabe des Straps, je nach Art Byte oder Datensätze. */
+export type Block = { data: Uint8Array; time: number; size: number };
 
 type Event = { data: Uint8Array } | { control: Uint8Array };
 
@@ -34,7 +44,7 @@ export class History {
   }
 
   /** Ein Block ab `since`, oder null, wenn es nichts Neueres gibt. Jeder Abruf endet mit einer Bestätigung, auch ein gescheiterter. */
-  async fetch(type: number, since: number): Promise<Uint8Array | null> {
+  async fetch(type: number, since: number): Promise<Block | null> {
     let code = OK;
     try {
       const start = await this.command(concat(bytes(START, type), encodeTime(since), bytes(1)));
@@ -42,7 +52,7 @@ export class History {
       if (start.length < 15) throw new HistoryError(FAILED, "Antwort auf den Abruf zu kurz");
       const size = readU32(start, 3);
       if (size === 0) return null;
-      return await this.transfer(size, start[15] === 1);
+      return { data: await this.transfer(size, start[15] === 1), time: decodeTime(start.slice(7, 15)), size };
     } catch (e) {
       code = e instanceof HistoryError ? e.code : FAILED;
       throw e;
@@ -102,16 +112,33 @@ export class History {
   }
 
   /** Alle Datensätze ab `since`. `parse` liefert zu jedem seine Zeit, damit es danach weitergeht. */
-  async all<T extends { time: number }>(type: number, since: number, parse: (b: Uint8Array) => T[]): Promise<T[]> {
+  async all<T extends { time: number }>(type: number, since: number, parse: (b: Uint8Array, block: Block) => T[]): Promise<T[]> {
     const out: T[] = [];
     let cursor = since;
     for (let i = 0; i < 30; i++) {
       const block = await this.fetch(type, cursor);
-      const records = block ? parse(block) : [];
+      const records = block ? parse(block.data, block) : [];
       const newest = Math.max(...records.map((r) => r.time));
       if (!records.length || newest < cursor) break;
       out.push(...records);
       cursor = newest + 1;
+    }
+    return out;
+  }
+
+  /** Minutenreihen: Jeder Datensatz ist eine Minute ab der Startzeit des Blocks. */
+  async series<T extends { time: number }>(type: number, since: number, parse: (block: Block) => { records: T[]; minutes: number }): Promise<T[]> {
+    const out: T[] = [];
+    let cursor = since, previous = -Infinity;
+    for (let i = 0; i < 60; i++) {
+      const block = await this.fetch(type, cursor);
+      if (!block || block.time <= previous) break;
+      previous = block.time;
+      const { records, minutes } = parse(block);
+      out.push(...records);
+      const next = block.time + minutes * 60;
+      if (!minutes || next <= cursor || next > Date.now() / 1000) break;
+      cursor = next;
     }
     return out;
   }
@@ -167,6 +194,37 @@ const split = (b: Uint8Array, size: number) => Array.from({ length: Math.floor(b
 
 export const parseSleep = (b: Uint8Array): SleepRecord[] => split(b, SLEEP_BYTES).map(sleepRecord);
 export const parseHrv = (b: Uint8Array) => split(b, 6).map((x) => ({ time: readU32(x, 0), rmssd: x[5] }));
+
+export const parseBreath = (b: Uint8Array) => split(b, 8).map((x) => ({ time: readU32(x, 0), value: x[5] })).filter((x) => x.value >= 5 && x.value <= 40);
+
+/** Sauerstoff im Schlaf. Je nach Fassung steht ein Versionsbyte davor, erkennbar an der Zeit dahinter. */
+export function parseSpo2(b: Uint8Array, block: Block) {
+  const near = (at: number) => b.length >= at + 4 && Math.abs(readU32(b, at) - block.time) <= 2 * 86400;
+  const version = (b[0] === 1 || b[0] === 2) && near(1) && !near(0) ? b[0] : 0;
+  return split(version ? b.subarray(1) : b, version === 2 ? 30 : 6).map((x) => ({ time: readU32(x, 0), value: x[4] })).filter((x) => x.value >= 80 && x.value <= 100);
+}
+
+export type Minute = { time: number; hr: number | null; steps: number; worn: boolean };
+/** 8 Byte je Minute. Die Größenangabe zählt hier Datensätze; ältere Fassungen kämen mit 4 Byte aus. */
+export function parseMinutes({ data, time, size }: Block): { records: Minute[]; minutes: number } {
+  const width = size > 0 && data.length / size === 4 ? 4 : 8;
+  const rows = split(data, width);
+  const records = rows.flatMap((x, i) => {
+    if (x.every((v) => v === 0xff)) return []; // Diese Minute hat der Strap noch nicht geschrieben.
+    const mode = x[0] & 0x0f, hr = x[3] >= 30 && x[3] <= 220 ? x[3] : null;
+    return [{ time: time + i * 60, hr, steps: x[2] <= 250 ? x[2] : 0, worn: mode !== 3 && mode !== 6 }];
+  });
+  return { records, minutes: rows.length };
+}
+
+/** Hauttemperatur je Minute in Grad. Abgelegt misst der Strap die Raumluft, das fällt über die Grenzen heraus. */
+export function parseTemperature({ data, time }: Block) {
+  const rows = split(data, 8), records = rows.flatMap((x, i) => {
+    const c = ((readU16(x, 2) << 16) >> 16) / 100;
+    return c >= 20 && c <= 42 ? [{ time: time + i * 60, value: c }] : [];
+  });
+  return { records, minutes: rows.length };
+}
 
 /** Der Strap schickt einen Tag mehrmals, solange er ihn ergänzt. Der neueste Eintrag gilt. */
 export const lastNight = (records: SleepRecord[]): Night | null =>

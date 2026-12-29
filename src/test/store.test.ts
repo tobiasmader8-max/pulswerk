@@ -1,0 +1,83 @@
+import "fake-indexeddb/auto";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { deleteWorkout, exportAll, getCursor, importAll, loadData, saveWorkout } from "../lib/db";
+import { recorder, toWorkout, loadDraft } from "../lib/recorder";
+import { syncAll } from "../lib/sync";
+import { fromHex } from "../strap/bytes";
+import { decodeTime, encodeTime, History, HistoryType } from "../strap/history";
+import { Session } from "../strap/session";
+import { hrvRecord, minuteRecord, SimStrap, sleepRecord, temperatureRecord, TEST_KEY } from "./sim-strap";
+
+const now = Math.floor(Date.now() / 60_000) * 60, d = new Date(), midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1).getTime() / 1000;
+
+describe("Abruf und Speicher", () => {
+  it("liest die Startzeit eines Blocks zurück", () => expect(decodeTime(encodeTime(now))).toBe(now));
+
+  it("holt alles, macht beim nächsten Mal dort weiter und übersteht eine Sicherung", async () => {
+    const strap = new SimStrap(fromHex(TEST_KEY)), session = new Session(strap);
+    await session.handshake(fromHex(TEST_KEY));
+    const history = new History(session, strap.history), log: string[] = [];
+    const rows = Array.from({ length: 1500 }, (_, i) => minuteRecord(i === 5 ? 255 : 60 + (i % 20), i % 50, i === 5 ? 0x73 : 0x70));
+    strap.series[HistoryType.MINUTES] = { from: now - 1505 * 60, rows: [...rows, ...Array.from({ length: 5 }, () => new Uint8Array(8).fill(255))] };
+    strap.series[HistoryType.TEMPERATURE] = { from: now - 100 * 60, rows: Array.from({ length: 100 }, (_, i) => temperatureRecord(i ? 33.5 : 12)) };
+    strap.records[HistoryType.SLEEP] = [sleepRecord({ time: midnight + 30000, belongs: midnight, stages: [[1410, 1499, 4], [1500, 1859, 5]] })];
+    strap.records[HistoryType.HRV] = [40, 50, 60].map((v, i) => hrvRecord(midnight + 600 * i, v));
+
+    expect(await syncAll(history, await loadData(), (l) => log.push(l), () => {})).toEqual([]);
+    const data = await loadData(), from = now - 1505 * 60;
+    expect([0, 5, 700, 1499].map((i) => data.minutes.hr(from + i * 60))).toEqual([60, null, 60, 79]);
+    expect(data.minutes.worn(from + 300)).toBe(false);
+    expect(data.minutes.steps(from + 49 * 60)).toBe(49);
+    expect(data.minutes.temperature(now - 99 * 60)).toBe(33.5);
+    expect(data.minutes.temperature(now - 100 * 60)).toBeNull();
+    expect(data.nights).toHaveLength(1);
+    expect(data.samples.map((s) => s.value)).toEqual([40, 50, 60]);
+    // Ungeschriebene Minuten am Ende werden beim nächsten Mal noch einmal abgefragt.
+    expect(await getCursor(HistoryType.MINUTES)).toBe(from + 1500 * 60);
+
+    await syncAll(history, data, (l) => log.push(l), () => {});
+    expect(log.slice(-6)).toEqual(["Schlaf: 0 neu", "HRV: 0 neu", "Atmung: 0 neu", "Sauerstoff: 0 neu", "Puls und Schritte: 0 neu", "Temperatur: 0 neu"]);
+
+    const backup = await exportAll();
+    expect(backup).not.toContain(TEST_KEY);
+    await saveWorkout({ id: "w", sport: "run", start: now - 60, end: now, pauses: [], hr: [], track: [], distance: null });
+    await importAll(backup);
+    expect((await loadData()).workouts).toHaveLength(1);
+    expect((await loadData()).minutes.hr(from)).toBe(60);
+    await deleteWorkout("w");
+    expect((await loadData()).workouts).toHaveLength(0);
+    await expect(importAll("{}")).rejects.toThrow("keine Sicherung");
+    await expect(importAll(backup.replace('"hr":[', '"hr":["x",1,'))).rejects.toThrow("beschädigt");
+  }, 20_000);
+});
+
+describe("Aufzeichnung", () => {
+  let gps: (p: { timestamp: number; coords: { latitude: number; longitude: number; altitude: number | null; accuracy: number } }) => void;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: 1_790_000_000_000 });
+    vi.stubGlobal("document", { addEventListener: () => {}, removeEventListener: () => {}, visibilityState: "visible" });
+    vi.stubGlobal("navigator", { geolocation: { watchPosition: (fn: typeof gps) => { gps = fn; return 1; }, clearWatch: () => {} } });
+  });
+  const walk = (s: number, north: number) => { vi.setSystemTime(1_790_000_000_000 + s * 1000); gps({ timestamp: Date.now(), coords: { latitude: 47 + north / 111_195, longitude: 11, altitude: null, accuracy: 5 } }); };
+
+  it("misst Strecke, lässt Pausen aus und sichert den Entwurf bis zum Speichern", async () => {
+    recorder.start("run");
+    walk(1, 0); walk(5, 12); recorder.pulse(140); walk(9, 24);
+    recorder.pause();
+    recorder.pulse(90); walk(20, 300);
+    recorder.resume();
+    walk(61, 306); walk(65, 318);
+    expect(recorder.get()).toMatchObject({ distance: expect.closeTo(36, 0), gps: "gut", gaps: 0 });
+    vi.setSystemTime(1_790_000_070_000);
+    const w = recorder.finish()!;
+    expect(w).toMatchObject({ distance: 36, end: 1_790_000_070, pauses: [[1_790_000_009, 1_790_000_020]] });
+    expect(w.hr.map((x) => x[1])).toEqual([140]);
+    expect(recorder.get()).toBeNull();
+    const draft = await loadDraft();
+    expect(toWorkout(draft!, draft!.saved).sport).toBe("run");
+    await recorder.discard();
+    expect(await loadDraft()).toBeUndefined();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+});

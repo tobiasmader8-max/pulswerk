@@ -1,0 +1,99 @@
+import type { Night } from "../strap/history";
+import { dayKey, Minutes, type Chunk, type Data, type Sample, type Workout } from "./model";
+
+/** Alles bleibt in der Datenbank dieses Browsers. */
+const NAME = "pulswerk";
+type Store = "minutes" | "nights" | "samples" | "workouts" | "meta";
+
+const done = <T,>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+let opened: Promise<IDBDatabase> | null = null;
+function database() {
+  opened ??= new Promise<IDBDatabase>((ok, no) => {
+    const r = indexedDB.open(NAME, 1);
+    r.onupgradeneeded = () => {
+      const db = r.result;
+      db.createObjectStore("minutes", { keyPath: "day" });
+      db.createObjectStore("nights", { keyPath: "day" });
+      db.createObjectStore("samples", { keyPath: ["kind", "time"] });
+      db.createObjectStore("workouts", { keyPath: "id" });
+      db.createObjectStore("meta");
+    };
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+  }).catch((e) => { opened = null; throw e; });
+  return opened;
+}
+
+/** Schreibt alles zusammen oder gar nichts. */
+async function change(stores: Store[], job: (store: (s: Store) => IDBObjectStore) => void) {
+  const t = (await database()).transaction(stores, "readwrite");
+  const finished = new Promise<void>((ok, no) => { t.oncomplete = () => ok(); t.onerror = t.onabort = () => no(t.error ?? new Error("Speichern abgebrochen")); });
+  job((s) => t.objectStore(s));
+  await finished;
+}
+const read = async <T,>(store: Store, query?: IDBKeyRange) => done((await database()).transaction(store).objectStore(store).getAll(query)) as Promise<T[]>;
+
+/** So viele Tage hält die App im Arbeitsspeicher. Älteres bleibt gespeichert. */
+const KEEP_DAYS = 120;
+
+export async function loadData(now = Date.now() / 1000): Promise<Data> {
+  const since = now - KEEP_DAYS * 86400;
+  const [chunks, nights, samples, workouts] = await Promise.all([
+    read<Chunk>("minutes", IDBKeyRange.lowerBound(Math.floor(since / 86400))),
+    read<{ day: string; night: Night }>("nights", IDBKeyRange.lowerBound(dayKey(since))),
+    read<Sample>("samples"),
+    read<Workout>("workouts"),
+  ]);
+  return {
+    minutes: new Minutes(new Map(chunks.map((c) => [c.day, c]))),
+    nights: nights.map((n) => n.night).sort((a, b) => a.end - b.end),
+    samples: samples.filter((s) => s.time >= since),
+    workouts: workouts.sort((a, b) => b.start - a.start),
+  };
+}
+
+type Cursor = [type: number, time: number];
+const cursorKey = (type: number) => `cursor.${type}`;
+const setCursor = (store: (s: Store) => IDBObjectStore, [type, time]: Cursor) => store("meta").put(time, cursorKey(type));
+
+/** Die Marke, ab wo weitergelesen wird, wird nur zusammen mit den Daten geschrieben. */
+export const saveMinutes = (m: Minutes, cursor: Cursor) => change(["minutes", "meta"], (s) => {
+  for (const day of m.changed) s("minutes").put(m.chunks.get(day)!);
+  setCursor(s, cursor);
+}).then(() => m.changed.clear());
+export const saveSamples = (list: Sample[], cursor: Cursor) => change(["samples", "meta"], (s) => { list.forEach((x) => s("samples").put(x)); setCursor(s, cursor); });
+export const saveNights = (list: Night[], cursor: Cursor) => change(["nights", "meta"], (s) => {
+  list.forEach((night) => s("nights").put({ day: dayKey(night.end), night }));
+  setCursor(s, cursor);
+});
+export const saveWorkout = (w: Workout) => change(["workouts"], (s) => s("workouts").put(w));
+export const deleteWorkout = (id: string) => change(["workouts"], (s) => s("workouts").delete(id));
+
+export const getMeta = async <T,>(key: string) => done((await database()).transaction("meta").objectStore("meta").get(key)) as Promise<T | undefined>;
+export const setMeta = (key: string, value: unknown) => change(["meta"], (s) => (value === undefined ? s("meta").delete(key) : s("meta").put(value, key)));
+export const getCursor = (type: number) => getMeta<number>(cursorKey(type));
+
+/** Sicherung ohne Schlüssel. */
+export async function exportAll(): Promise<string> {
+  const [minutes, nights, samples, workouts] = await Promise.all([read<Chunk>("minutes"), read("nights"), read("samples"), read("workouts")]);
+  const plain = minutes.map((c) => ({ day: c.day, hr: [...c.hr], steps: [...c.steps], seen: [...c.seen], temp: [...c.temp] }));
+  return JSON.stringify({ app: "pulswerk", version: 1, minutes: plain, nights, samples, workouts });
+}
+
+const isTime = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v > 0;
+export async function importAll(text: string) {
+  let b;
+  try { b = JSON.parse(text); } catch { throw new Error("Die Datei ist keine Sicherung von Pulswerk."); }
+  if (b?.app !== "pulswerk" || b.version !== 1 || ![b.minutes, b.nights, b.samples, b.workouts].every(Array.isArray)) throw new Error("Die Datei ist keine Sicherung von Pulswerk.");
+  const ok = b.minutes.every((c: Chunk) => isTime(c?.day) && [c.hr, c.steps, c.seen, c.temp].every((a) => Array.isArray(a) && a.length === 1440))
+    && b.nights.every((n: { day: string; night: Night }) => typeof n?.day === "string" && isTime(n.night?.start) && isTime(n.night?.end) && Array.isArray(n.night.stages))
+    && b.samples.every((s: Sample) => typeof s?.kind === "string" && isTime(s.time) && typeof s.value === "number")
+    && b.workouts.every((w: Workout) => typeof w?.id === "string" && isTime(w.start) && isTime(w.end) && [w.pauses, w.hr, w.track].every(Array.isArray));
+  if (!ok) throw new Error("Die Sicherung ist beschädigt. Es wurde nichts übernommen.");
+  await change(["minutes", "nights", "samples", "workouts"], (s) => {
+    for (const c of b.minutes) s("minutes").put({ day: c.day, hr: Uint8Array.from(c.hr), steps: Uint8Array.from(c.steps), seen: Uint8Array.from(c.seen), temp: Int16Array.from(c.temp) });
+    for (const x of b.nights) s("nights").put(x);
+    for (const x of b.samples) s("samples").put(x);
+    for (const x of b.workouts) s("workouts").put(x);
+  });
+}

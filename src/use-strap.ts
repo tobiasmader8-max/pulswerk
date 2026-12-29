@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorDetail, errorText } from "./errors";
 import { chooseStrap, rememberStrap } from "./platform";
-import { DisconnectedError, liveHeartRate, readBattery, type StrapRadio } from "./strap/ble";
+import { DisconnectedError, liveHeartRate, readBattery, type Chosen, type StrapRadio } from "./strap/ble";
 import { History, HistoryType, lastNight, nightHrv, parseHrv, parseSleep, type Night } from "./strap/history";
-import { Session } from "./strap/session";
+import { AuthError, Session } from "./strap/session";
 
 export type StepId = "radio" | "login" | "battery" | "pulse" | "night";
 export type Step = { state: "idle" | "busy" | "ok" | "bad"; note?: string };
 type Steps = Record<StepId, Step>;
+/** Wartezeiten vor neuen Versuchen, wenn die Verbindung von selbst abreißt. */
+const RETRY = [2, 5, 10, 20, 30, 60];
 const IDLE: Steps = { radio: { state: "idle" }, login: { state: "idle" }, battery: { state: "idle" }, pulse: { state: "idle" }, night: { state: "idle" } };
 
 export type Phase = "off" | "choosing" | "connecting" | "on";
 type Connection = { link: StrapRadio; session: Session; history: History; stopPulse: () => void; lost: boolean };
 
-export function useStrap() {
+export function useStrap(onReady: (history: History, log: (line: string) => void) => Promise<void>, onPulse: (bpm: number) => void) {
   const [phase, setPhase] = useState<Phase>("off");
   const [steps, setSteps] = useState<Steps>(IDLE);
   const [error, setError] = useState<string | null>(null);
@@ -22,6 +24,11 @@ export function useStrap() {
   const [log, setLog] = useState<string[]>([]);
   const current = useRef<Connection | null>(null);
   const attempt = useRef(0);
+  const again = useRef<{ key: Uint8Array; chosen: Chosen; tries: number } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const connectRef = useRef<(key: Uint8Array, all: boolean, accepted: () => void, known?: Chosen) => Promise<void>>(async () => {});
+  const ready = useRef(onReady), pulse = useRef(onPulse);
+  useEffect(() => { ready.current = onReady; pulse.current = onPulse; });
 
   const write = useCallback((line: string) => {
     const t = new Date().toTimeString().slice(0, 8);
@@ -63,7 +70,26 @@ export function useStrap() {
     }, (n) => (n ? "Abgerufen" : "Abruf klappt, aber keine Nacht in den letzten drei Tagen")).catch(() => {});
   }, [step, write]);
 
+  /** Der Strap ist schon gewählt, darum braucht ein neuer Versuch keinen Fingertipp. */
+  const retry = useCallback(() => {
+    const a = again.current;
+    if (!a || a.tries >= RETRY.length) return;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => void connectRef.current(a.key, false, () => {}, a.chosen), RETRY[a.tries++] * 1000);
+  }, []);
+
+  const resume = useCallback(() => {
+    const a = again.current;
+    if (!a) return false;
+    a.tries = 0;
+    clearTimeout(timer.current);
+    void connectRef.current(a.key, false, () => {}, a.chosen);
+    return true;
+  }, []);
+
   const disconnect = useCallback(() => {
+    again.current = null;
+    clearTimeout(timer.current);
     const c = current.current;
     if (!c) return;
     c.stopPulse();
@@ -72,15 +98,17 @@ export function useStrap() {
 
   useEffect(() => disconnect, [disconnect]);
 
-  const connect = useCallback(async (key: Uint8Array, all: boolean, accepted: () => void) => {
+  const connect = useCallback(async (key: Uint8Array, all: boolean, accepted: () => void, known?: Chosen) => {
+    clearTimeout(timer.current);
+    if (!known) again.current = null;
     const mine = ++attempt.current;
     setError(null);
     setSteps(IDLE);
     setBpm(null);
-    setPhase("choosing");
+    setPhase(known ? "connecting" : "choosing");
     let link: StrapRadio | null = null;
     try {
-      const chosen = await chooseStrap(all);
+      const chosen = known ?? (await chooseStrap(all));
       setPhase("connecting");
       let c: Connection | null = null, lost = false;
       link = await step("radio", () => chosen.open(write, () => {
@@ -92,6 +120,7 @@ export function useStrap() {
         current.current = null;
         setBpm(null);
         setPhase("off");
+        retry();
       }), () => undefined);
       const session = new Session(link, write);
       c = { link, session, history: new History(session, link.history, write), stopPulse: () => {}, lost };
@@ -100,23 +129,27 @@ export function useStrap() {
       await step("login", () => session.handshake(key), () => undefined);
       accepted();
       rememberStrap(chosen.id);
+      again.current = { key, chosen, tries: 0 };
       current.current = open;
       setPhase("on");
       await radio.firmware().then((v) => write(`Firmware ${v}`), () => write("Firmware nicht lesbar"));
       await step("battery", () => readBattery(session), (v) => `${v} %`).catch(() => {});
       await step("pulse", async () => {
-        const stop = await liveHeartRate(session, radio, setBpm, write);
+        const stop = await liveHeartRate(session, radio, (v) => { setBpm(v); pulse.current(v); }, write);
         if (open.lost) stop(); else open.stopPulse = stop;
       }, () => undefined).catch(() => {});
       if (!open.lost) await loadNight();
+      if (!open.lost) await ready.current(open.history, write);
     } catch (e) {
       write(`Abbruch: ${errorDetail(e)}`);
       link?.close();
       if (attempt.current !== mine) return;
       setError(errorText(e));
       setPhase("off");
+      if (e instanceof AuthError) again.current = null; else if (known) retry();
     }
-  }, [loadNight, step, write]);
+  }, [loadNight, retry, step, write]);
+  useEffect(() => { connectRef.current = connect; }, [connect]);
 
-  return { phase, steps, error, bpm, night, log, connect, disconnect, loadNight };
+  return { phase, steps, error, bpm, night, log, connect, disconnect, resume, loadNight, write, history: () => current.current?.history ?? null };
 }

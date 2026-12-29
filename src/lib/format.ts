@@ -1,0 +1,23 @@
+import type { DayKey } from "./model";
+import { dayKey, dayStart, shiftDay } from "./model";
+
+export const clock = (t: number) => new Date(t * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+/** 7:36 h */
+export const hours = (min: number) => `${Math.floor(Math.round(min) / 60)}:${String(Math.round(min) % 60).padStart(2, "0")}`;
+export function timer(s: number) {
+  const t = Math.floor(s), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60;
+  return `${h ? `${h}:${String(m).padStart(2, "0")}` : m}:${String(t % 60).padStart(2, "0")}`;
+}
+export const num = (v: number, digits = 0) => v.toLocaleString("de-DE", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const km = (m: number) => num(m / 1000, 2);
+export const speed = (m: number, s: number, kind: "pace" | "kmh") => (m < 20 || s <= 0 ? "–" : kind === "kmh" ? num((m / s) * 3.6, 1) : timer(Math.round((s / m) * 1000)));
+export const speedUnit = (kind: "pace" | "kmh") => (kind === "kmh" ? "km/h" : "min/km");
+
+export function dayName(key: DayKey, now = Date.now() / 1000) {
+  const today = dayKey(now);
+  if (key === today) return "Heute";
+  if (key === shiftDay(today, -1)) return "Gestern";
+  return new Date(dayStart(key) * 1000).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long" });
+}
+export const shortDay = (key: DayKey) => new Date(dayStart(key) * 1000).toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "");
+export const dateShort = (key: DayKey) => new Date(dayStart(key) * 1000).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" });

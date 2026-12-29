@@ -2,7 +2,7 @@
 
 ## unstrap
 
-`src/strap/` ist eine Übertragung von Teilen des Moduls `protocol` aus <https://github.com/sayed0am/unstrap> nach TypeScript, Teile von `src/test/` beruhen auf dessen Tests. Verwendet unter der MIT-Lizenz:
+`src/strap/` ist eine Übertragung von Teilen des Moduls `protocol` aus <https://github.com/sayed0am/unstrap> nach TypeScript, Teile von `src/test/` beruhen auf dessen Tests. Die Rechenwege in `src/lib/metrics.ts` folgen dessen `docs/algorithms/calculations.md`. Verwendet unter der MIT-Lizenz:
 
 ```
 MIT License
@@ -31,3 +31,5 @@ SOFTWARE.
 ## Weitere Pakete
 
 React, Capacitor, `@capacitor-community/bluetooth-le` und `@noble/ciphers` stehen unter der MIT-Lizenz. Die Lizenztexte liegen den Paketen bei.
+
+Lucide (Symbole) steht unter der ISC-Lizenz, die Schrift Barlow unter der SIL Open Font License 1.1.

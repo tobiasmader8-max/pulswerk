@@ -16,7 +16,10 @@
     "@capacitor-community/bluetooth-le": "^9.0.0",
     "@capacitor/core": "^9.2.1",
     "@capacitor/ios": "^9.2.1",
+    "@fontsource/barlow": "^6.0.1",
+    "@fontsource/barlow-semi-condensed": "^6.0.1",
     "@noble/ciphers": "^2.5.0",
+    "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -31,6 +34,7 @@
     "@vitejs/plugin-react": "^6.4.0",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "fake-indexeddb": "^6.2.9",
     "globals": "^17.15.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",

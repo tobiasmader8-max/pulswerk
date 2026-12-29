@@ -1,0 +1,134 @@
+import { useSyncExternalStore } from "react";
+import { getMeta, setMeta } from "./db";
+import { accepts, GAP, pausedSeconds, trackDistance } from "./geo";
+import type { TrackPoint, Workout } from "./model";
+import { sportOf } from "./sports";
+
+export type GpsState = "aus" | "sucht" | "gut" | "schwach" | "verboten" | "fehlt";
+export type Draft = Omit<Workout, "end" | "distance"> & { pausedSince: number | null; saved: number };
+export type Recording = { draft: Draft; distance: number; gps: GpsState; awake: boolean; gaps: number };
+
+const DRAFT = "draft";
+const seconds = () => Date.now() / 1000;
+
+/** Läuft unabhängig von der Ansicht weiter und sichert sich alle paar Sekunden. */
+class Recorder {
+  private state: Recording | null = null;
+  private listeners = new Set<() => void>();
+  private watch: number | null = null;
+  private lock: WakeLockSentinel | null = null;
+  private timer: ReturnType<typeof setInterval> | undefined;
+
+  readonly subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
+  readonly get = () => this.state;
+  private set(change: Partial<Recording>) {
+    if (!this.state) return;
+    this.state = { ...this.state, ...change };
+    this.listeners.forEach((fn) => fn());
+  }
+
+  start(sport: string) {
+    const start = seconds();
+    this.run({ id: String(Math.round(start * 1000)), sport, start, pauses: [], hr: [], track: [], pausedSince: null, saved: start });
+  }
+  /** Setzt eine unterbrochene Aufzeichnung fort. Die Zeit dazwischen gilt als Pause. */
+  continue(draft: Draft) {
+    const from = draft.pausedSince ?? draft.saved;
+    this.run({ ...draft, pauses: [...draft.pauses, [from, seconds()]], pausedSince: null });
+  }
+
+  private run(draft: Draft) {
+    this.state = { draft, distance: trackDistance(draft.track, draft.pauses), gps: sportOf(draft.sport).gps ? "sucht" : "aus", awake: false, gaps: 0 };
+    this.listeners.forEach((fn) => fn());
+    if (sportOf(draft.sport).gps) this.locate();
+    void this.stayAwake();
+    document.addEventListener("visibilitychange", this.visible);
+    this.timer = setInterval(() => void this.save(), 5000);
+    void this.save();
+  }
+
+  private locate() {
+    if (!navigator.geolocation) return this.set({ gps: "fehlt" });
+    this.watch = navigator.geolocation.watchPosition(
+      ({ coords: c, timestamp }) => this.point([timestamp / 1000, c.latitude, c.longitude, c.altitude, c.accuracy]),
+      (e) => this.set({ gps: e.code === e.PERMISSION_DENIED ? "verboten" : "sucht" }),
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 },
+    );
+  }
+
+  private point(p: TrackPoint) {
+    const s = this.state;
+    if (!s || s.draft.pausedSince !== null || p[0] < s.draft.start - 5) return;
+    const gps = p[4] <= 20 ? "gut" : "schwach", { track, pauses } = s.draft, last = track.at(-1);
+    if (!accepts(last, p, sportOf(s.draft.sport).maxSpeed)) { if (gps !== s.gps) this.set({ gps }); return; }
+    const next = [...track, p];
+    this.set({ gps, draft: { ...s.draft, track: next }, distance: trackDistance(next, pauses), gaps: s.gaps + (last && p[0] - last[0] > GAP && !pausedSeconds(last[0], p[0], pauses) ? 1 : 0) });
+  }
+
+  pulse(bpm: number) {
+    const s = this.state;
+    if (!s || s.draft.pausedSince !== null) return;
+    s.draft.hr.push([seconds(), bpm]);
+  }
+
+  pause() { if (this.state && this.state.draft.pausedSince === null) { this.set({ draft: { ...this.state.draft, pausedSince: seconds() } }); void this.save(); } }
+  resume() {
+    const d = this.state?.draft;
+    if (!d || d.pausedSince === null) return;
+    this.set({ draft: { ...d, pauses: [...d.pauses, [d.pausedSince, seconds()]], pausedSince: null } });
+    void this.save();
+  }
+
+  /** Beendet die Aufnahme. Der Entwurf bleibt liegen, bis das Training wirklich gespeichert ist. */
+  finish(): Workout | null {
+    const s = this.state;
+    if (!s) return null;
+    const w = toWorkout(s.draft, s.draft.pausedSince ?? seconds());
+    this.stop();
+    return w;
+  }
+  discard() { this.stop(); return setMeta(DRAFT, undefined); }
+
+  private stop() {
+    if (this.watch !== null) navigator.geolocation.clearWatch(this.watch);
+    this.watch = null;
+    clearInterval(this.timer);
+    document.removeEventListener("visibilitychange", this.visible);
+    void this.lock?.release().catch(() => {});
+    this.lock = null;
+    this.state = null;
+    this.listeners.forEach((fn) => fn());
+  }
+
+  private save() {
+    const d = this.state?.draft;
+    if (!d) return;
+    d.saved = seconds();
+    return setMeta(DRAFT, d).catch(() => {});
+  }
+
+  private readonly visible = () => { if (document.visibilityState === "visible") void this.stayAwake(); else void this.save(); };
+  /** GPS läuft im Browser nur, solange die Seite sichtbar ist. Darum bleibt der Bildschirm an. */
+  private async stayAwake() {
+    try {
+      const lock = await navigator.wakeLock.request("screen");
+      if (!this.state) return void lock.release();
+      this.lock = lock;
+      this.set({ awake: true });
+      lock.addEventListener("release", () => { if (this.lock === lock) this.set({ awake: false }); });
+    } catch {
+      this.set({ awake: false });
+    }
+  }
+}
+
+export function toWorkout(d: Draft, end: number): Workout {
+  const track = d.track.filter((p) => p[0] <= end + 5);
+  return { id: d.id, sport: d.sport, start: d.start, end, pauses: d.pauses, hr: d.hr, track, distance: track.length > 1 ? Math.round(trackDistance(track, d.pauses)) : null };
+}
+export const loadDraft = () => getMeta<Draft>(DRAFT);
+export const clearDraft = () => setMeta(DRAFT, undefined);
+
+export const recorder = new Recorder();
+export const useRecording = () => useSyncExternalStore(recorder.subscribe, recorder.get);
+export const activeSeconds = (d: Draft, now: number) => Math.max(0, (d.pausedSince ?? now) - d.start - pausedSeconds(d.start, now, d.pauses));

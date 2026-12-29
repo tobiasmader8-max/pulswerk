@@ -2,7 +2,7 @@ import { generateKeyPair, sharedSecret } from "../strap/b163";
 import { bytes, concat, equal, readU16, readU32, u16le, u32le } from "../strap/bytes";
 import { aesEncrypt, ChannelCipher, crc32 } from "../strap/crypto";
 import { Emitter } from "../strap/emitter";
-import { SLEEP_BYTES } from "../strap/history";
+import { encodeTime, SLEEP_BYTES } from "../strap/history";
 import { Endpoint, type StrapLink } from "../strap/session";
 import { buildChunks, Flag, Reassembler } from "../strap/transport";
 
@@ -32,6 +32,9 @@ export function sleepRecord(o: { time: number; belongs: number; stages: [number,
   return b;
 }
 
+/** Eine Minute: Zustand, Schritte, Puls. */
+export const minuteRecord = (hr: number, steps = 0, mode = 0x70) => bytes(mode, 10, steps, hr, 5, 0, 0, 0);
+export const temperatureRecord = (celsius: number) => concat(u16le(2500), u16le(Math.round(celsius * 100)), bytes(0, 0, 0, 0));
 export const hrvRecord = (time: number, rmssd: number) => concat(u32le(time), bytes(4, rmssd));
 
 /** Die Geräteseite des Protokolls: Version, Dienste, Anmeldung, Akku, Puls und Verlauf. */
@@ -40,6 +43,8 @@ export class SimStrap implements StrapLink {
   readonly data = new Emitter<Uint8Array>();
   readonly history = new Emitter<Uint8Array>();
   records: Record<number, Uint8Array[]> = {};
+  /** Minutenreihen: 8 Byte je Minute ab `from`. */
+  series: Record<number, { from: number; rows: Uint8Array[] }> = {};
   phoneAcks = 0;
   received: { endpoint: number; payload: Uint8Array; flags: number }[] = [];
   /** Störungen zum Ausprobieren */
@@ -118,8 +123,9 @@ export class SimStrap implements StrapLink {
       const since = Date.UTC(readU16(p, 2), p[4] - 1, p[5], p[6], p[7], p[8]) / 1000 - tz * 900;
       // Zwei Datensätze je Block, damit auch das Weiterblättern geprüft wird.
       const block = concat(...(this.records[p[1]] ?? []).filter((r) => readU32(r, 0) >= since).slice(0, 2));
-      this.open = { block };
-      this.outbox.push([Endpoint.HISTORY, concat(bytes(0x10, 1, 1), u32le(block.length), p.slice(2, 10), bytes(0))]);
+      const s = this.series[p[1]], first = s && Math.max(0, Math.ceil((since - s.from) / 60)), rows = s?.rows.slice(first, first + 700);
+      this.open = { block: rows ? concat(...rows) : block };
+      this.outbox.push([Endpoint.HISTORY, concat(bytes(0x10, 1, 1), u32le(rows ? rows.length : block.length), s ? encodeTime(s.from + first * 60) : p.slice(2, 10), bytes(0))]);
     } else if (p[0] === 2 && this.open) {
       const { block } = this.open;
       for (let i = 0; i * 19 < block.length; i++) {

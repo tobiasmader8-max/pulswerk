@@ -1,213 +1,151 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { forgetKey, loadKey, parseKey, saveKey } from "./key";
-import { forgetStrap, hasBluetooth, IN_APP, knownStrap } from "./platform";
-import type { Night, StageKind } from "./strap/history";
-import { useStrap, type Step, type StepId } from "./use-strap";
+import { Activity, BatteryCharging, Flame, House, Moon, Settings, type LucideIcon } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { loadKey, parseKey } from "./key";
+import { deleteWorkout, loadData, saveWorkout } from "./lib/db";
+import { demoData } from "./lib/demo";
+import { timer } from "./lib/format";
+import { buildDays, type Day } from "./lib/metrics";
+import { dayKey, emptyData, type Data, type DayKey } from "./lib/model";
+import { loadProfile, saveProfile } from "./lib/profile";
+import { activeSeconds, clearDraft, loadDraft, recorder, toWorkout, useRecording, type Draft, type Recording } from "./lib/recorder";
+import { sportOf } from "./lib/sports";
+import { syncAll } from "./lib/sync";
+import { hasBluetooth, IN_APP, knownStrap } from "./platform";
+import type { History } from "./strap/history";
+import { DayNav, primary, secondary } from "./ui/parts";
+import { useStrap } from "./use-strap";
+import { Activities, Detail, Start } from "./views/activities";
+import { More } from "./views/more";
+import { Record, useClock } from "./views/record";
+import { RecoveryView } from "./views/recovery";
+import { SleepView } from "./views/sleep";
+import { StrainView } from "./views/strain";
+import { Today } from "./views/today";
 
-const BLUEFY = "https://apps.apple.com/de/app/id1492822055";
-const KEY_GUIDE = "https://gadgetbridge.org/basics/pairing/huami-xiaomi-server/#on-a-computer";
-
-const button = "min-h-12 rounded-lg px-5 font-semibold disabled:opacity-50";
-const primary = `${button} bg-accent text-on-accent`;
-const secondary = `${button} border border-field`;
-const link = "text-accent underline underline-offset-4";
-
-const STEPS: [StepId, string][] = [["radio", "Bluetooth"], ["login", "Anmeldung"], ["battery", "Akku"], ["pulse", "Live-Puls"], ["night", "Letzte Nacht"]];
-const STATE_TEXT: Record<Step["state"], string> = { idle: "Offen", busy: "Läuft", ok: "Klappt", bad: "Klappt nicht" };
-
-const clock = (t: number) => new Date(t * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-const duration = (min: number) => `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="mt-8"><h2 className="mb-3 text-lg font-semibold">{title}</h2>{children}</section>;
-}
-
-async function copy(text: string) {
-  try { await navigator.clipboard.writeText(text); return true; } catch { /* älterer Weg */ }
-  const area = document.createElement("textarea");
-  area.value = text;
-  area.readOnly = true;
-  area.className = "fixed top-0 opacity-0";
-  document.body.append(area);
-  area.select();
-  const ok = document.execCommand("copy");
-  area.remove();
-  return ok;
-}
-
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const [state, setState] = useState<"" | "Kopiert" | "Kopieren geht hier nicht">("");
-  return (
-    <button type="button" className={secondary} onClick={async () => { setState((await copy(text)) ? "Kopiert" : "Kopieren geht hier nicht"); setTimeout(() => setState(""), 2000); }}>
-      <span aria-live="polite">{state || label}</span>
-    </button>
-  );
-}
-
-function NoBluetooth() {
-  return (
-    <Section title="Dieser Browser kann kein Bluetooth">
-      <p className="text-soft">Auf dem iPhone geht es nur mit der App Bluefy. Öffne diese Seite dort.</p>
-      <div className="mt-4 flex flex-wrap gap-3">
-        <a className={`${primary} inline-flex items-center`} href={BLUEFY}>Bluefy laden</a>
-        <CopyButton text={location.href} label="Adresse kopieren" />
-      </div>
-    </Section>
-  );
-}
-
-function StepList({ steps }: { steps: Record<StepId, Step> }) {
-  return (
-    <ol className="divide-y divide-line rounded-xl bg-panel px-4" aria-live="polite">
-      {STEPS.map(([id, name]) => {
-        const s = steps[id];
-        return (
-          <li key={id} className="py-3">
-            <div className="flex justify-between gap-4">
-              <span>{name}</span>
-              <span className={s.state === "ok" ? "font-semibold text-accent" : s.state === "bad" ? "font-semibold text-bad" : "text-soft"}>{STATE_TEXT[s.state]}</span>
-            </div>
-            {s.note && <p className="mt-1 text-sm text-soft">{s.note}</p>}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-const LANES: [StageKind, string][] = [["wach", "Wach"], ["rem", "REM"], ["leicht", "Leicht"], ["tief", "Tief"]];
-
-function NightView({ night, hrv }: { night: Night; hrv: number | null }) {
-  const span = night.end - night.start, m = night.minutes;
-  const asleep = m.tief + m.leicht + (m.rem ?? 0);
-  const values: [string, string][] = [
-    ["Schlafwert", night.score === null ? "keine Angabe" : String(night.score)],
-    ["Puls im Schlaf", night.heartRate === null ? "keine Angabe" : `${night.heartRate} bpm`],
-    ["HRV", hrv === null ? "keine Angabe" : `${hrv} ms`],
-  ];
-  return (
-    <Section title="Letzte Nacht">
-      <div className="rounded-xl bg-panel p-4">
-        <p className="text-3xl font-semibold tabular-nums">{duration(asleep)}</p>
-        <p className="mt-1 text-soft tabular-nums">
-          {new Date(night.end * 1000).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}, {clock(night.start)} bis {clock(night.end)}
-        </p>
-        <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="mt-4 h-28 w-full" role="img" aria-label="Schlafphasen über die Nacht">
-          {night.stages.map((s) => (
-            <rect key={s.start} className={`stage-${s.kind}`} x={((s.start - night.start) / span) * 100} width={((s.end - s.start) / span) * 100}
-              y={LANES.findIndex(([k]) => k === s.kind) * 10 + 1} height={8} />
-          ))}
-        </svg>
-        <ul className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
-          {LANES.map(([kind, name]) => (
-            <li key={kind} className="flex items-center gap-2">
-              <span className={`stage-${kind} size-3 rounded-sm`} />{name}
-              <span className="ml-auto tabular-nums text-soft">{m[kind] === null ? "keine Angabe" : duration(m[kind])}</span>
-            </li>
-          ))}
-        </ul>
-        <dl className="mt-4 divide-y divide-line border-t border-line">
-          {values.map(([k, v]) => <div key={k} className="flex justify-between py-2.5"><dt>{k}</dt><dd className="tabular-nums text-soft">{v}</dd></div>)}
-        </dl>
-      </div>
-    </Section>
-  );
-}
+const TABS: [string, string, LucideIcon][] = [["", "Übersicht", House], ["schlaf", "Schlaf", Moon], ["erholung", "Erholung", BatteryCharging], ["belastung", "Belastung", Flame], ["aktivitaeten", "Aktivitäten", Activity]];
+const DEMO = "pulswerk.beispiel";
+const route = () => location.hash.replace(/^#\/?/, "");
+const go = (to: string) => { location.hash = `/${to}`; };
 
 export function App() {
-  const strap = useStrap();
-  const [text, setText] = useState(loadKey);
-  const [saved, setSaved] = useState(() => loadKey() !== "");
-  const [visible, setVisible] = useState(false);
-  const [keyError, setKeyError] = useState("");
-  const supported = hasBluetooth();
-  const off = strap.phase === "off";
+  const [path, setPath] = useState(route), [data, setData] = useState<Data | null>(null), [dbError, setDbError] = useState(false);
+  const [profile, setProfile] = useState(loadProfile), [demo, setDemoState] = useState(() => { try { return localStorage.getItem(DEMO) === "1"; } catch { return false; } });
+  const [syncing, setSyncing] = useState<string | null>(null), [failed, setFailed] = useState<string[]>([]), [draft, setDraft] = useState<Draft | null>(null), [saveError, setSaveError] = useState(false);
+  const [today, setToday] = useState(() => dayKey(Date.now() / 1000)), [day, setDay] = useState<DayKey>(today);
+  const rec = useRecording(), busy = useRef(false), stored = useRef<Data>(emptyData());
 
-  const connect = (all: boolean) => {
-    const key = parseKey(text);
-    if (!key) return setKeyError("Der Schlüssel besteht aus 32 Zeichen, nur 0 bis 9 und a bis f. Ein 0x davor stört nicht.");
-    setKeyError("");
-    paused.current = false;
-    void strap.connect(key, all, () => setSaved(saveKey(key)));
+  const reload = useCallback(async () => {
+    try { stored.current = await loadData(); setData(stored.current); setDbError(false); } catch { setData((d) => d ?? emptyData()); setDbError(true); }
+  }, []);
+  useEffect(() => { void reload(); void loadDraft().then((d) => d && !recorder.get() && setDraft(d)).catch(() => {}); }, [reload]);
+  useEffect(() => { const f = () => { setPath(route()); scrollTo(0, 0); }; addEventListener("hashchange", f); return () => removeEventListener("hashchange", f); }, []);
+
+  const sync = useCallback(async (history: History, log: (l: string) => void) => {
+    if (busy.current) return;
+    busy.current = true;
+    try { setFailed(await syncAll(history, stored.current, log, setSyncing)); } finally { busy.current = false; setSyncing(null); await reload(); }
+  }, [reload]);
+  const strap = useStrap(sync, (v) => recorder.pulse(v));
+
+  // Rückkehr zur Seite: neuer Tag, und der Strap verbindet sich ohne Fingertipp neu, wo das geht.
+  const { phase, connect: open, resume, history, write } = strap, paused = useRef(false);
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState !== "visible") return;
+      const now = dayKey(Date.now() / 1000);
+      setDay((d) => (d === today ? now : d));
+      setToday(now);
+      if (phase === "on") { const h = history(); if (h) void sync(h, write).catch(() => {}); }
+      if (phase !== "off" || paused.current || resume()) return;
+      const key = parseKey(loadKey());
+      if (IN_APP && key && knownStrap()) void open(key, false, () => {});
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [phase, open, resume, history, write, sync, today]);
+  useEffect(() => { const key = parseKey(loadKey()); if (IN_APP && key && knownStrap()) void open(key, false, () => {}); }, [open]);
+
+  const shown = useMemo<Data | null>(() => {
+    if (!demo || !data) return data;
+    const d = demoData();
+    return { ...d, workouts: [...data.workouts, ...d.workouts].sort((a, b) => b.start - a.start) };
+  }, [demo, data]);
+  // `today` gehört dazu: Um Mitternacht beginnt ein neuer Tag.
+  const days = useMemo(() => (shown && today ? buildDays(shown, profile) : new Map<DayKey, Day>()), [shown, profile, today]);
+  const empty = !!shown && !shown.nights.length && !shown.workouts.length && !shown.minutes.chunks.size;
+  const setDemo = (v: boolean) => { setDemoState(v); setDay(today); try { localStorage.setItem(DEMO, v ? "1" : "0"); } catch { /* gilt nur jetzt */ } };
+
+  const keep = async (w: Parameters<typeof saveWorkout>[0]) => {
+    try { await saveWorkout(w); await clearDraft(); setSaveError(false); await reload(); setDay(dayKey(w.start)); location.replace(`#/training/${w.id}`); }
+    catch { setSaveError(true); setDraft({ ...w, pausedSince: w.end, saved: w.end }); location.replace("#/aktivitaeten"); }
   };
 
-  // In der App braucht ein bekannter Strap keinen Fingertipp, beim Start und bei jeder Rückkehr.
-  const { phase, connect: open } = strap;
-  const paused = useRef(false);
-  useEffect(() => {
-    if (!IN_APP || phase !== "off") return;
-    const resume = () => {
-      const key = parseKey(loadKey());
-      if (document.visibilityState === "visible" && !paused.current && key && knownStrap()) void open(key, false, () => {});
-    };
-    document.addEventListener("visibilitychange", resume);
-    return () => document.removeEventListener("visibilitychange", resume);
-  }, [phase, open]);
-  useEffect(() => {
-    const key = parseKey(loadKey());
-    if (IN_APP && key && knownStrap()) void open(key, false, () => {});
-  }, [open]);
-
+  const [name, id] = path.split("/"), current = days.get(day) ?? days.get(today);
+  const tab = name === "training" || name === "start" ? "aktivitaeten" : name;
+  if (rec && name === "aufnahme") {
+    return (
+      <main className="mx-auto max-w-lg px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <Record rec={rec} bpm={strap.bpm} connected={phase === "on"} profile={profile} connect={() => go("mehr")} finish={() => { const w = recorder.finish(); if (w) void keep(w); }} discard={() => { void recorder.discard(); location.replace("#/aktivitaeten"); }} />
+      </main>
+    );
+  }
+  const item = name === "training" ? [...days.values()].flatMap((d) => d.workouts).find((w) => w.workout.id === id) : undefined;
+  const dayView = ["", "schlaf", "erholung", "belastung"].includes(name);
   return (
-    <main className="mx-auto max-w-lg px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(3rem,env(safe-area-inset-bottom))]">
-      <h1 className="text-2xl font-bold">Pulswerk</h1>
-      <p className="mt-1 text-soft">{IN_APP ? "Testversion: Lässt sich dein Helio Strap auslesen?" : "Testseite: Lässt sich dein Helio Strap in diesem Browser auslesen?"}</p>
+    <>
+      <header className="mx-auto flex max-w-lg items-center justify-between px-5 pt-[max(0.75rem,env(safe-area-inset-top))]">
+        <button type="button" className="flex min-h-11 items-center gap-2 text-sm text-soft" onClick={() => go("mehr")}>
+          <span className={`size-2 rounded-full ${phase === "on" ? "bg-gut" : "bg-field"}`} />
+          <span role="status">{phase === "on" ? (syncing ? `Hole ${syncing}` : strap.bpm ? `${strap.bpm} bpm` : "Verbunden") : phase === "off" ? "Strap nicht verbunden" : "Verbinde …"}</span>
+        </button>
+        <button type="button" className="-mr-2 grid size-11 place-items-center text-soft" aria-label="Strap und Einstellungen" onClick={() => go("mehr")}><Settings className="size-5" /></button>
+      </header>
+      <main className="mx-auto max-w-lg px-5 pb-[calc(9rem+env(safe-area-inset-bottom))]">
+        {demo && name !== "mehr" && <p className="mt-1 flex items-center justify-between gap-3 rounded-lg bg-mittel px-3 text-sm font-semibold text-ground">Beispieldaten, nicht deine Werte<button type="button" className="min-h-11 underline underline-offset-4" onClick={() => setDemo(false)}>Beenden</button></p>}
+        {dbError && <p role="alert" className="mt-2 text-bad">Dieser Browser speichert nichts. Im privaten Modus gehen Werte beim Schließen verloren.</p>}
+        {saveError && <p role="alert" className="mt-2 text-bad">Die Aktivität ließ sich nicht speichern. Sie liegt noch als Entwurf vor, versuche es gleich noch einmal.</p>}
+        {failed.length > 0 && !syncing && dayView && <p className="mt-2 text-sm text-soft">Nicht abrufbar: {failed.join(", ")}. Beim nächsten Abruf versucht Pulswerk es wieder.</p>}
+        {draft && !rec && (
+          <div className="mt-3 rounded-xl bg-panel p-4"><p className="font-semibold">Unterbrochene Aktivität: {sportOf(draft.sport).name}, {timer(activeSeconds({ ...draft, pausedSince: draft.pausedSince ?? draft.saved }, draft.saved))}</p>
+            <div className="mt-3 flex flex-wrap gap-2"><button type="button" className={primary} onClick={() => { recorder.continue(draft); setDraft(null); go("aufnahme"); }}>Fortsetzen</button><button type="button" className={secondary} onClick={() => { setDraft(null); void keep(toWorkout(draft, draft.pausedSince ?? draft.saved)); }}>Speichern</button><button type="button" className={secondary} onClick={() => { setDraft(null); void clearDraft(); }}>Verwerfen</button></div>
+          </div>
+        )}
+        {dayView && empty && <Welcome demo={() => setDemo(true)} />}
+        {dayView && !empty && current && (
+          <>
+            <DayNav day={current.key} first={days.keys().next().value!} onChange={setDay} />
+            {name === "" && <Today day={current} days={days} today={current.key === today} go={go} />}
+            {name === "schlaf" && <SleepView day={current} days={days} data={shown!} profile={profile} />}
+            {name === "erholung" && <RecoveryView day={current} days={days} />}
+            {name === "belastung" && <StrainView day={current} days={days} data={shown!} profile={profile} go={go} />}
+          </>
+        )}
+        {name === "aktivitaeten" && <Activities days={days} go={go} recording={!!rec} />}
+        {name === "start" && <Start go={go} begin={(sport) => { setDraft(null); recorder.start(sport); location.replace("#/aufnahme"); }} />}
+        {name === "training" && shown && (item ? <Detail key={id} item={item} profile={profile} back={() => go("aktivitaeten")} remove={id.startsWith("demo-") ? undefined : () => void deleteWorkout(id).then(reload).then(() => go("aktivitaeten"))} /> : <p className="mt-6 text-soft">Diese Aktivität gibt es nicht mehr.</p>)}
+        {name === "mehr" && <More strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={(p) => { setProfile(p); saveProfile(p); }} demo={demo} setDemo={setDemo} reload={reload} back={() => go(rec ? "aufnahme" : "")} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
+      </main>
+      <div className="fixed inset-x-0 bottom-0 border-t border-line bg-ground pb-[env(safe-area-inset-bottom)]">
+        {rec && <RecordingBar rec={rec} />}
+        <nav className="mx-auto grid max-w-lg grid-cols-5" aria-label="Bereiche">
+          {TABS.map(([to, label, Icon]) => <a key={to} href={`#/${to}`} aria-current={tab === to ? "page" : undefined} className={`flex min-h-15 flex-col items-center justify-center gap-1 text-xs ${tab === to ? "font-semibold text-ink" : "text-soft"}`}><Icon className="size-5" aria-hidden />{label}</a>)}
+        </nav>
+      </div>
+    </>
+  );
+}
 
-      {!supported && <NoBluetooth />}
+function RecordingBar({ rec }: { rec: Recording }) {
+  const now = useClock();
+  return <button type="button" className="mx-auto flex min-h-12 w-full max-w-lg items-center justify-between bg-raised px-5" onClick={() => go("aufnahme")}><span className="font-medium">{sportOf(rec.draft.sport).name}{rec.draft.pausedSince !== null && ", Pause"}</span><span className="figure text-lg">{timer(activeSeconds(rec.draft, now))}</span></button>;
+}
 
-      {supported && off && (
-        <Section title="Verbinden">
-          <form onSubmit={(e) => { e.preventDefault(); connect(false); }}>
-            <label htmlFor="key" className="font-medium">Schlüssel des Straps</label>
-            <div className="mt-2 flex gap-2">
-              <input id="key" type={visible ? "text" : "password"} value={text} onChange={(e) => { setText(e.target.value); setKeyError(""); }}
-                autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} aria-invalid={!!keyError} aria-describedby="key-help"
-                className="min-h-12 w-full min-w-0 rounded-lg border border-field bg-panel px-3 font-mono text-base" />
-              <button type="button" className={secondary} aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? "Verbergen" : "Zeigen"}</button>
-            </div>
-            <p id="key-help" className={`mt-2 text-sm ${keyError ? "text-bad" : "text-soft"}`} role={keyError ? "alert" : undefined}>
-              {keyError || <>{IN_APP ? "Er bleibt auf diesem iPhone." : "Er bleibt in diesem Browser."} <a className={link} href={KEY_GUIDE}>So liest du ihn aus</a></>}
-            </p>
-            {saved && <button type="button" className="mt-1 min-h-11 text-sm text-soft underline underline-offset-4" onClick={() => { forgetKey(); forgetStrap(); setText(""); setSaved(false); }}>Gespeicherten Schlüssel löschen</button>}
-            <p className="mt-4 text-soft">Beende Zepp vorher ganz und trage den Strap oder halte ihn ans iPhone.</p>
-            {strap.error && <p role="alert" className="mt-4 text-bad">{strap.error}</p>}
-            <div className="mt-5 flex flex-wrap gap-3">
-              <button type="submit" className={primary}>Verbinden</button>
-              <button type="button" className={secondary} onClick={() => connect(true)}>Alle Geräte zeigen</button>
-            </div>
-          </form>
-        </Section>
-      )}
-
-      {strap.phase === "on" && (
-        <Section title="Puls jetzt">
-          <p className="text-6xl font-semibold tabular-nums">{strap.bpm ?? "–"}<span className="ml-2 text-lg font-normal text-soft">bpm</span></p>
-          {strap.bpm === null && strap.steps.pulse.state === "ok" && <p className="mt-2 text-sm text-soft">Warte auf den ersten Wert. Der Strap muss am Körper sitzen.</p>}
-        </Section>
-      )}
-
-      {supported && (!off || strap.steps.radio.state !== "idle") && (
-        <Section title="Prüfung">
-          {strap.phase === "choosing" && <p className="mb-3 text-soft" role="status">Suche den Strap …</p>}
-          <StepList steps={strap.steps} />
-          {strap.phase === "on" && (
-            <div className="mt-4 flex flex-wrap gap-3">
-              <button type="button" className={secondary} disabled={strap.steps.night.state === "busy" || strap.steps.night.state === "idle"} onClick={() => void strap.loadNight()}>Nacht neu abrufen</button>
-              <button type="button" className={secondary} onClick={() => { paused.current = true; strap.disconnect(); }}>Trennen</button>
-            </div>
-          )}
-        </Section>
-      )}
-
-      {strap.night && <NightView {...strap.night} />}
-
-      {strap.log.length > 0 && (
-        <Section title="Protokoll">
-          <p className="mb-3 text-sm text-soft">Enthält weder Schlüssel noch Seriennummer oder Messwerte. Klappt etwas nicht, hilft es bei der Fehlersuche.</p>
-          <CopyButton text={strap.log.join("\n")} label="Protokoll kopieren" />
-          <pre className="mt-3 max-h-72 overflow-auto rounded-xl bg-panel p-3 text-xs break-words whitespace-pre-wrap select-text">{strap.log.join("\n")}</pre>
-        </Section>
-      )}
-    </main>
+function Welcome({ demo }: { demo: () => void }) {
+  return (
+    <div className="mt-10">
+      <h1 className="text-3xl font-semibold">Schlaf, Erholung und Belastung aus deinem Helio Strap</h1>
+      <p className="mt-3 text-lg text-soft">{hasBluetooth() ? "Verbinde den Strap, dann holt Pulswerk deine Werte per Bluetooth. Nach sieben Nächten kennt es dein Übliches und zeigt die Erholung." : "Dieser Browser kann kein Bluetooth. Du kannst dir alles mit Beispieldaten ansehen und Aktivitäten mit GPS aufzeichnen."}</p>
+      <div className="mt-6 grid gap-3"><button type="button" className={primary} onClick={() => go("mehr")}>Strap verbinden</button><button type="button" className={secondary} onClick={demo}>Mit Beispieldaten ansehen</button><button type="button" className={secondary} onClick={() => go("start")}>Aktivität aufzeichnen</button></div>
+    </div>
   );
 }
