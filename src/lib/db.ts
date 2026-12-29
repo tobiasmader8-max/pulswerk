@@ -1,3 +1,4 @@
+import { renamed } from "./sports";
 import type { Night } from "../strap/history";
 import { twin, unite } from "./twins";
 import { validSet } from "./muscles";
@@ -52,7 +53,7 @@ export async function loadData(now = Date.now() / 1000): Promise<Data> {
     minutes: new Minutes(new Map(chunks.map((c) => [c.day, c.stress ? c : { ...c, stress: new Uint8Array(1440) }]))),
     nights: nights.map((n) => n.night).sort((a, b) => a.end - b.end),
     samples: samples.filter((s) => s.time >= since),
-    workouts: unite(workouts).sort((a, b) => b.start - a.start),
+    workouts: unite(workouts.map(renamed)).sort((a, b) => b.start - a.start),
     journal: journal ?? {},
   };
 }

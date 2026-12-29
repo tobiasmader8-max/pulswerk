@@ -1,3 +1,4 @@
+import { strapSport } from "../lib/sports";
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteWorkout, exportAll, getCursor, importAll, loadData, saveJournal, saveWorkout, setMeta } from "../lib/db";
@@ -65,6 +66,17 @@ describe("Abruf und Speicher", () => {
     await expect(importAll("{}")).rejects.toThrow("keine Sicherung");
     await expect(importAll(backup.replace('"hr":[', '"hr":["x",1,'))).rejects.toThrow("beschädigt");
   }, 20_000);
+});
+
+describe("Freies Training", () => {
+  it("heißt Klettern, gespeichert wie neu, anderes bleibt", async () => {
+    const base = { start: now - 9000, end: now - 8000, pauses: [], hr: [], track: [], distance: null, strap: { active: 1000, kcal: 1 } };
+    await saveWorkout({ ...base, id: "s-alt", sport: "other", name: "Freies Training" });
+    await saveWorkout({ ...base, id: "s-tanz", start: now - 5000, end: now - 4000, sport: "other", name: "Tanzen" });
+    expect((await loadData()).workouts.filter((w) => ["s-alt", "s-tanz"].includes(w.id)).map((w) => [w.sport, w.name])).toEqual([["other", "Tanzen"], ["climb", "Klettern"]]);
+    await deleteWorkout("s-alt"); await deleteWorkout("s-tanz");
+    expect([5, 16].map((n) => strapSport(n).name)).toEqual(["Klettern", "Klettern"]);
+  });
 });
 
 describe("Aktivitäten vom Strap", () => {
