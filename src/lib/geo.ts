@@ -64,6 +64,16 @@ export function splits(track: TrackPoint[], pauses: [number, number][]): Split[]
 
 export type Line = { x: number; y: number }[];
 /** Strecke als Linien in einem Feld der Größe w mal h, getrennt an Pausen und Lücken. */
+/** Die Strecke in Stücken: Pausen und Funklöcher trennen sie. */
+export function legs(track: TrackPoint[], pauses: [number, number][]): TrackPoint[][] {
+  const out: TrackPoint[][] = track.length ? [[track[0]]] : [];
+  for (let i = 1; i < track.length; i++) {
+    if (track[i][0] - track[i - 1][0] > GAP || pausedBetween(track[i - 1][0], track[i][0], pauses)) out.push([]);
+    out[out.length - 1].push(track[i]);
+  }
+  return out.filter((l) => l.length > 1);
+}
+
 export function project(track: TrackPoint[], pauses: [number, number][], w: number, h: number, pad: number): Line[] {
   if (track.length < 2) return [];
   const lats = track.map((p) => p[1]), lons = track.map((p) => p[2]);
@@ -71,11 +81,5 @@ export function project(track: TrackPoint[], pauses: [number, number][], w: numb
   const k = Math.cos(((s + n) / 2) * rad), width = (e - west) * k, height = n - s;
   const scale = Math.min((w - 2 * pad) / (width || 1e-9), (h - 2 * pad) / (height || 1e-9), 1e6);
   const at = (p: TrackPoint) => ({ x: w / 2 + ((p[2] - (west + e) / 2) * k) * scale, y: h / 2 - (p[1] - (s + n) / 2) * scale });
-  const lines: Line[] = [[at(track[0])]];
-  for (let i = 1; i < track.length; i++) {
-    const a = track[i - 1], b = track[i];
-    if (b[0] - a[0] > GAP || pausedBetween(a[0], b[0], pauses)) lines.push([]);
-    lines[lines.length - 1].push(at(b));
-  }
-  return lines.filter((l) => l.length > 1);
+  return legs(track, pauses).map((l) => l.map(at));
 }

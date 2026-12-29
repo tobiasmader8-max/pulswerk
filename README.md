@@ -33,7 +33,7 @@ Die App nicht löschen, sonst sind auch ihre Daten weg. Neue Versionen einfach d
 
 ## Datenschutz
 
-Schlüssel, Messwerte und Strecken bleiben im Browser oder in der App. Strecken werden ohne Karte gezeichnet, weil Kartenbilder von einem fremden Server kämen. Beide dürfen per Content-Security-Policy mit keinem Server sprechen. Am Strap wird nichts verstellt oder gelöscht.
+Schlüssel, Messwerte und Strecken bleiben im Browser oder in der App. Für gespeicherte Strecken lädt die Seite Satellitenbilder von Esri. Dabei erfährt Esri den gezeigten Kartenausschnitt und die IP-Adresse, nicht die Strecke selbst. Sonst dürfen beide per Content-Security-Policy mit keinem anderen Server sprechen. Am Strap wird nichts verstellt oder gelöscht.
 
 ## Entwickeln
 

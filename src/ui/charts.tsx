@@ -110,7 +110,7 @@ export function BarChart({ bars, max, height = 170, label, format, idle, goal, t
   );
 }
 
-/** Gezeichnete Strecke ohne Karte: Kartenbilder müssten von einem fremden Server kommen. */
+/** Gezeichnete Strecke ohne Karte, für die laufende Aufzeichnung. */
 export function Route({ lines, width, height, live = false }: { lines: Line[]; width: number; height: number; live?: boolean }) {
   const path = lines.map((l) => l.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join("")).join("");
   const first = lines[0]?.[0], last = lines.at(-1)?.at(-1);

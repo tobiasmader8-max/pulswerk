@@ -1,12 +1,13 @@
 import { ChevronLeft, Play, Plus } from "lucide-react";
-import { useState } from "react";
-import { climb, project, splits } from "../lib/geo";
+import { useMemo, useState } from "react";
+import { climb, legs, splits } from "../lib/geo";
 import { clock, dayName, km, num, speed, speedUnit, timer } from "../lib/format";
 import { zoneBounds, type Day } from "../lib/metrics";
 import { dayKey, type DayKey, type Profile, type Workout } from "../lib/model";
 import { nameOf, SPORTS, sportOf } from "../lib/sports";
-import { LineChart, Route, zoneSteps } from "../ui/charts";
+import { LineChart, zoneSteps } from "../ui/charts";
 import { Card, Empty, Events, primary, quiet, secondary, Section, SportIcon } from "../ui/parts";
+import { TrackMap } from "../ui/map";
 import { RangeKey, Track, typical } from "../ui/sheet";
 import { Zones } from "./strain";
 
@@ -45,7 +46,7 @@ export const Back = ({ onClick }: { onClick: () => void }) => <button type="butt
 
 export function Detail({ item, days, profile, back, remove, change }: { item: Day["workouts"][number]; days: Map<DayKey, Day>; profile: Profile; back: () => void; remove?: () => void; change: (w: Workout) => void }) {
   const { workout: w, stats: s } = item, sport = sportOf(w.sport), [sure, setSure] = useState(false);
-  const lines = project(w.track, w.pauses, 340, 250, 24), up = climb(w.track), parts = sport.speed === "pace" ? splits(w.track, w.pauses) : [];
+  const track = useMemo(() => legs(w.track, w.pauses), [w]), up = climb(w.track), parts = sport.speed === "pace" ? splits(w.track, w.pauses) : [];
   const fastest = Math.min(...parts.filter((p) => p.meters === 1000).map((p) => p.seconds)), slowest = Math.max(...parts.map((p) => p.seconds / p.meters));
   const facts: [string, string, string?][] = [["Dauer", timer(s.active)]];
   if (w.distance) facts.push(["Strecke", km(w.distance), "km"]);
@@ -60,7 +61,7 @@ export function Detail({ item, days, profile, back, remove, change }: { item: Da
         <div><h1 className="text-2xl font-medium">{nameOf(w)}</h1><p className="text-soft tabular-nums">{dayName(dayKey(w.start))}, {clock(w.start)} bis {clock(w.end)}</p>{w.strap && <p className="text-sm text-soft">Vom Strap aufgezeichnet</p>}</div>
         <div className="text-right"><p className="figure text-4xl leading-none text-strain">{s.strain === null ? "–" : num(s.strain, 1)}</p><p className="mt-1 text-sm text-soft">Belastung</p></div>
       </div>
-      {lines.length > 0 && <div className="mt-5"><Route lines={lines} width={340} height={250} /></div>}
+      {track.length > 0 && <TrackMap legs={track} />}
       <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
         {facts.map(([k, v, unit]) => <div key={k}><dt className="text-sm text-soft">{k}</dt><dd className="figure text-3xl leading-tight">{v}{unit && v !== "–" && <span className="ml-1 text-base font-normal text-soft">{unit}</span>}</dd></div>)}
       </dl>
