@@ -1,7 +1,6 @@
 import { useCallback, useId, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { clock } from "../lib/format";
 import type { Line } from "../lib/geo";
-import type { Stage, StageKind } from "../strap/history";
 
 /** Breite des Rahmens, damit Schrift und Linien nicht verzerrt werden. */
 function useWidth() {
@@ -125,45 +124,60 @@ export function Route({ lines, width, height, live = false }: { lines: Line[]; w
   );
 }
 
-/** Puls je Minute um die Nacht herum. `chosen` hebt eine Schlafphase in ihrer Farbe hervor. */
-export function NightChart({ from, start, end, hr, stages, chosen }: { from: number; start: number; end: number; hr: (number | null)[]; stages: Stage[]; chosen: StageKind | null }) {
+export type Signal = [time: number, value: number][];
+/** Puls von 30 bis 110 und höher, damit Tage vergleichbar bleiben. */
+export const pulseScale = (points: Signal) => { const top = points.reduce((m, [, v]) => Math.max(m, v), 0); return top > 148 ? [40, 80, 120, 160, 200] : top > 108 ? [30, 60, 90, 120, 150] : [30, 50, 70, 90, 110]; };
+
+/**
+ * Große Messkurve über einen Zeitraum. `edges` sind gestrichelte Zeitpunkte, zwischen `solid` ist die Kurve kräftig und gefüllt.
+ * `chosen` hebt einen Teil hervor, `spans` hinterlegt Zeiten, `band` einen Wertebereich.
+ */
+export function SignalChart({ from, to, points, scale, color, label, idle, format, edges, solid, spans = [], band, chosen, hoursAt }: {
+  from: number; to: number; points: Signal; scale?: number[]; color: string; label: string; idle: ReactNode; format: (v: number) => string;
+  edges: { time: number; text?: string }[]; solid?: [number, number]; spans?: { start: number; end: number; color: string }[]; band?: readonly [number, number]; chosen?: { color: string; match: (time: number, value: number) => boolean }; hoursAt?: number[];
+}) {
   const [ref, width] = useWidth(), [at, setAt] = useState<number | null>(null), id = useId();
-  const height = 250, top = 8, h = height - top - 28, left = 34, plot = Math.max(1, width - left);
-  const max = hr.reduce<number>((m, v) => Math.max(m, v ?? 0), 0) > 108 ? 150 : 110, ticks = max === 150 ? [30, 60, 90, 120, 150] : [30, 50, 70, 90, 110];
-  const x = (t: number) => left + ((t - from) / 60 / Math.max(1, hr.length - 1)) * plot, y = (v: number) => top + h - ((Math.max(30, v) - 30) / (max - 30)) * h;
-  /** Linie zwischen zwei Zeiten, mit Lücken, wo der Strap nichts gemessen hat. */
-  const line = (a: number, b: number, area = false) => {
-    let d = "", first = 0, last = 0;
-    const close = () => { if (d && area && last) { d += `L${last.toFixed(1)} ${top + h}L${first.toFixed(1)} ${top + h}Z`; last = 0; } };
-    let open = false;
-    for (let i = Math.max(0, Math.round((a - from) / 60)); i <= Math.min(hr.length - 1, Math.round((b - from) / 60)); i++) {
-      const v = hr[i];
-      if (v === null) { close(); open = false; continue; }
-      last = x(from + i * 60);
-      if (!open) first = last;
-      d += `${open ? "L" : "M"}${last.toFixed(1)} ${y(v).toFixed(1)}`;
-      open = true;
+  const height = 250, top = 8, h = height - top - 28, left = 34, plot = Math.max(1, width - left), count = Math.max(1, Math.round((to - from) / 60));
+  const values = points.map((p) => p[1]), least = values.reduce((a, b) => Math.min(a, b), Infinity), most = values.reduce((a, b) => Math.max(a, b), -Infinity), pad = Math.max((most - least) * 0.12, 0.5);
+  const [min, max] = scale ? [scale[0], scale.at(-1)!] : [least - pad, most + pad], ticks = scale ?? niceTicks(min, max);
+  const x = (t: number) => left + ((t - from) / (to - from)) * plot, y = (v: number) => top + h - ((Math.max(min, Math.min(max, v)) - min) / (max - min)) * h;
+  // Manche Werte misst der Strap jede Minute, andere seltener. Erst eine deutlich größere Pause ist eine Lücke.
+  const steps = points.slice(1).map((p, i) => p[0] - points[i][0]).sort((a, b) => a - b), gap = Math.max(150, (steps[Math.floor(steps.length / 2)] ?? 60) * 3);
+  const line = (match: (t: number, v: number) => boolean, area = false) => {
+    let d = "", first = 0, last: number | null = null, before = -Infinity;
+    const close = () => { if (area && last !== null) d += `L${last.toFixed(1)} ${top + h}L${first.toFixed(1)} ${top + h}Z`; last = null; };
+    for (const [t, v] of points) {
+      if (!match(t, v)) { close(); continue; }
+      if (t - before > gap) close();
+      const px = x(t);
+      if (last === null) first = px;
+      // `h0` macht auch eine einzelne Messung als Punkt sichtbar.
+      d += last === null ? `M${px.toFixed(1)} ${y(v).toFixed(1)}h0` : `L${px.toFixed(1)} ${y(v).toFixed(1)}`;
+      last = px; before = t;
     }
     close();
     return d;
   };
-  const picked = stages.filter((s) => s.kind === chosen), v = at === null ? null : hr[at], color = "var(--color-sleep)";
+  const [a, b] = solid ?? [from, to], time = at === null ? null : from + at * 60;
+  const near = time === null ? null : points.reduce<Signal[number] | null>((best, p) => (Math.abs(p[0] - time) <= gap / 2 && (!best || Math.abs(p[0] - time) < Math.abs(best[0] - time)) ? p : best), null);
+  const move = (e: PointerEvent) => setAt(pick(e, left, plot, count));
   return (
     <div>
-      <Readout>{at === null ? "Puls in der Nacht" : <><b className="font-semibold text-ink">{v === null ? "keine Messung" : `${v} bpm`}</b> {clock(from + at * 60)}</>}</Readout>
+      <Readout>{time === null ? idle : <><b className="font-semibold text-ink">{near ? format(near[1]) : "keine Messung"}</b> {clock(near?.[0] ?? time)}</>}</Readout>
       <div ref={ref}>
         {width > 0 && (
-          <svg width={width} height={height} role="img" aria-label={`Puls in der Nacht von ${clock(start)} bis ${clock(end)}`} tabIndex={0} className="block touch-pan-y select-none"
-            onPointerDown={(e) => setAt(pick(e, left, plot, hr.length))} onPointerMove={(e) => setAt(pick(e, left, plot, hr.length))} onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)} onKeyDown={arrows(hr.length, at, setAt)}>
+          <svg width={width} height={height} role="img" aria-label={label} tabIndex={0} className="block touch-pan-y select-none" onPointerDown={move} onPointerMove={move} onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)} onKeyDown={arrows(count, at, setAt)}>
             <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={color} stopOpacity={0.32} /><stop offset="1" stopColor={color} stopOpacity={0} /></linearGradient></defs>
-            {ticks.map((t) => <text key={t} x={26} y={y(t) + 5} textAnchor="end" className="figure fill-soft text-sm">{t}</text>)}
-            <path d={line(start, end, true)} fill={`url(#${id})`} />
-            {picked.map((s) => <rect key={s.start} x={x(s.start)} width={Math.max(1.5, x(s.end) - x(s.start))} y={top} height={h} fill={`var(--color-${s.kind})`} opacity={0.16} />)}
-            <g fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round"><path d={line(from, start)} opacity={0.4} /><path d={line(end, from + hr.length * 60)} opacity={0.4} /><path d={line(start, end)} opacity={chosen ? 0.45 : 1} /></g>
-            {picked.map((s) => <path key={s.start} d={line(s.start, s.end)} fill="none" stroke={`var(--color-${s.kind})`} strokeWidth={2} strokeLinejoin="round" />)}
-            {[start, end].map((t, i) => <g key={t}><line x1={x(t)} x2={x(t)} y1={top} y2={top + h} stroke="#fff" strokeOpacity={0.8} strokeWidth={1.5} strokeDasharray="5 4" /><circle cx={x(t)} cy={top + h} r={4} fill="#fff" /><text x={x(t) + (i ? 4 : -4)} y={height - 4} textAnchor={i ? "end" : "start"} className="figure fill-ink text-base">{clock(t)}</text></g>)}
-            {at !== null && <line x1={x(from + at * 60)} x2={x(from + at * 60)} y1={top} y2={top + h} stroke="var(--color-soft)" />}
-            {at !== null && v !== null && <circle cx={x(from + at * 60)} cy={y(v)} r={5} fill={color} stroke="var(--color-ground)" strokeWidth={2} />}
+            {ticks.map((t) => <text key={t} x={26} y={y(t) + 5} textAnchor="end" className="figure fill-soft text-sm">{t.toLocaleString("de-DE")}</text>)}
+            {spans.map((s) => <rect key={s.start} x={x(s.start)} width={Math.max(1.5, x(s.end) - x(s.start))} y={top} height={h} fill={s.color} opacity={0.16} />)}
+            {band && <rect x={left} width={plot} y={y(band[1])} height={Math.max(0, y(band[0]) - y(band[1]))} fill={color} opacity={0.16} />}
+            <path d={line((t) => t >= a && t <= b, true)} fill={`url(#${id})`} />
+            <g fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round"><path d={line((t) => t <= a)} opacity={0.4} /><path d={line((t) => t >= b)} opacity={0.4} /><path d={line((t) => t >= a && t <= b)} opacity={chosen ? 0.45 : 1} /></g>
+            {chosen && <path d={line(chosen.match)} fill="none" stroke={chosen.color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />}
+            {edges.map(({ time: t, text }, i) => <g key={t}><line x1={x(t)} x2={x(t)} y1={top} y2={top + h} stroke="#fff" strokeOpacity={0.8} strokeWidth={1.5} strokeDasharray="5 4" /><circle cx={x(t)} cy={top + h} r={4} fill="#fff" />{text && <text x={x(t) + (i ? 4 : -4)} y={height - 4} textAnchor={i ? "end" : "start"} className="figure fill-ink text-base">{text}</text>}</g>)}
+            {hoursAt?.map((t, i) => (plot > 260 || i % 2 === 0) && <text key={t} x={x(t)} y={height - 4} textAnchor={i === 0 ? "start" : i === hoursAt.length - 1 ? "end" : "middle"} className="figure fill-soft text-sm">{i === hoursAt.length - 1 ? "24:00" : clock(t)}</text>)}
+            {time !== null && <line x1={x(near?.[0] ?? time)} x2={x(near?.[0] ?? time)} y1={top} y2={top + h} stroke="var(--color-soft)" />}
+            {near && <circle cx={x(near[0])} cy={y(near[1])} r={5} fill={color} stroke="var(--color-ground)" strokeWidth={2} />}
           </svg>
         )}
       </div>

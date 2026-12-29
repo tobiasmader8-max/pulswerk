@@ -61,6 +61,12 @@ export class Minutes {
     return this.chunks.get(day)?.[from][m - day * 1440] ?? 0;
   }
   hr(t: number): number | null { return this.read(t, "hr") || null; }
+  /** Alle Pulswerte eines Zeitraums. */
+  pulse(from: number, to: number) {
+    const out: [time: number, bpm: number][] = [];
+    for (let t = from; t <= to; t += 60) { const v = this.hr(t); if (v !== null) out.push([t, v]); }
+    return out;
+  }
   steps(t: number) { return this.read(t, "steps"); }
   worn(t: number) { return this.read(t, "seen") === WORN; }
   /** 0 bis 100, wie der Strap ihn misst. */

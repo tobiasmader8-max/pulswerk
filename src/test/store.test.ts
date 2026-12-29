@@ -72,11 +72,13 @@ describe("Aktivitäten vom Strap", () => {
     strap.workouts = [
       workoutRecord({ start: t, type: 52, seconds: 600, active: 540, kcal: 66, hr: (s) => (s < 600 ? 120 : 180) }),
       workoutRecord({ start: t + 1500, type: 1, seconds: 60, hr: () => 100, version: 1 }),
+      workoutRecord({ start: t + 2000, type: 5, seconds: 0, hr: () => 100 }),
       workoutRecord({ start: t + 3100, type: 223, seconds: 800, hr: () => 140 }),
       workoutRecord({ start: t + 9000, type: 9999, seconds: 300, meters: 1234.4, hr: () => 255 }),
     ];
     await saveWorkout(own);
     expect(await syncAll(history, await loadData(), (l) => log.push(l), () => {})).toEqual(["Aktivitäten"]);
+    expect(log).toContain("Aktivitäten nicht abrufbar: Error: 3 geholt, 1 nicht lesbar");
     let { workouts } = await loadData();
     expect(workouts.map((w) => [w.id, w.sport, w.name])).toEqual([[`s-${t + 9000}`, "other", "Aktivität"], ["eigene", "bike", undefined], [`s-${t}`, "strength", "Krafttraining"]]);
     expect(workouts[0]).toMatchObject({ distance: 1234, hr: [] });

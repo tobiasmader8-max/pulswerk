@@ -31,10 +31,12 @@ class Proto {
   sub(field: number) { const p = this.parts.get(field); return p && new Proto(p); }
 }
 
-export function parseSummary({ data, time }: Block): Summary {
+/** Null heißt: gestartet und sofort beendet, ohne Dauer. */
+export function parseSummary({ data, time }: Block): Summary | null {
   if (data.length < 3 || new Reader(data).u16() !== 0x8000) throw new Error("Unbekannte Fassung der Trainingsdaten");
   const m = new Proto(data.subarray(2)), type = m.sub(3)?.ints.get(1), times = m.sub(7), total = times?.ints.get(1) || times?.ints.get(2);
-  if (type === undefined || !total || total > 2 * 86400) throw new Error("Training ohne Sportart oder Dauer");
+  if (type === undefined || (total ?? 0) > 2 * 86400) throw new Error("Training ohne Sportart oder mit unmöglicher Dauer");
+  if (!total) return null;
   return { start: m.sub(2)?.ints.get(1) || time, type, total, active: times?.ints.get(2) || null, kcal: m.sub(16)?.ints.get(1) || null, distance: Math.round(m.sub(4)?.floats.get(1) ?? 0) || null };
 }
 

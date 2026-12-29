@@ -1,49 +1,61 @@
-import { num, hours } from "../lib/format";
-import { bandOf, NIGHTS_NEEDED, type Contributor, type Day, type Factor } from "../lib/metrics";
-import type { DayKey } from "../lib/model";
-import { BarChart, LineChart } from "../ui/charts";
-import { BAND_COLOR, Empty, Insight, List, Ring, Row, Section } from "../ui/parts";
+import { useState } from "react";
+import { clock, hours, num } from "../lib/format";
+import { bandOf, NIGHTS_NEEDED, type Day, type Factor } from "../lib/metrics";
+import type { Data, DayKey, SampleKind } from "../lib/model";
+import { BarChart, LineChart, pulseScale, SignalChart, type Signal } from "../ui/charts";
+import { BAND_COLOR, Empty, Insight } from "../ui/parts";
+import { Head, Lane, Lanes, Line, Lines, Sheet, typical } from "../ui/sheet";
 import { average, Trend } from "../ui/trend";
+import { before, METRICS } from "./home";
 
-const NAME: Record<Factor, string> = { hrv: "HRV", rhr: "Ruhepuls", sleep: "Schlafqualität", balance: "Schlafmangel", temperature: "Hauttemperatur", breath: "Atemfrequenz", load: "Belastung am Vortag", spo2: "Blutsauerstoff" };
-function show(c: Contributor): { value: string; unit?: string; note: string } {
-  const usual = (text: string) => `Üblich ${text}`;
-  switch (c.factor) {
-    case "hrv": return { value: num(c.value), unit: "ms", note: usual(`${num(c.usual!)} ms`) };
-    case "rhr": return { value: num(c.value), unit: "bpm", note: usual(`${num(c.usual!)} bpm`) };
-    case "sleep": return { value: num(c.value), unit: "von 100", note: "Dauer und Unterbrechungen" };
-    case "balance": return { value: hours(c.value), unit: "h", note: "Fehlen im Schnitt pro Nacht, letzte 14 Tage" };
-    case "temperature": return { value: num(c.value, 1), unit: "°C", note: usual(`${num(c.usual!, 1)} °C`) };
-    case "breath": return { value: num(c.value, 1), unit: "pro min", note: usual(`${num(c.usual!, 1)} pro min`) };
-    case "load": return { value: num(c.value), note: usual(`${num(c.usual!)}, Punkte aus Puls und Dauer`) };
-    case "spo2": return { value: num(c.value), unit: "%", note: usual(`${num(c.usual!)} %`) };
-  }
+/** Diese Werte misst der Strap die ganze Nacht, darum hat jeder eine Kurve. */
+const SIGNALS = ["hrv", "rhr", "breath", "temperature", "spo2"] as const;
+type SignalId = (typeof SIGNALS)[number];
+const CURVE: Record<SignalId, string> = { hrv: "HRV", rhr: "Puls", breath: "Atmung", temperature: "Hauttemperatur", spo2: "Blutsauerstoff" };
+
+function signal(id: SignalId, data: Data, from: number, to: number): Signal {
+  if (id === "rhr") return data.minutes.pulse(from, to);
+  if (id === "temperature") { const out: Signal = []; for (let t = from; t <= to; t += 60) { const v = data.minutes.temperature(t); if (v !== null) out.push([t, v]); } return out; }
+  const [low, high] = { hrv: [5, 200], breath: [5, 40], spo2: [80, 100] }[id];
+  return data.samples.filter((s) => s.kind === (id satisfies SampleKind) && s.time >= from && s.time <= to && s.value >= low && s.value <= high).map((s): Signal[number] => [s.time, s.value]).sort((a, b) => a[0] - b[0]);
 }
+const factor = (d: Day, f: Factor) => d.recovery?.contributors.find((c) => c.factor === f) ?? null;
 
-export function RecoveryView({ day, days }: { day: Day; days: Map<DayKey, Day> }) {
-  const r = day.recovery, score = r?.score ?? null, band = score === null ? null : bandOf(score);
+export function RecoveryView({ day, days, data, today }: { day: Day; days: Map<DayKey, Day>; data: Data; today: boolean }) {
+  const [chosen, setChosen] = useState<SignalId>("hrv"), r = day.recovery, s = day.sleep, score = r?.score ?? null, band = score === null ? null : bandOf(score);
+  const past = before(days, day.key, 30).filter((d) => d.sleep), row = { day, past };
+  const color = (id: SignalId) => { const c = factor(day, id); return c ? BAND_COLOR[bandOf(c.score)] : "var(--color-sleep)"; };
+  const chart = () => {
+    const { night } = s!, from = night.start - 1800, to = night.end + 1800, points = signal(chosen, data, from, to), m = METRICS[chosen], usual = average(past.map(m.pick));
+    if (points.length < 2) return <p className="grid min-h-32 place-content-center text-center text-soft">Zu dieser Nacht gibt es hier keinen Verlauf.</p>;
+    return <SignalChart key={night.start} from={from} to={to} points={points} scale={chosen === "rhr" ? pulseScale(points) : undefined} color={color(chosen)} label={`${CURVE[chosen]} in der Nacht von ${clock(night.start)} bis ${clock(night.end)}`} format={(v) => `${m.format(v)} ${m.unit}`}
+      idle={`${CURVE[chosen]} in der Nacht${usual === null ? "" : `, ${chosen === "rhr" ? "Ruhepuls " : ""}üblich ${m.format(usual)} ${m.unit}`}`} solid={[night.start, night.end]} edges={[{ time: night.start, text: clock(night.start) }, { time: night.end, text: clock(night.end) }]} />;
+  };
   return (
     <>
-      <h1 className="mt-9 mb-4 text-center text-lg caps">Erholung</h1>
-      <div>
-        <Ring share={score === null ? null : score / 100} color={band ? BAND_COLOR[band] : "var(--color-field)"} size={232} width={15} label={`Erholung ${score ?? "ohne Wert"} Prozent`}>
-          <span className="figure text-7xl leading-none">{score ?? "–"}{score !== null && <span className="text-4xl">%</span>}</span>
-        </Ring>
-      </div>
-      {band && <Insight title={{ gut: "Gut erholt", mittel: "Teilweise erholt", niedrig: "Wenig erholt" }[band]}>{{ gut: "Dein Körper ist bereit. Heute ist ein guter Tag für ein hartes Training.", mittel: "Dein Körper arbeitet normal. Ein mittleres Training passt gut.", niedrig: "Dein Körper braucht Ruhe. Halte es heute locker und schlaf früh." }[band]}</Insight>}
-      {!r && <div className="mt-6"><Empty>Für diese Nacht liegen keine Schlafdaten vor. Ohne sie gibt es keinen Erholungswert.</Empty></div>}
-      {r && score === null && <div className="mt-6"><Empty>{r.nights < NIGHTS_NEEDED ? `Die Erholung vergleicht dich mit dir selbst. Dafür braucht Pulswerk ${NIGHTS_NEEDED} Nächte mit HRV und Puls, bisher sind es ${r.nights}.` : "In dieser Nacht fehlten HRV oder Puls. Saß der Strap fest genug?"}</Empty></div>}
-
-      {r && r.contributors.length > 0 && (
-        <Section title="Was den Wert bestimmt">
-          <List>
-            {r.contributors.map((c) => <Row key={c.factor} name={NAME[c.factor]} {...show(c)} meter={c.score} color={BAND_COLOR[bandOf(c.score)]} />)}
-          </List>
-          <p className="mt-3 text-sm text-soft">Der Balken zeigt, wie günstig der Wert für dich ist. Eine ganz normale Nacht ergibt rund 80. Kein medizinischer Befund.</p>
-        </Section>
+      <Head title={today ? "Erholung heute" : "Erholung an diesem Tag"} day={day} today={today} />
+      {!s || !r ? <div className="mt-4"><Empty>Für diese Nacht liegen keine Schlafdaten vor. Ohne sie gibt es keinen Erholungswert.</Empty></div> : (
+        <Sheet title="Erholung" value={score} usual={average(past.map((d) => d.recovery?.score))} format={(v) => `${num(v)}%`} good={1} least={1} info="Prozent und Balken zeigen, wie günstig ein Wert für dich ist. Eine ganz normale Nacht ergibt rund 80. Der gestrichelte Bereich umfasst die mittlere Hälfte der letzten 30 Tage. Tippe auf einen Kreis, um den Verlauf in der Nacht zu sehen. Kein medizinischer Befund.">
+          <div className="mt-3">{chart()}</div>
+          <Lanes>
+            {SIGNALS.map((id) => {
+              const c = factor(day, id), m = METRICS[id], v = m.pick(day);
+              return <Lane key={id} name={m.name} color={color(id)} share={c && c.score / 100} range={typical(past.map((d) => { const x = factor(d, id); return x && x.score / 100; }))} on={chosen === id} onClick={() => setChosen(id)}
+                value={v === null ? "–" : <>{m.format(v)}<span className="ml-1 text-sm font-normal text-soft max-[350px]:sr-only">{id === "breath" ? "/min" : m.unit}</span></>} />;
+            })}
+          </Lanes>
+          <Lines>
+            <Line {...row} name="Schlafqualität" mark="var(--color-sleep)" pick={(d) => factor(d, "sleep")?.value ?? null} format={(v) => `${num(v)}%`} good={1} least={2} />
+            <Line {...row} name="Schlafdauer" mark="var(--color-sleep)" pick={(d) => d.sleep?.asleep ?? null} format={hours} good={1} least={5} />
+            <Line {...row} name="Schlafmangel" mark="var(--color-sleep)" pick={(d) => d.shortfall} format={hours} good={-1} least={5} />
+            <Line {...row} name="Belastung am Vortag" mark="var(--color-strain)" pick={(d) => before(days, d.key, 1)[0]?.strain ?? null} format={(v) => num(v, 1)} good={0} least={0.5} />
+          </Lines>
+        </Sheet>
       )}
+      {r && score === null && <div className="mt-3"><Empty>{r.nights < NIGHTS_NEEDED ? `Die Erholung vergleicht dich mit dir selbst. Dafür braucht Pulswerk ${NIGHTS_NEEDED} Nächte mit HRV und Puls, bisher sind es ${r.nights}.` : "In dieser Nacht fehlten HRV oder Puls. Saß der Strap fest genug?"}</Empty></div>}
+      {band && <Insight title={{ gut: "Gut erholt", mittel: "Teilweise erholt", niedrig: "Wenig erholt" }[band]}>{{ gut: "Dein Körper ist bereit für ein hartes Training.", mittel: "Dein Körper arbeitet normal. Ein mittleres Training passt gut.", niedrig: "Dein Körper braucht Ruhe. Halte es locker und schlaf früh." }[band]}</Insight>}
 
-      <Section title="Verlauf"><span /></Section>
+      <div className="mt-8" />
       <Trend title="Erholung" days={days} day={day.key}>
         {(list) => {
           const avg = average(list.map((l) => l.day?.recovery?.score));

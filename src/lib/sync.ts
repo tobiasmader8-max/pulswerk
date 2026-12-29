@@ -58,7 +58,9 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
       // Kurzfassung und Verlauf gehören zusammen und werden mit derselben Zeit abgefragt.
       const detail = await history.fetch(T.WORKOUT_DETAIL, cursor), next = block.time + 1;
       try {
-        const s = parseSummary(block), end = s.start + s.total;
+        const s = parseSummary(block);
+        if (!s) { log("Aktivität ohne Dauer ausgelassen"); if (next <= cursor) break; cursor = next; continue; }
+        const end = s.start + s.total;
         let hr: [number, number][] = [];
         // Ohne lesbaren Verlauf bleiben die Minutenwerte.
         try { if (detail) hr = parsePulse(detail, s.start, end); } catch (e) { log(`Pulsverlauf einer Aktivität nicht lesbar: ${errorDetail(e)}`); }
