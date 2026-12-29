@@ -96,7 +96,11 @@ describe("Belastung", () => {
   });
   it("rechnet mit eigenen Zonen", () => {
     const p = { ...DEFAULT_PROFILE, zones: [100, 120, 140, 151, 170] };
-    expect(workoutStats(workout(), new Minutes(), p, 55).zones).toEqual([0, 0, 0, 30, 0, 0]);
+    expect(workoutStats(workout(), new Minutes(), p, 55)).toMatchObject({ zones: [0, 0, 0, 30, 0, 0], hard: 0 });
+    // Die harte Hälfte zählt bei gleicher Zeit mehr als die Hälfte der Belastung.
+    const mixed = workoutStats(workout({ hr: Array.from({ length: 360 }, (_, i) => [T0 + 36000 + i * 5, i < 180 ? 130 : 165]) }), new Minutes(), p, 55);
+    expect(mixed.zones).toEqual([0, 0, 15, 0, 15, 0]);
+    expect(mixed.hard).toBeGreaterThan(0.6);
     expect([zoneRange(3, p), zoneRange(5, p)]).toEqual([[140, 150], [170, 190]]);
     expect([validZones(p.zones), validZones([100, 100, 120, 130, 140]), validZones([1, 2, 3]), validZones(null)]).toEqual([true, false, false, false]);
   });

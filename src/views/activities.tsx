@@ -4,7 +4,7 @@ import { climb, legs, splits } from "../lib/geo";
 import { applyFilter, byWeek, itemsOf, NO_FILTER, slots, sportsOf, totals, type Filter, type Item, type Slot } from "../lib/activities";
 import { clock, dateShort, dayName, hours, km, num, shortDay, span, speed, speedUnit, timer } from "../lib/format";
 import type { Cooldown } from "../lib/cooldown";
-import { weekOf, zoneBounds, type Day } from "../lib/metrics";
+import { weekOf, zoneBounds, zoneOf, zoneRange, type Day, type WorkoutStats } from "../lib/metrics";
 import { dayKey, dayStart, shiftDay, type DayKey, type Profile, type Workout } from "../lib/model";
 import { nameOf, SPORTS, sportOf } from "../lib/sports";
 import { BarChart, LineChart, pulseScale, SignalChart, zoneSteps } from "../ui/charts";
@@ -83,6 +83,27 @@ function Entry({ item: { workout: w, stats: s, day }, go }: { item: Item; go: (t
   );
 }
 
+const zoneName = (z: number) => (z ? `Zone ${z}` : "unter Zone 1");
+/** Aerob heißt Zone 1 bis 3, anaerob Zone 4 und 5, wie überall in der App. */
+function Aerobic({ stats: s, profile, muscles }: { stats: WorkoutStats; profile: Profile; muscles: boolean }) {
+  const easy = s.zones[1] + s.zones[2] + s.zones[3], hard = s.zones[4] + s.zones[5], share = hard / (easy + hard);
+  if (!(easy + hard > 0) || s.hard === null) return null;
+  const [title, text] = share >= 0.5 ? ["Überwiegend anaerob", "Das trainiert Tempo und Tempohärte und braucht mehr Erholung."] : share >= 0.2 ? ["Aerob und anaerob gemischt", "Ausdauer mit harten Abschnitten."] : [muscles ? "Fürs Herz überwiegend aerob" : "Überwiegend aerob", muscles ? "Die Arbeit der Muskeln steht weiter unten." : "Das trainiert vor allem deine Grundausdauer."];
+  // Beide Anteile ergeben zusammen immer 100.
+  const time = Math.round(share * 100), load = Math.round(s.hard * 100);
+  return (
+    <section className="mt-6 rounded-2xl bg-panel p-4">
+      <h2 className="text-lg font-medium">{title}</h2><p className="text-soft">{text}</p>
+      <div className="mt-4 flex h-3 gap-0.5 overflow-hidden rounded-full" aria-hidden>{easy > 0 && <span style={{ flexGrow: easy, background: "var(--color-strain)" }} />}{hard > 0 && <span style={{ flexGrow: hard, background: "var(--color-warm)" }} />}</div>
+      <dl className="mt-4 grid grid-cols-2 gap-4">{([["Aerob", "var(--color-strain)", easy, 100 - time, 100 - load], ["Anaerob", "var(--color-warm)", hard, time, load]] as const).map(([name, color, min, t, l]) => (
+        <div key={name}><dt className="flex items-center gap-2 text-sm caps"><span className="size-3 rounded-xs" style={{ background: color }} aria-hidden />{name}</dt>
+          <dd className="figure mt-1 text-3xl leading-tight"><Value text={span(min)} /></dd><dd className="text-sm text-soft tabular-nums">{t} % der Zeit</dd><dd className="text-sm text-soft tabular-nums">{l} % der Pulsbelastung</dd></div>
+      ))}</dl>
+      <p className="mt-4 text-sm text-soft">Anaerob zählt ab {zoneRange(4, profile)[0]} bpm, also Zone 4 und 5. Geschätzt aus dem Puls.{muscles && " Kurze, harte Muskelarbeit sieht der Puls kaum, der anaerobe Anteil ist hier in Wahrheit höher."}</p>
+    </section>
+  );
+}
+
 /** Wie der Puls nach dem Ende fällt und wann er wieder unten ist. */
 function CooldownSection({ cooldown: c, end, earlier, profile }: { cooldown: Cooldown; end: number; earlier: number[]; profile: Profile }) {
   const own = c.seconds ?? c.seen, to = end + Math.min(c.seen, Math.max(300, (c.seconds ?? c.seen) + 180)), points = c.points.filter(([t]) => t <= to), usual = typical(earlier), top = Math.max(own, usual?.[1] ?? 0, 300) * 1.15;
@@ -153,15 +174,19 @@ export function Detail({ item, days, profile, back, remove, change }: { item: Da
       <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
         {facts.map(([k, v, unit]) => <div key={k}><dt className="text-sm text-soft">{k}</dt><dd className="figure text-3xl leading-tight">{v}{unit && v !== "–" && <span className="ml-1 text-base font-normal text-soft">{unit}</span>}</dd></div>)}
       </dl>
+      <Aerobic stats={s} profile={profile} muscles={w.sport === "strength" || w.sport === "climb"} />
+      <Section title="Pulsverlauf">
+        {s.source === null ? <Empty>Für diese Zeit liegt kein Puls vor. Rufst du den Strap innerhalb von etwa 43 Stunden ab, wird er ergänzt.</Empty> : (
+          <>
+            <LineChart label="Puls während der Aktivität" points={s.hr.map((y, i) => ({ y, label: `nach ${i} min${y === null ? "" : `, ${zoneName(zoneOf(y, zoneBounds(profile)))}`}` }))} color="var(--color-strain)" scale={zoneSteps(zoneBounds(profile))} format={(v) => `${num(v)} bpm`} idle={w.strap && s.source === "live" ? "Vom Strap jede Sekunde gemessen" : s.source === "live" ? "Mitgeschrieben während der Aktivität" : "Aus den Minutenwerten des Straps ergänzt"}
+              ticks={[0, 0.5, 1].map((p) => { const at = Math.round(p * (s.hr.length - 1)); return { at, text: `${at} min` }; })} />
+            <h3 className="mt-5 text-sm caps">Zeit in Pulszonen</h3>
+            <div className="mt-1"><Zones zones={s.zones} usual={same.map((x) => x.stats.zones)} profile={profile} /></div>
+          </>
+        )}
+      </Section>
       {(w.sport === "strength" || w.sport === "climb" || w.sets) && <MuscleSection key={w.id} workout={w} load={s.load} muscle={s.muscle} earlier={[...days.values()].flatMap((d) => d.workouts.map((x) => x.workout)).filter((x) => x.start < w.start)} change={change} />}
-      {s.source === null ? <Section title="Puls"><Empty>Für diese Zeit liegt kein Puls vor. Rufst du den Strap innerhalb von etwa 43 Stunden ab, wird er ergänzt.</Empty></Section> : (
-        <>
-          <Section title="Puls"><LineChart label="Puls während der Aktivität" points={s.hr.map((y, i) => ({ y, label: `nach ${i} min` }))} color="var(--color-strain)" scale={zoneSteps(zoneBounds(profile))} format={(v) => `${num(v)} bpm`} idle={w.strap && s.source === "live" ? "Vom Strap jede Sekunde gemessen" : s.source === "live" ? "Mitgeschrieben während der Aktivität" : "Aus den Minutenwerten des Straps ergänzt"}
-            ticks={[0, 0.5, 1].map((p) => { const at = Math.round(p * (s.hr.length - 1)); return { at, text: `${at} min` }; })} /></Section>
-          {s.cooldown && <CooldownSection cooldown={s.cooldown} end={w.end} earlier={same.flatMap((x) => x.stats.cooldown?.seconds ?? [])} profile={profile} />}
-          <Section title="Zeit in Pulszonen"><Zones zones={s.zones} usual={same.map((x) => x.stats.zones)} profile={profile} /></Section>
-        </>
-      )}
+      {s.cooldown && <CooldownSection cooldown={s.cooldown} end={w.end} earlier={same.flatMap((x) => x.stats.cooldown?.seconds ?? [])} profile={profile} />}
       {parts.length > 1 && (
         <Section title="Kilometer">
           {parts.length >= 7 && <p className="mb-3 text-sm text-soft"><RangeKey>Übliches Tempo in dieser Aktivität</RangeKey></p>}

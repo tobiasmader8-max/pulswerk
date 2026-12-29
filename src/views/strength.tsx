@@ -20,17 +20,17 @@ export function MuscleSection({ workout: w, load, muscle, earlier, change }: { w
   if (editing && change) return <Section title="Sätze eintragen"><Editor id={w.id} first={w.sets ?? []} last={last?.sets} close={() => setEditing(false)} save={(list) => change({ ...w, sets: list.length ? list : undefined })} /></Section>;
   const climbing = w.sport === "climb" && !w.sets?.length;
   if (climbing && !muscle) return change ? <Section title="Muskelbelastung"><div className="rounded-2xl bg-panel p-4"><p className="text-soft">Der Puls zeigt beim Klettern nur die halbe Arbeit. Wie anstrengend war es für Arme und Rücken?</p><Effort workout={w} change={change} /></div></Section> : null;
-  if (!muscle) return change ? <Section title="Muskelbelastung"><div className="rounded-2xl bg-panel p-4"><p className="text-soft">Der Puls zeigt nur die halbe Arbeit. Trag deine Sätze ein, dann zählt auch, was die Muskeln geleistet haben.</p><button type="button" className={`${primary} mt-4 w-full`} onClick={() => setEditing(true)}>Sätze eintragen</button></div></Section> : null;
+  if (!muscle) return change ? <Section title="Muskelbelastung"><div className="rounded-2xl bg-panel p-4"><p className="text-soft">Der Puls zeigt nur die halbe Arbeit. Trag deine Sätze ein, dann zählt auch, was die Muskeln geleistet haben.</p><button type="button" className={`${secondary} mt-3`} onClick={() => setEditing(true)}>Sätze eintragen</button></div></Section> : null;
   const share = load > 0 ? muscle.load / load : 0, most = Math.max(...GROUPS.map((g) => muscle.groups[g]));
   const byExercise = [...new Set((w.sets ?? []).map((s) => s.exercise))].flatMap((id) => { const e = exerciseOf(id); return e ? [{ e, list: w.sets!.filter((s) => s.exercise === id), best: muscle.best.find((b) => b.exercise === id)?.kg }] : []; });
   return (
     <Section title="Muskelbelastung" aside={change && !climbing && <button type="button" className="min-h-11 px-1 underline underline-offset-4" onClick={() => setEditing(true)}>Bearbeiten</button>}>
       <div className="rounded-2xl bg-panel p-4">
         <p className="flex justify-between text-sm caps"><span>Muskeln <b className="figure text-xl">{Math.round(share * 100)}%</b></span><span className="text-soft">Herz <b className="figure text-xl text-ink">{100 - Math.round(share * 100)}%</b></span></p>
-        <Track className="mt-1" share={share} color="var(--color-tief)" />
+        <Track className="mt-1" share={share} color="var(--color-muskel)" />
         {climbing && change && <div className="mt-4 border-t border-line pt-4"><p className="text-sm caps">Anstrengung</p><Effort workout={w} change={change} /></div>}
         {!climbing && <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4"><div><dt className="text-xs text-soft caps">Bewegt</dt><dd className="figure text-2xl">{num(muscle.volume)}<span className="ml-1 text-sm text-soft">kg</span></dd></div><div><dt className="text-xs text-soft caps">Sätze</dt><dd className="figure text-2xl">{muscle.sets}</dd></div></dl>}
-        <ul className="mt-4 space-y-1.5 border-t border-line pt-4">{GROUPS.filter((g) => muscle.groups[g] > 0).sort((a, b) => muscle.groups[b] - muscle.groups[a]).map((g) => <li key={g} className="grid grid-cols-[5.5rem_1fr_2.5rem] items-center gap-3">{g}<Track share={muscle.groups[g] / most} color="var(--color-tief)" /><span className="figure text-right">{sets(muscle.groups[g])}</span></li>)}</ul>
+        <ul className="mt-4 space-y-1.5 border-t border-line pt-4">{GROUPS.filter((g) => muscle.groups[g] > 0).sort((a, b) => muscle.groups[b] - muscle.groups[a]).map((g) => <li key={g} className="grid grid-cols-[5.5rem_1fr_2.5rem] items-center gap-3">{g}<Track share={muscle.groups[g] / most} color="var(--color-muskel)" /><span className="figure text-right">{sets(muscle.groups[g])}</span></li>)}</ul>
         {!climbing && <ul className="mt-4 space-y-3 border-t border-line pt-4">{byExercise.map(({ e, list, best }) => <li key={e.id}><p className="flex justify-between gap-3 font-medium">{e.name}{best !== undefined && !e.body && <span className="shrink-0 text-sm font-normal text-soft">Maximum etwa {num(best)} kg</span>}</p><p className="text-soft tabular-nums">{list.map((s) => `${s.weight || !e.body ? `${num(s.weight, s.weight % 1 ? 1 : 0)} kg × ` : ""}${s.reps}`).join(", ")}</p></li>)}</ul>}
       </div>
       <p className="mt-2 text-sm text-soft">{climbing ? "Aus Dauer und Anstrengung geschätzt: Zehn Minuten Klettern zählen je nach Anstrengung bis zu einem Satz für Arme und Rücken." : "Je näher ein Satz an deinem Maximum lag und je größer der Muskel, desto mehr zählt er. Helfende Muskeln zählen als halber Satz. Eigene Schätzung."}</p>
@@ -41,7 +41,7 @@ export function MuscleSection({ workout: w, load, muscle, earlier, change }: { w
 /** Anstrengung beim Klettern. Noch ein Tipp auf dieselbe Stufe nimmt sie zurück. */
 function Effort({ workout: w, change }: { workout: Workout; change: (w: Workout) => Promise<void> }) {
   const [failed, setFailed] = useState(false);
-  return <><div className="mt-3 grid grid-cols-4 gap-1.5 max-[350px]:grid-cols-2" role="group" aria-label="Anstrengung">{EFFORTS.map((name, i) => { const on = w.effort === i + 1; return <button key={name} type="button" aria-pressed={on} className={`min-h-12 rounded-xl px-1 text-sm ${on ? "bg-ink font-semibold text-ground" : "bg-raised"}`} onClick={() => { setFailed(false); change({ ...w, effort: on ? undefined : i + 1 }).catch(() => setFailed(true)); }}>{name}</button>; })}</div>{failed && <p role="alert" className="mt-2 text-bad">Das Speichern hat nicht geklappt. Versuche es gleich noch einmal.</p>}</>;
+  return <><div className="mt-2 grid grid-cols-4 rounded-xl bg-ground p-1" role="group" aria-label="Anstrengung">{EFFORTS.map((name, i) => { const on = w.effort === i + 1; return <button key={name} type="button" aria-pressed={on} className={`relative min-h-9 rounded-lg px-1 text-sm whitespace-nowrap before:absolute before:inset-x-0 before:-inset-y-1 max-[350px]:text-xs ${on ? "bg-raised font-medium text-ink" : "text-soft"}`} onClick={() => { setFailed(false); change({ ...w, effort: on ? undefined : i + 1 }).catch(() => setFailed(true)); }}>{name}</button>; })}</div>{failed && <p role="alert" className="mt-2 text-bad">Das Speichern hat nicht geklappt. Versuche es gleich noch einmal.</p>}</>;
 }
 
 const parse = (r: Row): StrengthSet => ({ exercise: r.exercise, weight: r.weight.trim() ? Number(r.weight.replace(",", ".")) : 0, reps: Number(r.reps) });
@@ -84,7 +84,7 @@ export function MuscleWeek({ days, day }: { days: Map<DayKey, Day>; day: DayKey 
   return (
     <Section title="Muskeln in 7 Tagen">
       <div className="rounded-2xl bg-panel p-4"><p className="text-sm text-soft"><RangeKey>Guter Reiz: {lo} bis {hi} Sätze pro Woche</RangeKey></p>
-        <ul className="mt-3 space-y-1.5">{GROUPS.map((g) => <li key={g} className="grid grid-cols-[5.5rem_1fr_2.5rem] items-center gap-3">{g}<Track share={of(g) / top} range={[lo / top, hi / top]} color="var(--color-tief)" /><span className="figure text-right">{sets(of(g))}</span></li>)}</ul></div>
+        <ul className="mt-3 space-y-1.5">{GROUPS.map((g) => <li key={g} className="grid grid-cols-[5.5rem_1fr_2.5rem] items-center gap-3">{g}<Track share={of(g) / top} range={[lo / top, hi / top]} color="var(--color-muskel)" /><span className="figure text-right">{sets(of(g))}</span></li>)}</ul></div>
     </Section>
   );
 }

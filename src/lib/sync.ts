@@ -3,7 +3,7 @@ import { HistoryType as T, parseBreath, parseHrv, parseMinutes, parseResting, pa
 import type { Log } from "../strap/session";
 import { parsePulse, parseSummary } from "../strap/workouts";
 import { errorDetail } from "../errors";
-import { getCursor, saveMinutes, saveNights, saveSamples, saveStrapWorkout } from "./db";
+import { getCursor, getDeleted, getWorkoutIds, saveMinutes, saveNights, saveSamples, saveStrapWorkout } from "./db";
 import type { Data, SampleKind } from "./model";
 import { strapSport } from "./sports";
 
@@ -15,8 +15,11 @@ const TEMPERATURE_CURSOR = 1046;
 const READINESS_CURSOR = 2049;
 /** Die erste Fassung ließ den Puls nach dem Ende einer Aktivität weg. Mit neuer Marke wird er einmal nachgeholt. */
 const WORKOUT_CURSOR = 1005, AFTER = 900;
+/** Von selbst erkannte Aktivitäten trägt der Strap manchmal erst nach, wenn schon eine spätere abgeholt ist. So weit zurück sucht jeder Abruf nach fehlenden. */
+const RECHECK = 3 * DAY;
 const FIRST = { workouts: 60 * DAY, minutes: 2 * DAY, nights: 30 * DAY };
 
+const when = (t: number) => new Date(t * 1000).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 /** Holt alles Neue. Scheitert eine Art, laufen die übrigen weiter. Liefert, was gescheitert ist. */
 export async function syncAll(history: History, data: Data, log: Log, progress: (label: string) => void): Promise<string[]> {
   const now = Math.floor(Date.now() / 1000), failed: string[] = [];
@@ -63,27 +66,32 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
     return list.length;
   });
   await part("Aktivitäten", WORKOUT_CURSOR, FIRST.workouts, async (since) => {
-    const known = (await getCursor(T.WORKOUT)) ?? 0;
-    let cursor = since, count = 0, unreadable = 0;
+    const known = (await getCursor(T.WORKOUT)) ?? 0, have = new Set([...(await getWorkoutIds()), ...(await getDeleted())]);
+    let cursor = Math.min(since, now - RECHECK), count = 0, unreadable = 0;
     for (let i = 0; i < 300; i++) {
       const block = await history.fetch(T.WORKOUT, cursor);
       if (!block) break;
-      // Kurzfassung und Verlauf gehören zusammen und werden mit derselben Zeit abgefragt.
-      const detail = await history.fetch(T.WORKOUT_DETAIL, cursor), next = block.time + 1;
+      const next = block.time + 1, fresh = next > since;
       try {
         const s = parseSummary(block);
-        if (!s) { log("Aktivität ohne Dauer ausgelassen"); if (next <= cursor) break; cursor = next; continue; }
+        if (s && !fresh && have.has(`s-${s.start}`)) { if (next <= cursor) break; cursor = next; continue; }
+        if (!s) { log(`Aktivität ohne Dauer ausgelassen, ${when(block.time)}`); if (next <= cursor) break; cursor = next; continue; }
         const end = s.start + s.total;
         let pulse: [number, number][] = [];
         // Ohne lesbaren Verlauf bleiben die Minutenwerte.
-        try { if (detail) pulse = parsePulse(detail, s.start, end + AFTER); } catch (e) { log(`Pulsverlauf einer Aktivität nicht lesbar: ${errorDetail(e)}`); }
+        try {
+          // Kurzfassung und Verlauf gehören zusammen und werden mit derselben Zeit abgefragt.
+          const detail = await history.fetch(T.WORKOUT_DETAIL, cursor);
+          if (detail) pulse = parsePulse(detail, s.start, end + AFTER);
+        } catch (e) { if (e instanceof DisconnectedError) throw e; log(`Pulsverlauf einer Aktivität nicht lesbar: ${errorDetail(e)}`); }
         const hr = pulse.filter(([t]) => t < end), after = pulse.filter(([t]) => t >= end);
-        await saveStrapWorkout({ id: `s-${s.start}`, ...strapSport(s.type), start: s.start, end, pauses: [], hr, after, track: [], distance: s.distance, strap: { active: s.active, kcal: s.kcal } }, [WORKOUT_CURSOR, next], next <= known);
-        log(`Aktivität: Art ${s.type}, ${Math.round(s.total / 60)} min, ${hr.length} Pulswerte`);
+        await saveStrapWorkout({ id: `s-${s.start}`, ...strapSport(s.type), start: s.start, end, pauses: [], hr, after, track: [], distance: s.distance, strap: { active: s.active, kcal: s.kcal } }, [WORKOUT_CURSOR, Math.max(next, since)], fresh && next <= known);
+        log(`Aktivität${fresh ? "" : " nachgeholt"}: Art ${s.type}, ${when(s.start)}, ${Math.round(s.total / 60)} min, ${hr.length} Pulswerte`);
         count++;
       } catch (e) {
-        log(`Aktivität übersprungen: ${errorDetail(e)}`);
-        unreadable++;
+        if (e instanceof DisconnectedError) throw e;
+        log(`Aktivität übersprungen, ${when(block.time)}: ${errorDetail(e)}`);
+        if (fresh) unreadable++;
       }
       if (next <= cursor) break;
       cursor = next;

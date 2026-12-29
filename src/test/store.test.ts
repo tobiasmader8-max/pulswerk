@@ -136,6 +136,23 @@ describe("Aktivitäten vom Strap", () => {
     await syncAll(history, await loadData(), (l) => log.push(l), () => {});
     ({ workouts } = await loadData());
     expect(workouts.map((w) => [w.id, w.sport, w.after?.length])).toEqual([["eigene", "bike", 80], [`s-${t}`, "hiit", 180]]);
+    // Ein Gehen, das der Strap erst nach dem letzten Abruf einträgt, kommt trotzdem. Gelöschtes bleibt weg.
+    strap.workouts.push(workoutRecord({ start: t + 5000, type: 3, seconds: 900, hr: () => 105 }));
+    strap.workouts.sort((a, b) => a.start - b.start);
+    log.length = 0;
+    await syncAll(history, await loadData(), (l) => log.push(l), () => {});
+    expect(log.filter((l) => l.startsWith("Aktivität nachgeholt"))).toHaveLength(1);
+    ({ workouts } = await loadData());
+    expect(workouts.map((w) => [w.id, w.sport])).toEqual([[`s-${t + 5000}`, "walk"], ["eigene", "bike"], [`s-${t}`, "hiit"]]);
+    await setMeta("cursor.5", undefined);
+    // Ein kaputter Pulsverlauf hält weder diese noch spätere Aktivitäten auf.
+    strap.workouts.push({ ...workoutRecord({ start: t + 10000, type: 3, seconds: 600, hr: () => 100 }), detail: new Uint8Array([8, 0x7f]) }, workoutRecord({ start: t + 11000, type: 1, seconds: 600, hr: () => 150 }));
+    await syncAll(history, await loadData(), (l) => log.push(l), () => {});
+    ({ workouts } = await loadData());
+    expect(workouts.slice(0, 2).map((w) => [w.id, w.hr.length])).toEqual([[`s-${t + 11000}`, 600], [`s-${t + 10000}`, 0]]);
+    for (const x of [5000, 10000, 11000]) await deleteWorkout(`s-${t + x}`);
+    await syncAll(history, await loadData(), (l) => log.push(l), () => {});
+    expect((await loadData()).workouts).toHaveLength(2);
     await deleteWorkout("eigene");
     ({ workouts } = await loadData());
     expect(workouts.map((w) => w.id)).toEqual([`s-${t}`]);

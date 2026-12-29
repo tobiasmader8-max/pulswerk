@@ -255,7 +255,7 @@ export function planProgress(days: Map<DayKey, Day>, day: DayKey, plan: Plan & {
 
 export type WorkoutStats = {
   active: number; hr: (number | null)[]; average: number | null; peak: number | null; load: number; strain: number | null;
-  zones: number[]; kcal: number | null; source: "live" | "minuten" | null; cooldown: Cooldown | null;
+  zones: number[]; /** Anteil von Zone 4 und 5 an dem, was der Puls zur Belastung beiträgt. */ hard: number | null; kcal: number | null; source: "live" | "minuten" | null; cooldown: Cooldown | null;
   /** Aus eingetragenen Sätzen, in `load` und `strain` schon enthalten. */ muscle: MuscleLoad | null;
 };
 
@@ -269,21 +269,24 @@ export function workoutStats(w: Workout, minutes: Minutes, p: Profile, rest: num
   }
   const hr = sums.map((s, i) => (ns[i] ? s / ns[i] : minutes.hr(w.start + i * 60)));
   const zones = [0, 0, 0, 0, 0, 0];
-  let load = 0, kcal = 0, weighted = 0, covered = 0;
+  let load = 0, hard = 0, kcal = 0, weighted = 0, covered = 0;
   hr.forEach((v, i) => {
     const from = w.start + i * 60, to = Math.min(w.end, from + 60);
     const share = Math.max(0, (to - from - pausedSeconds(from, to, w.pauses)) / 60);
     if (v === null || !share) return;
-    load += trimp(reserve(v, rest, max), p.sex) * share;
-    zones[zoneOf(v, bounds)] += share;
+    const effort = trimp(reserve(v, rest, max), p.sex) * share, zone = zoneOf(v, bounds);
+    load += effort;
+    if (zone >= 4) hard += effort;
+    zones[zone] += share;
     weighted += v * share; covered += share;
     kcal += Math.max(0, energy(v, p) ?? 0) * share;
   });
   const active = w.strap?.active ?? Math.max(0, w.end - w.start - pausedSeconds(w.start, w.end, w.pauses));
   const values = w.hr.length ? w.hr.map((x) => x[1]) : hr.flatMap((v) => v ?? []);
+  const hardShare = load > 0 ? hard / load : null;
   load += muscle?.load ?? 0;
   return {
-    active, hr, load, muscle, zones, average: covered ? Math.round(weighted / covered) : null, peak: values.length ? Math.round(values.reduce((a, b) => Math.max(a, b))) : null,
+    active, hr, load, muscle, zones, hard: hardShare, average: covered ? Math.round(weighted / covered) : null, peak: values.length ? Math.round(values.reduce((a, b) => Math.max(a, b))) : null,
     strain: covered || muscle ? strainOf(load) : null, kcal: w.strap?.kcal ?? (covered && energy(120, p) !== null ? Math.round(kcal) : null),
     source: w.hr.length ? "live" : covered ? "minuten" : null, cooldown: cooldown(w, minutes, rest, max, next),
   };

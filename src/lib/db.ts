@@ -80,12 +80,16 @@ export async function saveStrapWorkout(w: Workout, cursor: Cursor, known = false
   const old = known ? (await read<Workout>("workouts")).find((x) => x.id === w.id) : undefined;
   await change(["workouts", "meta"], (s) => { if (!known) s("workouts").put(w); else if (old) s("workouts").put({ ...old, after: w.after }); setCursor(s, cursor); });
 }
+const DELETED = "geloescht";
+export const getDeleted = async () => (await getMeta<string[]>(DELETED)) ?? [];
+export const getWorkoutIds = async () => (await read<Workout>("workouts")).map((w) => w.id);
 /** Löscht auch die Fassung des Straps, sonst käme sie an derselben Stelle wieder zum Vorschein. */
 export async function deleteWorkout(id: string) {
-  const all = await read<Workout>("workouts"), gone = all.find((w) => w.id === id);
-  await change(["workouts"], (s) => {
-    s("workouts").delete(id);
-    if (gone && !gone.strap) for (const w of all) if (w.strap && twin(w, gone)) s("workouts").delete(w.id);
+  const all = await read<Workout>("workouts"), gone = all.find((w) => w.id === id), strap = all.filter((w) => w.strap && (w.id === id || (gone && !gone.strap && twin(w, gone)))).map((w) => w.id), before = await getDeleted();
+  await change(["workouts", "meta"], (s) => {
+    for (const x of new Set([id, ...strap])) s("workouts").delete(x);
+    // Der Abruf sieht die letzten Tage jedes Mal neu durch und darf Gelöschtes nicht zurückholen.
+    if (strap.length) s("meta").put([...before, ...strap].slice(-200), DELETED);
   });
 }
 
