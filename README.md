@@ -24,17 +24,16 @@ GPS läuft im Browser nur, solange die Seite sichtbar und der Bildschirm an ist.
 
 ## Als iPhone-App
 
-Noch nicht veröffentlicht. Entwickelt und getestet wird zuerst die Website, die App übernimmt später denselben Stand.
+Die App ist nicht signiert. Das übernimmt [Sideloadly](https://sideloadly.io) auf einem Windows-PC oder Mac mit deiner Apple-ID. Mit einer kostenlosen Apple-ID gilt sie 7 Tage, höchstens 3 solche Apps gleichzeitig. Sideloadly erneuert sie von selbst, solange der Computer läuft und das iPhone im selben WLAN oder per Kabel erreicht.
 
-Die App ist nicht signiert. Das übernimmt ein Programm wie SideStore mit deiner Apple-ID. Mit einer kostenlosen Apple-ID gilt sie 7 Tage und muss davor erneuert werden, höchstens 3 solche Apps gleichzeitig.
+1. In Bluefy unter Einstellungen eine Sicherung speichern. Die App hat einen eigenen Speicher und fängt sonst leer an.
+2. Am PC iTunes von der Apple-Seite, Sideloadly und [Pulswerk.ipa](https://github.com/tobiasmader8-max/pulswerk/releases/latest/download/Pulswerk.ipa) laden.
+3. iPhone per Kabel anschließen und dem Computer vertrauen. In iTunes beim iPhone unter Übersicht den Abgleich über WLAN einschalten und anwenden.
+4. In Sideloadly die Datei hineinziehen, Apple-ID eintragen, das automatische Erneuern einschalten und starten.
+5. Am iPhone unter Einstellungen, Allgemein, VPN und Geräteverwaltung der eigenen Apple-ID vertrauen. Unter Datenschutz und Sicherheit den Entwicklermodus einschalten, das iPhone startet neu.
+6. Pulswerk öffnen, Bluetooth erlauben, Schlüssel eintragen, verbinden, Sicherung laden.
 
-1. Am Computer [SideStore](https://docs.sidestore.io) nach dessen Anleitung auf dem iPhone einrichten.
-2. Auf dem iPhone in Safari [Pulswerk.ipa](https://github.com/tobiasmader8-max/pulswerk/releases/latest/download/Pulswerk.ipa) laden.
-3. In SideStore unter „My Apps“ auf das Plus tippen und die Datei wählen.
-4. Pulswerk öffnen, Bluetooth erlauben, Schlüssel eintragen, verbinden. Danach verbindet sich die App bei jedem Öffnen selbst.
-5. Zum Erneuern in der Kurzbefehle-App eine tägliche Automation mit der SideStore-Aktion zum Erneuern anlegen.
-
-Die App nicht löschen, sonst sind auch ihre Daten weg. Neue Versionen einfach darüber installieren.
+Zum Erneuern muss der Hintergrunddienst von Sideloadly mit Windows starten. Die App nicht löschen, sonst sind auch ihre Daten weg. Neue Versionen mit derselben Apple-ID einfach darüber installieren.
 
 ## Datenschutz
 
