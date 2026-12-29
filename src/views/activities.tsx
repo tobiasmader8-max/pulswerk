@@ -4,7 +4,7 @@ import { climb, project, splits } from "../lib/geo";
 import { clock, dayName, km, num, speed, speedUnit, timer } from "../lib/format";
 import { maxHr, type Day } from "../lib/metrics";
 import { dayKey, type DayKey, type Profile, type Workout } from "../lib/model";
-import { SPORTS, sportOf } from "../lib/sports";
+import { nameOf, SPORTS, sportOf } from "../lib/sports";
 import { LineChart, Route } from "../ui/charts";
 import { Card, Empty, Events, primary, quiet, secondary, Section, SportIcon } from "../ui/parts";
 import { Zones } from "./strain";
@@ -16,7 +16,7 @@ export function Activities({ days, go, recording }: { days: Map<DayKey, Day>; go
       <h1 className="mt-4 text-2xl font-medium">Aktivitäten</h1>
       <button type="button" className={`${primary} mt-5 min-h-14 w-full`} onClick={() => go(recording ? "aufnahme" : "start")}><Play className="size-5 fill-current" aria-hidden />{recording ? "Zur laufenden Aktivität" : "Aktivität starten"}</button>
       <button type="button" className={`${secondary} mt-2 w-full`} onClick={() => go("nachtragen")}><Plus className="size-4" aria-hidden />Nachtragen</button>
-      {!list.length && <div className="mt-8"><Empty>Hier erscheinen deine Aktivitäten mit Strecke, Puls und Belastung.</Empty></div>}
+      {!list.length && <div className="mt-8"><Empty>Hier erscheinen deine Aktivitäten mit Strecke, Puls und Belastung. Was der Strap selbst aufgezeichnet hat, kommt beim nächsten Abruf dazu.</Empty></div>}
       {list.slice(0, count).map((d) => <Card key={d.key} title={dayName(d.key)} className="mt-3"><Events day={d} go={go} sleep={false} /></Card>)}
       {list.length > count && <button type="button" className={`${secondary} mt-6 w-full`} onClick={() => setCount(count + 30)}>Ältere zeigen</button>}
     </>
@@ -42,7 +42,7 @@ export function Start({ back, begin }: { back: () => void; begin: (sport: string
 
 export const Back = ({ onClick }: { onClick: () => void }) => <button type="button" className="-ml-2 inline-flex min-h-11 items-center gap-1 pr-3 text-soft" onClick={onClick}><ChevronLeft className="size-5" aria-hidden />Zurück</button>;
 
-export function Detail({ item, profile, back, remove }: { item: Day["workouts"][number]; profile: Profile; back: () => void; remove?: () => void }) {
+export function Detail({ item, profile, back, remove, change }: { item: Day["workouts"][number]; profile: Profile; back: () => void; remove?: () => void; change: (w: Workout) => void }) {
   const { workout: w, stats: s } = item, sport = sportOf(w.sport), [sure, setSure] = useState(false);
   const lines = project(w.track, w.pauses, 340, 250, 24), up = climb(w.track), parts = sport.speed === "pace" ? splits(w.track, w.pauses) : [];
   const fastest = Math.min(...parts.filter((p) => p.meters === 1000).map((p) => p.seconds)), slowest = Math.max(...parts.map((p) => p.seconds / p.meters));
@@ -56,7 +56,7 @@ export function Detail({ item, profile, back, remove }: { item: Day["workouts"][
     <>
       <Back onClick={back} />
       <div className="mt-2 flex items-start justify-between gap-4">
-        <div><h1 className="text-2xl font-medium">{sport.name}</h1><p className="text-soft tabular-nums">{dayName(dayKey(w.start))}, {clock(w.start)} bis {clock(w.end)}</p></div>
+        <div><h1 className="text-2xl font-medium">{nameOf(w)}</h1><p className="text-soft tabular-nums">{dayName(dayKey(w.start))}, {clock(w.start)} bis {clock(w.end)}</p>{w.strap && <p className="text-sm text-soft">Vom Strap aufgezeichnet</p>}</div>
         <div className="text-right"><p className="figure text-4xl leading-none text-strain">{s.strain === null ? "–" : num(s.strain, 1)}</p><p className="mt-1 text-sm text-soft">Belastung</p></div>
       </div>
       {lines.length > 0 && <div className="mt-5"><Route lines={lines} width={340} height={250} /></div>}
@@ -65,7 +65,7 @@ export function Detail({ item, profile, back, remove }: { item: Day["workouts"][
       </dl>
       {s.source === null ? <Section title="Puls"><Empty>Für diese Zeit liegt kein Puls vor. Rufst du den Strap innerhalb von etwa 43 Stunden ab, wird er ergänzt.</Empty></Section> : (
         <>
-          <Section title="Puls"><LineChart label="Puls während der Aktivität" points={s.hr.map((y, i) => ({ y, label: `nach ${i} min` }))} color="var(--color-strain)" format={(v) => `${num(v)} bpm`} idle={s.source === "live" ? "Mitgeschrieben während der Aktivität" : "Aus den Minutenwerten des Straps ergänzt"}
+          <Section title="Puls"><LineChart label="Puls während der Aktivität" points={s.hr.map((y, i) => ({ y, label: `nach ${i} min` }))} color="var(--color-strain)" format={(v) => `${num(v)} bpm`} idle={w.strap && s.source === "live" ? "Vom Strap jede Sekunde gemessen" : s.source === "live" ? "Mitgeschrieben während der Aktivität" : "Aus den Minutenwerten des Straps ergänzt"}
             ticks={[0, 0.5, 1].map((p) => { const at = Math.round(p * (s.hr.length - 1)); return { at, text: `${at} min` }; })} /></Section>
           <Section title="Zeit in Pulszonen"><Zones zones={s.zones} max={maxHr(profile)} /></Section>
         </>
@@ -81,6 +81,14 @@ export function Detail({ item, profile, back, remove }: { item: Day["workouts"][
           </ul>
           <p className="mt-3 text-sm text-soft">Minuten pro Kilometer, der schnellste ist hervorgehoben.</p>
         </Section>
+      )}
+      {w.strap && (
+        <label className="mt-10 block">Sportart ändern
+          <select className="mt-1.5 block min-h-12 w-full appearance-none rounded-xl border border-field bg-ground px-3" value={w.name ? "" : w.sport} onChange={(e) => change({ ...w, sport: e.target.value, name: undefined })}>
+            {w.name && <option value="" disabled>{w.name}</option>}
+            {SPORTS.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </label>
       )}
       {remove && <div className="mt-10">{sure ? <div className="flex flex-wrap gap-3"><button type="button" className={`${secondary} text-bad`} onClick={remove}>Endgültig löschen</button><button type="button" className={secondary} onClick={() => setSure(false)}>Behalten</button></div> : <button type="button" className={quiet} onClick={() => setSure(true)}>Aktivität löschen</button>}</div>}
     </>

@@ -248,11 +248,11 @@ export function workoutStats(w: Workout, minutes: Minutes, p: Profile, rest: num
     weighted += v * share; covered += share;
     kcal += Math.max(0, energy(v, p) ?? 0) * share;
   });
-  const active = Math.max(0, w.end - w.start - pausedSeconds(w.start, w.end, w.pauses));
+  const active = w.strap?.active ?? Math.max(0, w.end - w.start - pausedSeconds(w.start, w.end, w.pauses));
   const values = w.hr.length ? w.hr.map((x) => x[1]) : hr.flatMap((v) => v ?? []);
   return {
     active, hr, load, zones, average: covered ? Math.round(weighted / covered) : null, peak: values.length ? Math.round(values.reduce((a, b) => Math.max(a, b))) : null,
-    strain: covered ? strainOf(load) : null, kcal: covered && energy(120, p) !== null ? Math.round(kcal) : null,
+    strain: covered ? strainOf(load) : null, kcal: w.strap?.kcal ?? (covered && energy(120, p) !== null ? Math.round(kcal) : null),
     source: w.hr.length ? "live" : covered ? "minuten" : null,
   };
 }

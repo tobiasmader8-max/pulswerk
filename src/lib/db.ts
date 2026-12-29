@@ -1,4 +1,5 @@
 import type { Night } from "../strap/history";
+import { twin, unite } from "./twins";
 import { dayKey, Minutes, type Chunk, type Data, type Journal, type Sample, type Workout } from "./model";
 
 /** Alles bleibt in der Datenbank dieses Browsers. */
@@ -50,7 +51,7 @@ export async function loadData(now = Date.now() / 1000): Promise<Data> {
     minutes: new Minutes(new Map(chunks.map((c) => [c.day, c.stress ? c : { ...c, stress: new Uint8Array(1440) }]))),
     nights: nights.map((n) => n.night).sort((a, b) => a.end - b.end),
     samples: samples.filter((s) => s.time >= since),
-    workouts: workouts.sort((a, b) => b.start - a.start),
+    workouts: unite(workouts).sort((a, b) => b.start - a.start),
     journal: journal ?? {},
   };
 }
@@ -70,7 +71,15 @@ export const saveNights = (list: Night[], cursor: Cursor) => change(["nights", "
   setCursor(s, cursor);
 });
 export const saveWorkout = (w: Workout) => change(["workouts"], (s) => s("workouts").put(w));
-export const deleteWorkout = (id: string) => change(["workouts"], (s) => s("workouts").delete(id));
+export const saveStrapWorkout = (w: Workout, cursor: Cursor) => change(["workouts", "meta"], (s) => { s("workouts").put(w); setCursor(s, cursor); });
+/** Löscht auch die Fassung des Straps, sonst käme sie an derselben Stelle wieder zum Vorschein. */
+export async function deleteWorkout(id: string) {
+  const all = await read<Workout>("workouts"), gone = all.find((w) => w.id === id);
+  await change(["workouts"], (s) => {
+    s("workouts").delete(id);
+    if (gone && !gone.strap) for (const w of all) if (w.strap && twin(w, gone)) s("workouts").delete(w.id);
+  });
+}
 
 export const getMeta = async <T,>(key: string) => done((await database()).transaction("meta").objectStore("meta").get(key)) as Promise<T | undefined>;
 export const setMeta = (key: string, value: unknown) => change(["meta"], (s) => (value === undefined ? s("meta").delete(key) : s("meta").put(value, key)));

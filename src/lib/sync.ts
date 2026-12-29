@@ -1,15 +1,17 @@
 import { DisconnectedError } from "../strap/ble";
 import { HistoryType as T, parseBreath, parseHrv, parseMinutes, parseSleep, parseSpo2, parseStress, parseTemperature, type History } from "../strap/history";
 import type { Log } from "../strap/session";
+import { parsePulse, parseSummary } from "../strap/workouts";
 import { errorDetail } from "../errors";
-import { getCursor, saveMinutes, saveNights, saveSamples } from "./db";
+import { getCursor, saveMinutes, saveNights, saveSamples, saveStrapWorkout } from "./db";
 import type { Data, SampleKind } from "./model";
+import { strapSport } from "./sports";
 
 const DAY = 86400;
-/** Puls und Schritte hält der Strap nur etwa 43 Stunden, Temperatur und Nachtwerte länger. */
 /** Eigene Marke für die Temperatur: Die erste Fassung las nur zwei Tage, so holt sie den Rest einmal nach. */
 const TEMPERATURE_CURSOR = 1046;
-const FIRST = { minutes: 2 * DAY, nights: 30 * DAY };
+/** Puls und Schritte hält der Strap nur etwa 43 Stunden, das andere länger. */
+const FIRST = { workouts: 60 * DAY, minutes: 2 * DAY, nights: 30 * DAY };
 
 /** Holt alles Neue. Scheitert eine Art, laufen die übrigen weiter. Liefert, was gescheitert ist. */
 export async function syncAll(history: History, data: Data, log: Log, progress: (label: string) => void): Promise<string[]> {
@@ -47,6 +49,31 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
     for (const m of list) data.minutes.put(m.time, m.hr, m.steps, m.worn);
     if (list.length) await saveMinutes(data.minutes, [T.MINUTES, last(list, 60)]);
     return list.length;
+  });
+  await part("Aktivitäten", T.WORKOUT, FIRST.workouts, async (since) => {
+    let cursor = since, count = 0, unreadable = 0;
+    for (let i = 0; i < 300; i++) {
+      const block = await history.fetch(T.WORKOUT, cursor);
+      if (!block) break;
+      // Kurzfassung und Verlauf gehören zusammen und werden mit derselben Zeit abgefragt.
+      const detail = await history.fetch(T.WORKOUT_DETAIL, cursor), next = block.time + 1;
+      try {
+        const s = parseSummary(block), end = s.start + s.total;
+        let hr: [number, number][] = [];
+        // Ohne lesbaren Verlauf bleiben die Minutenwerte.
+        try { if (detail) hr = parsePulse(detail, s.start, end); } catch (e) { log(`Pulsverlauf einer Aktivität nicht lesbar: ${errorDetail(e)}`); }
+        await saveStrapWorkout({ id: `s-${s.start}`, ...strapSport(s.type), start: s.start, end, pauses: [], hr, track: [], distance: s.distance, strap: { active: s.active, kcal: s.kcal } }, [T.WORKOUT, next]);
+        log(`Aktivität: Art ${s.type}, ${Math.round(s.total / 60)} min, ${hr.length} Pulswerte`);
+        count++;
+      } catch (e) {
+        log(`Aktivität übersprungen: ${errorDetail(e)}`);
+        unreadable++;
+      }
+      if (next <= cursor) break;
+      cursor = next;
+    }
+    if (unreadable) throw new Error(`${count} geholt, ${unreadable} nicht lesbar`);
+    return count;
   });
   await part("Temperatur", TEMPERATURE_CURSOR, FIRST.nights, async (since) => {
     const list = await history.series(T.TEMPERATURE, since, parseTemperature);

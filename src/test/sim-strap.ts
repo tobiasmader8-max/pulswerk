@@ -37,6 +37,21 @@ export const minuteRecord = (hr: number, steps = 0, mode = 0x70) => bytes(mode, 
 export const temperatureRecord = (celsius: number) => concat(u16le(2500), u16le(Math.round(celsius * 100)), bytes(0, 0, 0, 0));
 export const hrvRecord = (time: number, rmssd: number) => concat(u32le(time), bytes(4, rmssd));
 
+const varint = (v: number): number[] => (v < 128 ? [v] : [(v % 128) | 128, ...varint(Math.floor(v / 128))]);
+const field = (n: number, body: number[]) => [...varint(n * 8 + 2), ...varint(body.length), ...body];
+const int = (n: number, v: number) => [...varint(n * 8), ...varint(v)];
+/** Kurzfassung und Verlauf eines Trainings. Der Puls läuft wie beim echten Strap über das Ende hinaus. */
+export function workoutRecord(o: { start: number; type: number; seconds: number; active?: number; kcal?: number; meters?: number; hr: (second: number) => number; version?: number }) {
+  const meters = o.meters === undefined ? [] : field(4, [0x0d, ...new Uint8Array(new Float32Array([o.meters]).buffer)]);
+  const summary = bytes(0, o.version ?? 0x80, ...field(1, [0x32, 0x2e, 0x31]), ...field(2, int(1, o.start)), ...field(3, [...int(1, o.type), ...int(2, 1)]), ...meters, ...field(7, [...int(1, o.seconds), ...int(2, o.active ?? o.seconds)]), ...(o.kcal ? field(16, int(1, o.kcal)) : []));
+  const nodes: Uint8Array[] = [];
+  for (let s = 0; s < o.seconds + 180; s++) {
+    if (s % 30 === 0) { const ms = (o.start + s) * 1000; nodes.push(bytes(1, 12, 0, 0, 0, 0), u32le(ms % 2 ** 32), u32le(Math.floor(ms / 2 ** 32)), bytes(0x1f, 1, 0x81, 2, 9, 9)); }
+    nodes.push(bytes(8, 3), u16le((s % 30) * 1000), bytes(o.hr(s)));
+  }
+  return { start: o.start, summary, detail: concat(...nodes) };
+}
+
 /** Die Geräteseite des Protokolls: Version, Dienste, Anmeldung, Akku, Puls und Verlauf. */
 export class SimStrap implements StrapLink {
   readonly control = new Emitter<Uint8Array>();
@@ -45,6 +60,7 @@ export class SimStrap implements StrapLink {
   records: Record<number, Uint8Array[]> = {};
   /** Minutenreihen: 8 Byte je Minute ab `from`. */
   series: Record<number, { from: number; rows: Uint8Array[] }> = {};
+  workouts: { start: number; summary: Uint8Array; detail: Uint8Array }[] = [];
   phoneAcks = 0;
   received: { endpoint: number; payload: Uint8Array; flags: number }[] = [];
   /** Störungen zum Ausprobieren */
@@ -121,6 +137,12 @@ export class SimStrap implements StrapLink {
       if (this.open) return reply(0x10, 1, 5); // Der vorige Abruf wurde nicht bestätigt.
       const tz = (p[9] << 24) >> 24;
       const since = Date.UTC(readU16(p, 2), p[4] - 1, p[5], p[6], p[7], p[8]) / 1000 - tz * 900;
+      if (p[1] === 5 || p[1] === 6) {
+        const w = this.workouts.find((x) => x.start >= since), block = w ? (p[1] === 5 ? w.summary : w.detail) : bytes();
+        this.open = { block };
+        this.outbox.push([Endpoint.HISTORY, concat(bytes(0x10, 1, 1), u32le(block.length), w ? encodeTime(w.start) : p.slice(2, 10), bytes(0))]);
+        return;
+      }
       // Zwei Datensätze je Block, damit auch das Weiterblättern geprüft wird.
       const block = concat(...(this.records[p[1]] ?? []).filter((r) => readU32(r, 0) >= since).slice(0, 2));
       const s = this.series[p[1]], first = s && Math.max(0, Math.ceil((since - s.from) / 60)), rows = s?.rows.slice(first, first + 700);

@@ -23,6 +23,10 @@ export type Workout = {
   hr: [time: number, bpm: number][];
   track: TrackPoint[];
   distance: number | null;
+  /** Genauerer Name, wenn der Strap die Sportart kennt. */
+  name?: string;
+  /** Nur bei Aktivitäten vom Strap: seine eigene Messung. */
+  strap?: { active: number | null; kcal: number | null };
 };
 
 /** Ein UTC-Tag Minutenwerte. So bleibt ein Jahr bei 365 statt einer halben Million Einträgen. */

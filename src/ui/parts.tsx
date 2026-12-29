@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { clock, dayName, hours, shortDay, timer } from "../lib/format";
 import { bandOf, strainTarget, type Band, type Day } from "../lib/metrics";
 import { dayKey, shiftDay, type DayKey } from "../lib/model";
-import { sportOf } from "../lib/sports";
+import { nameOf } from "../lib/sports";
 
 export const button = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-sm caps active:opacity-80";
 export const primary = `${button} bg-ink text-ground`;
@@ -88,7 +88,7 @@ export function Events({ day, go, sleep = true, workouts = true }: { day: Day; g
   return (
     <ul className="space-y-2">
       {sleep && s && row("schlaf", "schlaf", "var(--color-sleep)", <><Moon className="size-5 fill-current" aria-hidden />{hours(s.asleep)}</>, "Schlaf", s.night.start, s.night.end)}
-      {workouts && day.workouts.map(({ workout: w, stats }) => row(w.id, `training/${w.id}`, "var(--color-strain)", <><SportIcon sport={w.sport} className="size-5" />{stats.strain === null ? timer(stats.active) : stats.strain.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</>, sportOf(w.sport).name, w.start, w.end))}
+      {workouts && day.workouts.map(({ workout: w, stats }) => row(w.id, `training/${w.id}`, "var(--color-strain)", <><SportIcon sport={w.sport} className="size-5" />{stats.strain === null ? timer(stats.active) : stats.strain.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</>, nameOf(w), w.start, w.end))}
     </ul>
   );
 }

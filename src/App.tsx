@@ -135,7 +135,7 @@ export function App() {
         {name === "nachtragen" && <AddPast back={() => window.history.back()} save={(w) => void keep(w)} />}
         {name === "aktivitaeten" && <Activities days={days} go={go} recording={!!rec} />}
         {name === "start" && <Start back={() => window.history.back()} begin={(sport) => { setDraft(null); recorder.start(sport); location.replace("#/aufnahme"); }} />}
-        {name === "training" && shown && (item ? <Detail key={id} item={item} profile={profile} back={() => go("aktivitaeten")} remove={id.startsWith("demo-") ? undefined : () => void deleteWorkout(id).then(reload).then(() => go("aktivitaeten"))} /> : <p className="mt-6 text-soft">Diese Aktivität gibt es nicht mehr.</p>)}
+        {name === "training" && shown && (item ? <Detail key={id} item={item} profile={profile} change={(w) => void saveWorkout(w).then(reload)} back={() => go("aktivitaeten")} remove={id.startsWith("demo-") ? undefined : () => void deleteWorkout(id).then(reload).then(() => go("aktivitaeten"))} /> : <p className="mt-6 text-soft">Diese Aktivität gibt es nicht mehr.</p>)}
         {name === "mehr" && <More strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={changeProfile} demo={demo} setDemo={setDemo} reload={reload} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
       </main>
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 bg-linear-to-t from-ground via-ground/85 to-transparent px-3 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">

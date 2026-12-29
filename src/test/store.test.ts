@@ -6,7 +6,7 @@ import { syncAll } from "../lib/sync";
 import { fromHex } from "../strap/bytes";
 import { decodeTime, encodeTime, History, HistoryType } from "../strap/history";
 import { Session } from "../strap/session";
-import { hrvRecord, minuteRecord, SimStrap, sleepRecord, temperatureRecord, TEST_KEY } from "./sim-strap";
+import { hrvRecord, minuteRecord, SimStrap, sleepRecord, temperatureRecord, TEST_KEY, workoutRecord } from "./sim-strap";
 
 const now = Math.floor(Date.now() / 60_000) * 60, d = new Date(), midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1).getTime() / 1000;
 
@@ -38,7 +38,7 @@ describe("Abruf und Speicher", () => {
     expect(await getCursor(HistoryType.MINUTES)).toBe(from + 1500 * 60);
 
     await syncAll(history, data, (l) => log.push(l), () => {});
-    expect(log.slice(-7)).toEqual(["Schlaf: 0 neu", "HRV: 0 neu", "Atmung: 0 neu", "Sauerstoff: 0 neu", "Puls und Schritte: 0 neu", "Temperatur: 0 neu", "Stress: 0 neu"]);
+    expect(log.slice(-8)).toEqual(["Schlaf: 0 neu", "HRV: 0 neu", "Atmung: 0 neu", "Sauerstoff: 0 neu", "Puls und Schritte: 0 neu", "Aktivitäten: 0 neu", "Temperatur: 0 neu", "Stress: 0 neu"]);
 
     await saveJournal("2026-12-01", ["alkohol"]);
     const backup = await exportAll();
@@ -60,6 +60,35 @@ describe("Abruf und Speicher", () => {
     expect((await loadData()).workouts).toHaveLength(0);
     await expect(importAll("{}")).rejects.toThrow("keine Sicherung");
     await expect(importAll(backup.replace('"hr":[', '"hr":["x",1,'))).rejects.toThrow("beschädigt");
+  }, 20_000);
+});
+
+describe("Aktivitäten vom Strap", () => {
+  const t = now - 5 * 3600, own = { id: "eigene", sport: "bike", start: t + 3000, end: t + 4000, pauses: [], hr: [[t + 3001, 99], [t + 3950, 98]] as [number, number][], track: [], distance: 9000 };
+  it("holt sie mit Puls, führt doppelte zusammen und überspringt unlesbare", async () => {
+    const strap = new SimStrap(fromHex(TEST_KEY)), session = new Session(strap), log: string[] = [];
+    await session.handshake(fromHex(TEST_KEY));
+    const history = new History(session, strap.history);
+    strap.workouts = [
+      workoutRecord({ start: t, type: 52, seconds: 600, active: 540, kcal: 66, hr: (s) => (s < 600 ? 120 : 180) }),
+      workoutRecord({ start: t + 1500, type: 1, seconds: 60, hr: () => 100, version: 1 }),
+      workoutRecord({ start: t + 3100, type: 223, seconds: 800, hr: () => 140 }),
+      workoutRecord({ start: t + 9000, type: 9999, seconds: 300, meters: 1234.4, hr: () => 255 }),
+    ];
+    await saveWorkout(own);
+    expect(await syncAll(history, await loadData(), (l) => log.push(l), () => {})).toEqual(["Aktivitäten"]);
+    let { workouts } = await loadData();
+    expect(workouts.map((w) => [w.id, w.sport, w.name])).toEqual([[`s-${t + 9000}`, "other", "Aktivität"], ["eigene", "bike", undefined], [`s-${t}`, "strength", "Krafttraining"]]);
+    expect(workouts[0]).toMatchObject({ distance: 1234, hr: [] });
+    expect(workouts[2]).toMatchObject({ end: t + 600, strap: { active: 540, kcal: 66 } });
+    expect([workouts[2].hr.length, new Set(workouts[2].hr.map((x) => x[1])).size]).toEqual([600, 1]);
+    // Der eigene Puls bleibt, wo der Strap nichts hat.
+    expect([workouts[1].hr.length, workouts[1].hr[0][1], workouts[1].hr.at(-1)![1]]).toEqual([802, 99, 98]);
+
+    expect(await syncAll(history, await loadData(), (l) => log.push(l), () => {})).toEqual([]);
+    await deleteWorkout("eigene");
+    ({ workouts } = await loadData());
+    expect(workouts.map((w) => w.id)).toEqual([`s-${t + 9000}`, `s-${t}`]);
   }, 20_000);
 });
 

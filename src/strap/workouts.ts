@@ -1,0 +1,62 @@
+import { Reader } from "./bytes";
+import type { Block } from "./history";
+
+/** Kurzfassung eines Trainings, wie der Strap sie ablegt. Zeiten in Sekunden, Strecke in Metern. */
+export type Summary = { start: number; type: number; total: number; active: number | null; kcal: number | null; distance: number | null };
+
+/** Liest nur, was gebraucht wird: Zahlen, Kommazahlen und Unternachrichten. */
+class Proto {
+  readonly ints = new Map<number, number>();
+  readonly floats = new Map<number, number>();
+  private readonly parts = new Map<number, Uint8Array>();
+  constructor(b: Uint8Array) {
+    const r = new Reader(b);
+    const varint = () => {
+      let v = 0, scale = 1;
+      for (let i = 0; i < 10; i++, scale *= 128) { const c = r.u8(); v += (c & 0x7f) * scale; if (c < 0x80) return v; }
+      throw new RangeError("Zahl zu lang");
+    };
+    while (r.remaining > 0) {
+      const key = varint(), field = Math.floor(key / 8), wire = key % 8;
+      if (wire === 0) this.ints.set(field, varint());
+      else if (wire === 1) r.pos += 8;
+      else if (wire === 2) {
+        const length = varint();
+        if (length > r.remaining) throw new RangeError("Feld zu lang");
+        this.parts.set(field, b.subarray(r.pos, (r.pos += length)));
+      } else if (wire === 5) this.floats.set(field, new DataView(new Uint8Array([r.u8(), r.u8(), r.u8(), r.u8()]).buffer).getFloat32(0, true));
+      else throw new RangeError("Unbekanntes Feld");
+    }
+  }
+  sub(field: number) { const p = this.parts.get(field); return p && new Proto(p); }
+}
+
+export function parseSummary({ data, time }: Block): Summary {
+  if (data.length < 3 || new Reader(data).u16() !== 0x8000) throw new Error("Unbekannte Fassung der Trainingsdaten");
+  const m = new Proto(data.subarray(2)), type = m.sub(3)?.ints.get(1), times = m.sub(7), total = times?.ints.get(1) || times?.ints.get(2);
+  if (type === undefined || !total || total > 2 * 86400) throw new Error("Training ohne Sportart oder Dauer");
+  return { start: m.sub(2)?.ints.get(1) || time, type, total, active: times?.ints.get(2) || null, kcal: m.sub(16)?.ints.get(1) || null, distance: Math.round(m.sub(4)?.floats.get(1) ?? 0) || null };
+}
+
+/** Puls etwa jede Sekunde. Der Strap misst nach dem Ende noch weiter, das gehört nicht mehr dazu. */
+export function parsePulse({ data }: Block, start: number, end: number): [number, number][] {
+  const r = new Reader(data), out: [number, number][] = [];
+  let base: number | null = null;
+  while (r.remaining > 0) {
+    const first = r.u8();
+    let tag = first & 0x1f;
+    if (tag === 0x1f) { tag = first; for (let k = 1, c = 0x80; c >= 0x80; k++) { c = r.u8(); tag += (c & 0x7f) * 256 ** k; } }
+    const short = r.u8();
+    let length = short;
+    if (short & 0x80) { length = 0; for (let i = 0; i < (short & 0x7f); i++) length = length * 256 + r.u8(); }
+    if (length > r.remaining) throw new RangeError("Abschnitt zu lang");
+    const next = r.pos + length;
+    if (tag === 1 && length >= 12) { r.pos += 4; base = r.u32() + r.u32() * 2 ** 32; }
+    if (tag === 8 && length >= 3 && base !== null) {
+      const t = Math.round((base + r.u16()) / 1000), bpm = r.u8();
+      if (t >= start && t < end && bpm >= 30 && bpm <= 220) out.push([t, bpm]);
+    }
+    r.pos = next;
+  }
+  return out;
+}

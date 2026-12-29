@@ -14,3 +14,19 @@ export const SPORTS: Sport[] = [
   { id: "other", name: "Anderes", gps: false, maxSpeed: 0 },
 ];
 export const sportOf = (id: string) => SPORTS.find((s) => s.id === id) ?? SPORTS[SPORTS.length - 1];
+
+/** Sportarten des Straps: Nummer, unsere Gruppe, Name. */
+const STRAP: [number, string, string][] = [
+  [1, "run", "Laufen"], [2, "treadmill", "Laufband"], [3, "walk", "Gehen"], [4, "bike", "Radfahren"], [5, "other", "Freies Training"], [6, "swim", "Schwimmen im Becken"], [7, "swim", "Freiwasserschwimmen"],
+  [8, "bike", "Rad drinnen"], [9, "other", "Crosstrainer"], [10, "other", "Klettern"], [11, "run", "Trailrunning"], [12, "other", "Skifahren"], [15, "hike", "Wandern"], [16, "other", "Freies Training"], [17, "ball", "Tennis"], [18, "ball", "Fußball"],
+  [21, "hiit", "Seilspringen"], [23, "row", "Rudergerät"], [24, "other", "Fitness drinnen"], [40, "walk", "Gehen drinnen"], [49, "hiit", "HIIT"], [50, "strength", "Rumpftraining"], [51, "other", "Ausdauermix"], [52, "strength", "Krafttraining"],
+  [53, "yoga", "Dehnen"], [55, "yoga", "Beweglichkeit"], [57, "other", "Step-Training"], [58, "other", "Stepper"], [60, "yoga", "Yoga"], [61, "yoga", "Pilates"], [70, "other", "Felsklettern"], [76, "other", "Tanzen"], [83, "other", "Golf"],
+  [85, "ball", "Basketball"], [88, "ball", "Volleyball"], [89, "ball", "Tischtennis"], [92, "ball", "Badminton"], [97, "other", "Boxen"], [108, "other", "Treppensteigen"], [109, "other", "Aerobic"], [130, "hiit", "Crosstraining"], [143, "bike", "Spinning"],
+  [191, "ball", "Fußball"], [204, "ball", "Pickleball"], [205, "ball", "Padel"], [215, "walk", "Gassi gehen"], [216, "ball", "Padel"], [222, "hiit", "Hyrox"], [223, "other", "Erkannt"], [224, "hike", "Bergwandern"],
+  [225, "hike", "Marsch mit Gepäck"], [226, "strength", "Hybridtraining"], [227, "ball", "Pickleball"],
+];
+export function strapSport(type: number): { sport: string; name: string } {
+  const [, sport, name] = STRAP.find((s) => s[0] === type) ?? [type, "other", "Aktivität"];
+  return { sport, name };
+}
+export const nameOf = (w: { sport: string; name?: string }) => w.name ?? sportOf(w.sport).name;
