@@ -6,16 +6,18 @@ import { getCursor, saveMinutes, saveNights, saveSamples } from "./db";
 import type { Data, SampleKind } from "./model";
 
 const DAY = 86400;
-/** Minutenwerte hält der Strap nur etwa 43 Stunden, Nachtwerte länger. */
+/** Puls und Schritte hält der Strap nur etwa 43 Stunden, Temperatur und Nachtwerte länger. */
+/** Eigene Marke für die Temperatur: Die erste Fassung las nur zwei Tage, so holt sie den Rest einmal nach. */
+const TEMPERATURE_CURSOR = 1046;
 const FIRST = { minutes: 2 * DAY, nights: 30 * DAY };
 
 /** Holt alles Neue. Scheitert eine Art, laufen die übrigen weiter. Liefert, was gescheitert ist. */
 export async function syncAll(history: History, data: Data, log: Log, progress: (label: string) => void): Promise<string[]> {
   const now = Math.floor(Date.now() / 1000), failed: string[] = [];
-  const part = async (label: string, type: number, first: number, job: (since: number) => Promise<number>) => {
+  const part = async (label: string, cursor: number, first: number, job: (since: number) => Promise<number>) => {
     progress(label);
     try {
-      log(`${label}: ${await job((await getCursor(type)) ?? now - first)} neu`);
+      log(`${label}: ${await job((await getCursor(cursor)) ?? now - first)} neu`);
     } catch (e) {
       if (e instanceof DisconnectedError) throw e;
       log(`${label} nicht abrufbar: ${errorDetail(e)}`);
@@ -46,10 +48,10 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
     if (list.length) await saveMinutes(data.minutes, [T.MINUTES, last(list, 60)]);
     return list.length;
   });
-  await part("Temperatur", T.TEMPERATURE, FIRST.minutes, async (since) => {
+  await part("Temperatur", TEMPERATURE_CURSOR, FIRST.nights, async (since) => {
     const list = await history.series(T.TEMPERATURE, since, parseTemperature);
     for (const m of list) data.minutes.putTemperature(m.time, m.value);
-    if (list.length) await saveMinutes(data.minutes, [T.TEMPERATURE, last(list, 60)]);
+    if (list.length) await saveMinutes(data.minutes, [TEMPERATURE_CURSOR, last(list, 60)]);
     return list.length;
   });
   return failed;

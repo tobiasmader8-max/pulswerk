@@ -44,6 +44,8 @@ export const zoneRange = (zone: number, max: number) => [Math.ceil((max * (4 + z
 export type NightStats = {
   night: Night; asleep: number; awake: number; efficiency: number;
   hrv: number | null; rhr: number | null; breath: number | null; spo2: number | null; temperature: number | null;
+  /** Ruhepuls aus Minutenwerten. Sonst steht in `rhr` der Wert des Straps, der anders gerechnet ist und nur angezeigt wird. */
+  rhrMeasured: boolean;
   /** Genug Messwerte, um Teil des Üblichen zu werden. */
   valid: boolean;
 };
@@ -69,10 +71,11 @@ export function nightStats(night: Night, minutes: Minutes, samples: Sample[]): N
     if (i >= 29 && n >= 20) rhr = Math.min(rhr ?? 999, sum / n);
   });
   const { tief, leicht, rem, wach } = night.minutes, asleep = tief + leicht + (rem ?? 0), hrv = of("hrv", 1, 5, 200);
-  const good = hr.filter((v) => v !== null).length;
+  // Minutenpuls hält der Strap nur etwa zwei Tage, HRV je Minute rund sieben. Beides belegt, dass er getragen wurde.
+  const good = Math.max(hr.filter((v) => v !== null).length, inside.filter((s) => s.kind === "hrv" && s.value >= 5 && s.value <= 200).length);
   return {
     night, asleep, awake: wach, efficiency: clamp(Math.round((asleep / Math.max(1, (night.end - night.start) / 60)) * 100), 0, 100),
-    hrv, rhr: rhr === null ? night.heartRate : Math.round(rhr), breath: of("breath", 5, 5, 40), spo2: of("spo2", 5, 80, 100),
+    hrv, rhr: rhr === null ? night.heartRate : Math.round(rhr), rhrMeasured: rhr !== null, breath: of("breath", 5, 5, 40), spo2: of("spo2", 5, 80, 100),
     temperature: temp.length >= 30 ? mean(temp) : null,
     valid: night.end - night.start >= 3 * 3600 && of("hrv", 6, 5, 200) !== null && good >= 120,
   };
@@ -106,8 +109,8 @@ export function recovery(tonight: NightStats, earlier: NightStats[], goal: numbe
       const mixed = week.length >= 3 ? 0.4 * z(Math.log(tonight.hrv)) + 0.6 * z(mean(week)!) : z(Math.log(tonight.hrv));
       add("hrv", 30, tonight.hrv, Math.exp(hrv.center), toScore(deadZone(mixed)));
     }
-    const rhr = baseline(nums(valid, (n) => n.rhr), 2);
-    if (rhr && tonight.rhr) add("rhr", 22, tonight.rhr, rhr.center, toScore(deadZone((rhr.center - tonight.rhr) / rhr.spread)));
+    const rhr = baseline(nums(valid, (n) => (n.rhrMeasured ? n.rhr : null)), 2);
+    if (rhr && tonight.rhr && tonight.rhrMeasured) add("rhr", 22, tonight.rhr, rhr.center, toScore(deadZone((rhr.center - tonight.rhr) / rhr.spread)));
   }
   const core = list.length > 0;
   const own = sleepScore(tonight, goal);

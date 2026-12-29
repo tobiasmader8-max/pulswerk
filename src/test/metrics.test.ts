@@ -6,7 +6,7 @@ import type { Night } from "../strap/history";
 
 const T0 = new Date(2026, 9, 16).getTime() / 1000;
 const night = (start: number, minutes: number): Night => ({ time: start, start, end: start + minutes * 60, stages: [], score: null, heartRate: null, minutes: { tief: 90, leicht: minutes - 200, rem: 90, wach: 20 } });
-const stat = (i: number, o: Partial<NightStats> = {}): NightStats => ({ night: night(T0 + i * 86400, 480), asleep: 460, awake: 20, efficiency: 96, hrv: 60, rhr: 50, breath: 14, spo2: 97, temperature: 33.5, valid: true, ...o });
+const stat = (i: number, o: Partial<NightStats> = {}): NightStats => ({ night: night(T0 + i * 86400, 480), asleep: 460, awake: 20, efficiency: 96, hrv: 60, rhr: 50, rhrMeasured: true, breath: 14, spo2: 97, temperature: 33.5, valid: true, ...o });
 const usual = Array.from({ length: 14 }, (_, i) => stat(i, { hrv: 58 + (i % 5), rhr: 49 + (i % 3) }));
 
 describe("Erholung", () => {
@@ -31,6 +31,15 @@ describe("Nacht", () => {
     const s = nightStats(n, m, Array.from({ length: 8 }, (_, i) => ({ kind: "hrv" as const, time: T0 + i * 600, value: i ? 50 : 250 })));
     expect(s).toMatchObject({ rhr: 45, hrv: 50, asleep: 460, valid: true, temperature: null });
     expect(nightStats(n, new Minutes(), []).valid).toBe(false);
+  });
+  it("zählt Nächte mit HRV je Minute auch ohne Minutenpuls, mischt aber keinen fremden Ruhepuls ein", () => {
+    const n = { ...night(T0, 480), heartRate: 66 }, hrv = (count: number) => Array.from({ length: count }, (_, i) => ({ kind: "hrv" as const, time: T0 + i * 60, value: 50 }));
+    expect(nightStats(n, new Minutes(), hrv(400))).toMatchObject({ valid: true, rhr: 66, rhrMeasured: false });
+    expect(nightStats(n, new Minutes(), hrv(60)).valid).toBe(false);
+    const old = usual.map((s) => ({ ...s, rhr: 66, rhrMeasured: false }));
+    const r = recovery(stat(14), old, 480, null);
+    expect(r.score).not.toBeNull();
+    expect(r.contributors.map((c) => c.factor)).not.toContain("rhr");
   });
 });
 
