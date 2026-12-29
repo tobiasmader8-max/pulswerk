@@ -102,7 +102,7 @@ function CooldownSection({ cooldown: c, end, earlier, profile }: { cooldown: Coo
   );
 }
 
-export function Start({ back, begin }: { back: () => void; begin: (sport: string) => void }) {
+export function Start({ begin }: { begin: (sport: string) => void }) {
   const group = (gps: boolean) => (
     <div className="grid grid-cols-2 gap-2">
       {SPORTS.filter((s) => s.gps === gps).map((s) => <button key={s.id} type="button" className="flex min-h-16 items-center gap-3 rounded-2xl bg-panel px-4 text-left font-medium active:bg-raised" onClick={() => begin(s.id)}><SportIcon sport={s.id} className="size-6 text-strain" />{s.name}</button>)}
@@ -110,9 +110,7 @@ export function Start({ back, begin }: { back: () => void; begin: (sport: string
   );
   return (
     <>
-      <Back onClick={back} />
-      <h1 className="mt-2 text-2xl font-medium">Was machst du?</h1>
-      <p className="mt-1 text-soft">Ein Tipp startet die Aufzeichnung.</p>
+      <p className="text-soft">Ein Tipp startet die Aufzeichnung.</p>
       <Section title="Mit GPS vom iPhone">{group(true)}<p className="mt-3 text-sm text-soft">Lass die Seite offen und den Bildschirm an. Im Hintergrund stoppt der Browser das GPS.</p></Section>
       <Section title="Ohne Strecke">{group(false)}</Section>
     </>

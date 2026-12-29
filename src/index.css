@@ -44,8 +44,45 @@ button:disabled { cursor: default; opacity: 0.5; }
 @utility caps { font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; }
 @utility hatch { background: repeating-linear-gradient(-45deg, #39434a 0 4px, #2c343a 4px 9px); }
 
+/* Wie eine App: nichts zoomt beim Doppeltipp, Knöpfe geben nach, Beschriftungen lassen sich nicht versehentlich markieren. */
+html { overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
+html.swiping, html.swiping body { overflow-x: clip; }
+html:has(dialog[open]) { overflow: hidden; }
+body { touch-action: manipulation; }
+button, nav, header, summary { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+button, nav a { transition: scale 160ms ease-out; }
+button:active:not(:disabled), nav a:active { scale: 0.97; transition-duration: 40ms; }
+
+.pull { position: fixed; top: calc(env(safe-area-inset-top) - 3rem); left: 50%; z-index: 20; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 999px; background: #323c43; color: var(--color-soft); opacity: 0; transform: translate(-50%, 0); pointer-events: none; transition: color 120ms; }
+html:not(.swiping) .pull { transition: transform 220ms ease-out, opacity 220ms ease-out, color 120ms; }
+.pull[data-ready="true"] { color: var(--color-ink); }
+.pull svg { transition: rotate 180ms ease-out; }
+.pull[data-ready="true"] svg { rotate: 180deg; }
+.pull[data-busy="true"] svg { animation: orb 800ms linear infinite; }
+
+@keyframes rise { from { transform: translateY(100%); } }
+@keyframes appear { from { opacity: 0; } }
+.drawer { animation: rise 280ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.drawer::backdrop { background: rgb(0 0 0 / 0.6); animation: appear 200ms ease-out; transition: opacity 200ms; }
+.drawer[data-closing]::backdrop { opacity: 0; }
+
+/* Seitenwechsel. Die Leiste unten bleibt dabei stehen. */
+.bar { view-transition-name: bar; }
+::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 260ms; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+::view-transition-old(bar) { display: none; }
+::view-transition-new(bar) { animation: none; }
+@keyframes to-left { to { transform: translateX(-24%); opacity: 0; } }
+@keyframes to-right { to { transform: translateX(100%); } }
+@keyframes from-left { from { transform: translateX(-24%); opacity: 0.3; } }
+@keyframes from-right { from { transform: translateX(100%); } }
+[data-nav="forward"]::view-transition-old(root) { animation-name: to-left; }
+[data-nav="forward"]::view-transition-new(root) { animation-name: from-right; mix-blend-mode: normal; }
+[data-nav="back"]::view-transition-old(root) { animation-name: to-right; z-index: 1; mix-blend-mode: normal; }
+[data-nav="back"]::view-transition-new(root) { animation-name: from-left; mix-blend-mode: normal; }
+[data-nav="tab"]::view-transition-old(root), [data-nav="tab"]::view-transition-new(root) { animation-duration: 140ms; }
+
 .gauge { transition: stroke-dashoffset 700ms cubic-bezier(0.16, 1, 0.3, 1); }
 @keyframes orb { to { rotate: 1turn; } }
 .orb, .orb-back { transform-origin: 100px 100px; animation: orb 70s linear infinite; }
 .orb-back { animation-duration: 110s; animation-direction: reverse; }
-@media (prefers-reduced-motion: reduce) { .gauge { transition: none; } .orb, .orb-back { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .drawer, .drawer::backdrop { animation: none; } button, nav a { transition: none; } button:active:not(:disabled), nav a:active { scale: 1; } .gauge { transition: none; } .orb, .orb-back { animation: none; } }

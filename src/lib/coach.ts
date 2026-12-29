@@ -1,4 +1,3 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import { useSyncExternalStore } from "react";
 import { bodyAge } from "./age";
 import { clock, hours, num } from "./format";
@@ -8,12 +7,14 @@ import { shiftDay, type Data, type DayKey, type Profile } from "./model";
 import { GROUPS } from "./muscles";
 import { nameOf } from "./sports";
 
-type Messages = Anthropic.Beta.BetaMessageParam[];
-const MODEL = "claude-opus-5-6", PLACE = "pulswerk.coach", DAYS = 30;
+type Message = { role: "system" | "user" | "assistant"; content: string };
+/** Kostenlos sind bei Groq etwa 8.000 Tokens je Minute. Messwerte, Verlauf und ANSWER müssen zusammen darunter bleiben. */
+const URL = "https://api.groq.com/openai/v1/chat/completions", MODEL = "openai/gpt-oss-120b", PLACE = "pulswerk.groq", DAYS = 14, ANSWER = 2000, MEMORY = 4;
+try { localStorage.removeItem("pulswerk.coach"); } catch { /* der frühere Anbieter wird nicht mehr gebraucht */ }
 
 export const loadCoachKey = () => { try { return localStorage.getItem(PLACE) ?? ""; } catch { return ""; } };
 export const saveCoachKey = (key: string) => { try { if (key) localStorage.setItem(PLACE, key); else localStorage.removeItem(PLACE); } catch { /* gilt nur jetzt */ } };
-export const validCoachKey = (key: string) => /^sk-ant-(?!admin)[\w-]{20,}$/.test(key);
+export const validCoachKey = (key: string) => /^gsk_\w{20,}$/.test(key);
 
 const v = (x: number | null | undefined, digits = 0) => (x == null ? "-" : num(x, digits));
 const minuteClock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
@@ -23,6 +24,7 @@ export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
   const list = [...days.values()].filter((d) => d.key > shiftDay(today, -DAYS) && d.key <= today), current = days.get(today), score = current?.recovery?.score ?? null;
   const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), p.sleepGoal, current?.strain ?? 0, p.wake), age = bodyAge(days, today, p);
   const known = effects(days, data.journal, today).filter((e) => e.diff), week = list.filter((d) => d.key > shiftDay(today, -7)).flatMap((d) => d.workouts.flatMap((w) => w.stats.muscle ?? []));
+  const month = [...days.values()].filter((d) => d.key > shiftDay(today, -30) && d.key < today), mean = (f: (d: Day) => number | null | undefined, digits = 0) => { const all = month.flatMap((d) => f(d) ?? []); return all.length ? v(all.reduce((a, b) => a + b, 0) / all.length, digits) : "-"; };
   return [
     `Stand: ${today}, ${clock(now)} Uhr. Der heutige Tag läuft noch, seine Belastung und Schritte sind unvollständig.`,
     `Profil: Alter ${v(p.age)}, Geschlecht ${p.sex ?? "-"}, Gewicht ${v(p.weight)} kg, Höchstpuls ${maxHr(p)}, Untergrenzen der Pulszonen 1 bis 5: ${zoneBounds(p).join(", ")}, Schlafziel ${hours(p.sleepGoal)} h.`,
@@ -31,11 +33,12 @@ export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
     age.age === null ? "Körperalter: noch zu wenig Daten." : `Körperalter ${v(age.age, 1)} Jahre, Alterungsfaktor ${v(age.pace, 1)}. Einfluss in Jahren (minus ist günstig): ${age.factors.filter((f) => f.years !== null).map((f) => `${{ sleep: "Schlafdauer", rhythm: "Schlafrhythmus", steps: "Schritte", easy: "Zone 1-3", hard: "Zone 4-5", strength: "Krafttraining", rhr: "Ruhepuls", vo2max: "VO2max geschätzt" }[f.id]} ${v(f.years, 1)}`).join(", ")}.`,
     known.length ? `Tagebuch, Unterschied der Erholung am Morgen danach (mit minus ohne): ${known.map((e) => `${habitName(e.id)} ${v(e.diff!.recovery, 1)} Punkte bei ${e.yes} zu ${e.no} Tagen${e.clear ? "" : " (nicht eindeutig)"}`).join("; ")}.` : "Tagebuch: noch zu wenige Einträge für einen Vergleich.",
     week.length ? `Kraftsätze der letzten 7 Tage je Muskelgruppe: ${GROUPS.map((g) => `${g} ${v(week.reduce((n, m) => n + m.groups[g], 0), 1)}`).join(", ")}.` : "Keine eingetragenen Kraftsätze in den letzten 7 Tagen.",
+    `Schnitt der letzten 30 Tage: Erholung ${mean((d) => d.recovery?.score)} %, HRV ${mean((d) => d.sleep?.hrv)} ms, Ruhepuls ${mean((d) => d.sleep?.rhr)} bpm, Schlaf ${mean((d) => d.sleep && d.sleep.asleep / 60, 1)} h als Dezimalzahl, Belastung ${mean((d) => d.strain, 1)}, Schritte ${mean((d) => d.steps)}.`,
     "",
     `Die letzten ${DAYS} Tage. Erholung in %, HRV in ms, Ruhepuls und Puls in bpm, Schlaf in h:min, Belastung von 0 bis 21, "-" heißt nicht gemessen.`,
     "Tag | Erholung | HRV | Ruhepuls | Schlaf von-bis | geschlafen/Bedarf | Tief | REM | Schlafwert | Belastung | Schritte | Aktivitäten | Tagebuch",
     ...list.map((d) => { const s = d.sleep, tags = data.journal[d.key]; return [d.key, v(d.recovery?.score), v(s?.hrv), v(s?.rhr), s ? `${clock(s.night.start)}-${clock(s.night.end)}` : "-", s ? `${hours(s.asleep)}/${hours(d.need)}` : "-", s ? hours(s.night.minutes.tief) : "-", s && s.night.minutes.rem !== null ? hours(s.night.minutes.rem) : "-", v(d.sleepScore), v(d.strain, 1), v(d.steps),
-      d.workouts.map(({ workout: w, stats: x }) => `${nameOf(w)} ${Math.round(x.active / 60)} min${w.distance ? ` ${num(w.distance / 1000, 1)} km` : ""} Belastung ${v(x.strain, 1)} Puls ${v(x.average)}/${v(x.peak)}${x.cooldown?.seconds ? ` erholt nach ${Math.round(x.cooldown.seconds / 60)} min` : ""}`).join("; ") || "-", tags ? tags.map(habitName).join(", ") || "nichts davon" : "nicht ausgefüllt"].join(" | "); }),
+      [...d.workouts].sort((a, b) => (b.stats.strain ?? 0) - (a.stats.strain ?? 0)).slice(0, 4).map(({ workout: w, stats: x }) => `${nameOf(w)} ${Math.round(x.active / 60)} min${w.distance ? ` ${num(w.distance / 1000, 1)} km` : ""} Belastung ${v(x.strain, 1)} Puls ${v(x.average)}/${v(x.peak)}${x.cooldown?.seconds ? ` erholt nach ${Math.round(x.cooldown.seconds / 60)} min` : ""}`).join("; ") || "-", tags ? tags.map(habitName).join(", ") || "nichts davon" : "nicht ausgefüllt"].join(" | "); }),
   ].join("\n");
 }
 
@@ -51,45 +54,82 @@ ${facts}
 
 export type Turn = { who: "du" | "coach"; text: string; note?: string };
 type Chat = { turns: Turn[]; busy: boolean };
-let chat: Chat = { turns: [], busy: false }, history: Messages = [], prompt = "", stop: (() => void) | null = null, round = 0;
+let chat: Chat = { turns: [], busy: false }, history: Message[] = [], prompt = "", stop: (() => void) | null = null, round = 0;
 const listeners = new Set<() => void>();
 const set = (next: Chat) => { chat = next; listeners.forEach((f) => f()); };
 export const useCoach = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => chat);
 export const stopCoach = () => stop?.();
 export function newChat() { round++; stop?.(); history = []; prompt = ""; set({ turns: [], busy: false }); }
 
-/** Was nach einem Wechsel des Modells mitten in der Antwort nicht zurückgeschickt werden darf: Denkschritte vor dem letzten Wechsel. */
-export function replay(content: Anthropic.Beta.BetaContentBlock[]): Anthropic.Beta.BetaContentBlockParam[] {
-  const last = content.findLastIndex((b) => b.type === "fallback");
-  return content.filter((b, i) => i >= last || (b.type !== "thinking" && b.type !== "redacted_thinking")) as Anthropic.Beta.BetaContentBlockParam[];
+/** Groq nennt die Wartezeit nur im Text, etwa "try again in 7.66s" oder "in 1m2.5s". Ergebnis in Sekunden. */
+export function waitOf(message: string): number | null {
+  const m = /try again in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?/i.exec(message);
+  if (!m || !(m[1] || m[2] || m[3])) return null;
+  return Math.ceil(Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) / (m[4] === "ms" ? 1000 : 1));
 }
+/** Liest die Antwort Stück für Stück. Ein Ereignis kann über mehrere Pakete verteilt sein. */
+export async function* pieces(body: ReadableStream<Uint8Array>): AsyncGenerator<{ text: string; end?: string }> {
+  const reader = body.getReader(), decoder = new TextDecoder();
+  let rest = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    rest += done ? "\n" : decoder.decode(value, { stream: true });
+    const lines = rest.split(/\r?\n/);
+    rest = lines.pop()!;
+    for (const line of lines) {
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (data === "[DONE]") return;
+      const event = JSON.parse(data) as { choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[]; error?: unknown; x_groq?: { error?: unknown } }, choice = event.choices?.[0];
+      if (event.error || event.x_groq?.error) throw new Failure(500, "");
+      yield { text: choice?.delta?.content ?? "", end: choice?.finish_reason ?? undefined };
+    }
+    if (done) return;
+  }
+}
+class Failure extends Error { constructor(readonly status: number, message: string) { super(message); } }
+const reasonOf = (e: unknown) => {
+  if (!(e instanceof Failure)) return e instanceof TypeError ? "Keine Verbindung zu Groq. Bist du online?" : "Das hat nicht geklappt. Versuche es noch einmal.";
+  const wait = waitOf(e.message);
+  if (e.status === 401) return "Der Schlüssel wird nicht angenommen. Lösche ihn unten und trag ihn neu ein.";
+  if (e.status === 403 || e.status === 404) return "Dieser Schlüssel darf das Modell nicht nutzen.";
+  if (e.status === 413) return "Das ist zu viel auf einmal für dein Groq-Konto. Beginne ein neues Gespräch oder frag kürzer.";
+  if (e.status === 429) return `Dein Limit bei Groq ist erreicht.${wait ? ` In etwa ${wait > 5400 ? `${Math.round(wait / 3600)} Stunden` : wait > 90 ? `${Math.round(wait / 60)} Minuten` : `${wait} Sekunden`} geht es weiter.` : " Versuche es später wieder."}`;
+  return `Groq meldet einen Fehler (${e.status}). Versuche es gleich noch einmal.`;
+};
 
 /** `facts` wird nur zu Beginn eines Gesprächs gelesen, damit alle Antworten auf demselben Stand beruhen. */
 export async function ask(question: string, facts: () => string) {
   if (chat.busy) return;
-  const id = ++round, before = chat.turns, key = loadCoachKey();
+  const id = ++round, before = chat.turns, control = new AbortController(), { signal } = control;
   let text = "";
   const show = (busy: boolean, note?: string) => { if (id === round) set({ turns: [...before, { who: "du", text: question }, { who: "coach", text, note }], busy }); };
   show(true);
-  const { default: Client } = await import("@anthropic-ai/sdk");
-  if (id !== round) return;
-  let stopped = false;
+  stop = () => control.abort();
   try {
     if (!prompt) prompt = system(facts());
-    const messages: Messages = [...history, { role: "user", content: question }];
-    // Der Schlüssel gehört der Person am Gerät und geht nur an Anthropic. Darum ist der Aufruf aus dem Browser hier vertretbar.
-    const stream = new Client({ apiKey: key, dangerouslyAllowBrowser: true }).beta.messages.stream({
-      model: MODEL, max_tokens: 16000, output_config: { effort: "medium" }, cache_control: { type: "ephemeral" }, system: prompt, messages,
-      betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
-    });
-    stop = () => { stopped = true; stream.abort(); };
-    stream.on("text", (t) => { text += t; show(true); });
-    const answer = await stream.finalMessage();
+    const asked: Message[] = [...history, { role: "user", content: question }];
+    const send = async (again: boolean): Promise<Response> => {
+      // Der Schlüssel gehört der Person am Gerät und geht nur an Groq. Darum ist der Aufruf aus dem Browser hier vertretbar.
+      const r = await fetch(URL, { method: "POST", signal, headers: { Authorization: `Bearer ${loadCoachKey()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ model: MODEL, stream: true, max_completion_tokens: ANSWER, reasoning_effort: "low", include_reasoning: false, messages: [{ role: "system", content: prompt }, ...asked.slice(-MEMORY - 1)] }) });
+      if (r.ok) return r;
+      const message = ((await r.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message ?? "", wait = waitOf(message);
+      if (r.status !== 429 || !again || !wait || wait > 65) throw new Failure(r.status, message);
+      for (let left = wait + 1; left > 0; left--) {
+        show(true, `Groq braucht eine kurze Pause. Die Antwort kommt in ${left} Sekunden.`);
+        await new Promise((ok, no) => { const t = setTimeout(ok, 1000); signal.addEventListener("abort", () => { clearTimeout(t); no(signal.reason); }, { once: true }); });
+      }
+      show(true);
+      return send(false);
+    };
+    let end: string | undefined;
+    for await (const p of pieces((await send(true)).body!)) { if (p.end) end = p.end; if (p.text) { text += p.text; show(true); } }
     if (id !== round) return;
-    if (answer.stop_reason === "refusal") return show(false, "Diese Frage beantwortet der Coach nicht. Formuliere sie anders.");
-    history = [...messages, { role: "assistant", content: replay(answer.content) }];
-    show(false, answer.stop_reason === "max_tokens" ? "Die Antwort war zu lang und bricht hier ab." : undefined);
+    if (!text.trim() || !end) return show(false, text.trim() ? "Die Antwort ist unterwegs abgebrochen. Frag noch einmal." : "Es kam keine Antwort. Frag noch einmal.");
+    history = [...asked, { role: "assistant", content: text }];
+    show(false, end === "length" ? "Die Antwort war zu lang und bricht hier ab." : undefined);
   } catch (e) {
-    show(false, stopped ? "Abgebrochen." : e instanceof Client.AuthenticationError ? "Der Schlüssel wird nicht angenommen. Lösche ihn unten und trag ihn neu ein." : e instanceof Client.PermissionDeniedError ? "Dieser Schlüssel darf das Modell nicht nutzen." : e instanceof Client.RateLimitError ? "Gerade sind es zu viele Anfragen. Versuche es in einer Minute wieder." : e instanceof Client.APIConnectionError ? "Keine Verbindung zu Anthropic. Bist du online?" : e instanceof Client.APIError ? (/credit balance/i.test(e.message) ? "Dein Guthaben bei Anthropic ist leer." : `Anthropic meldet einen Fehler${e.status ? ` (${e.status})` : ""}. Versuche es noch einmal.`) : "Das hat nicht geklappt. Versuche es noch einmal.");
+    show(false, signal.aborted ? "Abgebrochen." : reasonOf(e));
   } finally { if (id === round) stop = null; }
 }

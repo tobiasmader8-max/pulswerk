@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { describe as facts, replay, validCoachKey } from "../lib/coach";
+import { describe as facts, pieces, validCoachKey, waitOf } from "../lib/coach";
 import { demoData } from "../lib/demo";
 import { effects } from "../lib/habits";
 import { buildDays, type Day } from "../lib/metrics";
 import { dayKey, DEFAULT_PROFILE, emptyData, shiftDay, type Journal, type StrengthSet, type Workout } from "../lib/model";
 import { muscleLoad, validSet } from "../lib/muscles";
+import { next } from "../lib/nav";
+import { kindOf } from "../ui/gestures";
 
 const T = 1_790_000_000, DAY = 86400;
 const lift = (id: string, start: number, sets?: StrengthSet[]): Workout => ({ id, sport: "strength", start, end: start + 3600, pauses: [], hr: [], track: [], distance: null, sets });
@@ -61,14 +63,34 @@ describe("Coach", () => {
     const now = new Date(2026, 9, 14, 21).getTime() / 1000, data = demoData(now), days = buildDays(data, { ...DEFAULT_PROFILE, age: 30 }, now), text = facts(days, data, { ...DEFAULT_PROFILE, age: 30 }, dayKey(now), now);
     expect(text).toMatch(/Belastungsziel heute: \d+ bis \d+/);
     expect(text).toMatch(/Kraftsätze.*Brust [1-9]/);
-    expect(text.split("\n").filter((l) => /^2026-/.test(l))).toHaveLength(30);
+    expect(text.split("\n").filter((l) => /^2026-/.test(l))).toHaveLength(14);
     const [, lat, lon] = data.workouts.find((w) => w.track.length)!.track[0];
     expect([String(lat).slice(0, 6), String(lon).slice(0, 6), "demo-", "undefined", "NaN"].filter((x) => text.includes(x))).toEqual([]);
   });
-  it("nimmt nur passende Schlüssel und schickt Denkschritte vor einem Modellwechsel nicht zurück", () => {
-    expect(["sk-ant-api03-" + "a".repeat(40), "sk-ant-admin01-" + "a".repeat(40), "abc", "00".repeat(16)].map(validCoachKey)).toEqual([true, false, false, false]);
-    const content = [{ type: "thinking" }, { type: "text" }, { type: "fallback" }, { type: "thinking" }, { type: "text" }] as Parameters<typeof replay>[0];
-    expect(replay(content).map((b) => b.type)).toEqual(["text", "fallback", "thinking", "text"]);
-    expect(replay(content.slice(3))).toHaveLength(2);
+  it("nimmt nur Schlüssel von Groq", () => {
+    expect(["gsk_" + "a1B".repeat(17), "sk-ant-api03-" + "a".repeat(40), "gsk_kurz", "00".repeat(16)].map(validCoachKey)).toEqual([true, false, false, false]);
+  });
+  it("liest die Wartezeit aus der Meldung", () => {
+    expect(["Please try again in 7.66s. Need more", "try again in 1m2.5s", "try again in 2h3m", "try again in 340ms", "Limit erreicht"].map(waitOf)).toEqual([8, 63, 7380, 1, null]);
+  });
+  it("setzt zerteilte Pakete zusammen, auch mitten in einem Umlaut", async () => {
+    const event = (d: object) => `data: ${JSON.stringify(d)}\n\n`, bytes = new TextEncoder().encode(event({ choices: [{ delta: { role: "assistant", content: "" } }] }) + event({ choices: [{ delta: { content: "Schön " } }] }) + event({ choices: [{ delta: { content: "müde" }, finish_reason: null }] }) + event({ choices: [{ delta: {}, finish_reason: "stop" }] }) + "data: [DONE]\n\n");
+    const read = async (size: number) => { let text = "", end; for await (const p of pieces(new ReadableStream({ start(c) { for (let i = 0; i < bytes.length; i += size) c.enqueue(bytes.slice(i, i + size)); c.close(); } }))) { text += p.text; end = p.end ?? end; } return [text, end]; };
+    for (const size of [1, 7, 5000]) expect(await read(size)).toEqual(["Schön müde", "stop"]);
+    await expect((async () => { for await (const p of pieces(new Response(event({ error: { message: "x" } })).body!)) void p; })()).rejects.toThrow();
+  });
+});
+
+describe("Gesten", () => {
+  const all = { back: true, day: true, pull: true };
+  it("unterscheidet Rand, Tage und Ziehen und lässt Rollen in Ruhe", () => {
+    expect(kindOf(10, 20, 3, true, true, all)).toBe("back");
+    expect(kindOf(10, 20, 3, true, false, { ...all, back: false })).toBeNull();
+    expect([kindOf(200, -20, 3, false, false, all), kindOf(200, -20, 3, false, true, all)]).toEqual(["day", null]);
+    expect([kindOf(200, 2, 20, true, false, all), kindOf(200, 2, 20, false, false, all), kindOf(200, 2, -20, true, false, all), kindOf(200, 15, 15, true, false, all)]).toEqual(["pull", null, null, null]);
+  });
+  it("öffnet die Sportauswahl über der bisherigen Ansicht", () => {
+    expect(next({ path: "schlaf", under: "schlaf" }, "start")).toEqual({ path: "start", under: "schlaf" });
+    expect(next({ path: "start", under: "schlaf" }, "aufnahme").under).toBe("");
   });
 });
