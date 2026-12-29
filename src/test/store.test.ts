@@ -6,7 +6,7 @@ import { syncAll } from "../lib/sync";
 import { fromHex } from "../strap/bytes";
 import { decodeTime, encodeTime, History, HistoryType } from "../strap/history";
 import { Session } from "../strap/session";
-import { hrvRecord, minuteRecord, SimStrap, sleepRecord, temperatureRecord, TEST_KEY, workoutRecord } from "./sim-strap";
+import { hrvRecord, minuteRecord, readinessRecord, SimStrap, sleepRecord, temperatureRecord, TEST_KEY, workoutRecord } from "./sim-strap";
 
 const now = Math.floor(Date.now() / 60_000) * 60, d = new Date(), midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1).getTime() / 1000;
 
@@ -22,6 +22,8 @@ describe("Abruf und Speicher", () => {
     strap.series[HistoryType.TEMPERATURE] = { from: now - 100 * 60, rows: Array.from({ length: 100 }, (_, i) => temperatureRecord(i ? 33.5 : 12)) };
     strap.series[HistoryType.STRESS] = { from: now - 100 * 60, rows: Array.from({ length: 100 }, (_, i) => Uint8Array.of(i === 3 ? 255 : i)) };
     strap.records[HistoryType.SLEEP] = [sleepRecord({ time: midnight + 30000, belongs: midnight, stages: [[1410, 1499, 4], [1500, 1859, 5]] })];
+    strap.records[HistoryType.RESTING] = [hrvRecord(midnight + 7200, 57)];
+    strap.readiness = Array.from({ length: 20 }, (_, i) => readinessRecord(midnight - i * 86400, i === 3 ? 255 : 60, 52, 81));
     strap.records[HistoryType.HRV] = [40, 50, 60].map((v, i) => hrvRecord(midnight + 600 * i, v));
 
     expect(await syncAll(history, await loadData(), (l) => log.push(l), () => {})).toEqual([]);
@@ -33,12 +35,14 @@ describe("Abruf und Speicher", () => {
     expect(data.minutes.temperature(now - 100 * 60)).toBeNull();
     expect([0, 3, 99].map((i) => data.minutes.stress(now - (100 - i) * 60))).toEqual([0, null, 99]);
     expect(data.nights).toHaveLength(1);
-    expect(data.samples.map((s) => s.value)).toEqual([40, 50, 60]);
+    const kind = (k: string) => data.samples.filter((s) => s.kind === k).map((s) => s.value);
+    expect(kind("hrv")).toEqual([40, 50, 60]);
+    expect([kind("dayRhr"), kind("strapRhr").length, kind("strapHrv").length, new Set(kind("strapScore"))]).toEqual([[57], 20, 19, new Set([81])]);
     // Ungeschriebene Minuten am Ende werden beim nächsten Mal noch einmal abgefragt.
     expect(await getCursor(HistoryType.MINUTES)).toBe(from + 1500 * 60);
 
     await syncAll(history, data, (l) => log.push(l), () => {});
-    expect(log.slice(-8)).toEqual(["Schlaf: 0 neu", "HRV: 0 neu", "Atmung: 0 neu", "Sauerstoff: 0 neu", "Puls und Schritte: 0 neu", "Aktivitäten: 0 neu", "Temperatur: 0 neu", "Stress: 0 neu"]);
+    expect(log.slice(-10)).toEqual(["Schlaf: 0 neu", "HRV: 0 neu", "Atmung: 0 neu", "Sauerstoff: 0 neu", "Ruhepuls: 0 neu", "Nachtwerte des Straps: 0 neu", "Puls und Schritte: 0 neu", "Aktivitäten: 0 neu", "Temperatur: 0 neu", "Stress: 0 neu"]);
 
     await saveJournal("2026-12-01", ["alkohol"]);
     const backup = await exportAll();

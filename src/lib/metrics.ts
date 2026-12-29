@@ -35,22 +35,28 @@ const reserve = (hr: number, rest: number, max: number) => clamp((hr - rest) / (
 const trimp = (x: number, sex: Profile["sex"]) => (sex === "w" ? x * 0.86 * Math.exp(1.67 * x) : x * 0.64 * Math.exp(1.92 * x));
 export const strainOf = (load: number) => 21 * (1 - Math.exp(-load / 180));
 
-/** Zone 0 liegt unter 50 % des Höchstpulses. */
-export const zoneOf = (hr: number, max: number) => (hr < max * 0.5 ? 0 : Math.min(5, Math.floor((hr / max) * 10 + 1e-9) - 4));
-export const zoneRange = (zone: number, max: number) => [Math.ceil((max * (4 + zone)) / 10), zone === 5 ? max : Math.ceil((max * (5 + zone)) / 10) - 1] as const;
+/** Untergrenzen der Zonen 1 bis 5: selbst eingetragen oder ab 50 % des Höchstpulses in Schritten von 10 %. */
+export const zoneBounds = (p: Profile) => p.zones ?? [1, 2, 3, 4, 5].map((z) => Math.ceil((maxHr(p) * (4 + z)) / 10));
+export const zoneOf = (hr: number, bounds: number[]) => bounds.filter((b) => Math.round(hr) >= b).length;
+export const zoneRange = (zone: number, p: Profile) => { const b = zoneBounds(p); return [b[zone - 1], zone === 5 ? Math.max(maxHr(p), b[4]) : b[zone] - 1] as const; };
 
 // ---------- Nacht ----------
 
 export type NightStats = {
   night: Night; asleep: number; awake: number; efficiency: number;
   hrv: number | null; rhr: number | null; breath: number | null; spo2: number | null; temperature: number | null;
-  /** Ruhepuls aus Minutenwerten. Sonst steht in `rhr` der Wert des Straps, der anders gerechnet ist und nur angezeigt wird. */
-  rhrMeasured: boolean;
   /** Genug Messwerte, um Teil des Üblichen zu werden. */
   valid: boolean;
+  /** Falsch, wenn der Strap offenbar auf dem Tisch lag: keine HRV und Raumtemperatur. */
+  worn: boolean;
 };
 
-export function nightStats(night: Night, minutes: Minutes, samples: Sample[]): NightStats {
+/**
+ * Kennzahlen einer Nacht. `strap` enthält HRV und Ruhepuls, die der Strap selbst berechnet hat. Sind sie angegeben, gilt nur seine Reihe,
+ * auch wenn für diese Nacht ein Wert fehlt: Zwei Messarten in einem Verlauf ergäben Sprünge, die es nicht gab.
+ */
+export function nightStats(raw: Night, minutes: Minutes, samples: Sample[], strap: { hrv?: number | null; rhr?: number | null } = {}): NightStats {
+  const night = { ...raw, minutes: stageMinutes(raw) };
   const inside = samples.filter((s) => s.time >= night.start && s.time <= night.end);
   const of = (kind: Sample["kind"], least: number, lo: number, hi: number) => {
     const v = inside.filter((s) => s.kind === kind && s.value >= lo && s.value <= hi).map((s) => s.value);
@@ -70,15 +76,24 @@ export function nightStats(night: Night, minutes: Minutes, samples: Sample[]): N
     if (old !== null) { sum -= old; n--; }
     if (i >= 29 && n >= 20) rhr = Math.min(rhr ?? 999, sum / n);
   });
-  const { tief, leicht, rem, wach } = night.minutes, asleep = tief + leicht + (rem ?? 0), hrv = of("hrv", 1, 5, 200);
+  const { tief, leicht, rem, wach } = night.minutes, asleep = tief + leicht + (rem ?? 0), own = of("hrv", 1, 5, 200), hrv = strap.hrv === undefined ? own : strap.hrv;
   // Minutenpuls hält der Strap nur etwa zwei Tage, HRV je Minute rund sieben. Beides belegt, dass er getragen wurde.
   const good = Math.max(hr.filter((v) => v !== null).length, inside.filter((s) => s.kind === "hrv" && s.value >= 5 && s.value <= 200).length);
   return {
     night, asleep, awake: wach, efficiency: clamp(Math.round((asleep / Math.max(1, (night.end - night.start) / 60)) * 100), 0, 100),
-    hrv, rhr: rhr === null ? night.heartRate : Math.round(rhr), rhrMeasured: rhr !== null, breath: of("breath", 5, 5, 40), spo2: of("spo2", 5, 80, 100),
+    hrv, rhr: strap.rhr !== undefined ? strap.rhr : rhr === null ? null : Math.round(rhr), breath: of("breath", 5, 5, 40), spo2: of("spo2", 5, 80, 100),
     temperature: temp.length >= 30 ? mean(temp) : null,
-    valid: night.end - night.start >= 3 * 3600 && of("hrv", 6, 5, 200) !== null && good >= 120,
+    valid: night.end - night.start >= 3 * 3600 && (strap.hrv === undefined ? of("hrv", 6, 5, 200) !== null && good >= 120 : hrv !== null),
+    worn: own !== null || hrv !== null || temp.length < 10 || mean(temp)! >= 30,
   };
+}
+
+/** Minuten je Phase aus dem Verlauf, damit Summe, Balken und Kurve zusammenpassen. In den Summen des Straps kann mehr stecken als diese Nacht. */
+function stageMinutes({ stages, minutes }: Night): Night["minutes"] {
+  // Bei 50 Abschnitten ist seine Liste voll und womöglich abgeschnitten.
+  if (!stages.length || stages.length >= 50) return minutes;
+  const sum = (kind: Night["stages"][number]["kind"]) => Math.round(stages.reduce((n, s) => (s.kind === kind ? n + (s.end - s.start) / 60 : n), 0));
+  return { tief: sum("tief"), leicht: sum("leicht"), wach: sum("wach"), rem: minutes.rem === null ? null : sum("rem") };
 }
 
 /** Schlafwert, falls der Strap keinen liefert: Dauer und ruhiges Durchschlafen. */
@@ -109,10 +124,11 @@ export function recovery(tonight: NightStats, earlier: NightStats[], goal: numbe
       const mixed = week.length >= 3 ? 0.4 * z(Math.log(tonight.hrv)) + 0.6 * z(mean(week)!) : z(Math.log(tonight.hrv));
       add("hrv", 30, tonight.hrv, Math.exp(hrv.center), toScore(deadZone(mixed)));
     }
-    const rhr = baseline(nums(valid, (n) => (n.rhrMeasured ? n.rhr : null)), 2);
-    if (rhr && tonight.rhr && tonight.rhrMeasured) add("rhr", 22, tonight.rhr, rhr.center, toScore(deadZone((rhr.center - tonight.rhr) / rhr.spread)));
+    const rhr = baseline(nums(valid, (n) => n.rhr), 2);
+    if (rhr && tonight.rhr) add("rhr", 22, tonight.rhr, rhr.center, toScore(deadZone((rhr.center - tonight.rhr) / rhr.spread)));
   }
-  const core = list.length > 0;
+  // Ohne HRV gibt es keinen Wert, sonst wären die Tage untereinander nicht vergleichbar.
+  const core = list.some((c) => c.factor === "hrv");
   const own = sleepScore(tonight, goal);
   add("sleep", 16, own, null, own);
   const short = shortfall([...earlier, tonight], goal);
@@ -168,12 +184,11 @@ const FLOOR: Record<VitalId, number> = { hrv: 3, rhr: 2, breath: 0.5, spo2: 0.5,
 /** Vergleicht die Nacht mit den 60 Tagen davor. Eine höhere HRV, ein niedrigerer Ruhepuls und mehr Sauerstoff sind nie auffällig. */
 export function vitals(night: NightStats | null, earlier: NightStats[]): Vital[] {
   return (Object.keys(FLOOR) as VitalId[]).map((id) => {
-    const of = (n: NightStats) => (id === "rhr" && !n.rhrMeasured ? null : n[id]);
-    const base = baseline(earlier.flatMap((n) => of(n) ?? []), FLOOR[id]), value = night && night[id], own = night && of(night);
+    const base = baseline(earlier.flatMap((n) => n[id] ?? []), FLOOR[id]), value = night && night[id];
     if (!base) return { id, value, range: null, state: null };
     const range = [base.center - 2 * base.spread, base.center + 2 * base.spread] as const;
-    if (own === null) return { id, value, range, state: null };
-    const low = own < range[0] && id !== "rhr", high = own > range[1] && id !== "hrv" && id !== "spo2";
+    if (value === null) return { id, value, range, state: null };
+    const low = value < range[0] && id !== "rhr", high = value > range[1] && id !== "hrv" && id !== "spo2";
     return { id, value, range, state: low || high ? "auffällig" : "gut" };
   });
 }
@@ -230,7 +245,7 @@ export type WorkoutStats = {
 
 /** Puls je Minute: zuerst aus der Aufzeichnung, sonst aus den Minutenwerten des Straps. */
 export function workoutStats(w: Workout, minutes: Minutes, p: Profile, rest: number): WorkoutStats {
-  const max = maxHr(p), count = Math.max(1, Math.ceil((w.end - w.start) / 60));
+  const max = maxHr(p), bounds = zoneBounds(p), count = Math.max(1, Math.ceil((w.end - w.start) / 60));
   const sums = new Array<number>(count).fill(0), ns = new Array<number>(count).fill(0);
   for (const [t, v] of w.hr) {
     const i = Math.floor((t - w.start) / 60);
@@ -244,7 +259,7 @@ export function workoutStats(w: Workout, minutes: Minutes, p: Profile, rest: num
     const share = Math.max(0, (to - from - pausedSeconds(from, to, w.pauses)) / 60);
     if (v === null || !share) return;
     load += trimp(reserve(v, rest, max), p.sex) * share;
-    zones[zoneOf(v, max)] += share;
+    zones[zoneOf(v, bounds)] += share;
     weighted += v * share; covered += share;
     kcal += Math.max(0, energy(v, p) ?? 0) * share;
   });
@@ -265,13 +280,13 @@ function energy(hr: number, p: Profile): number | null {
 }
 
 export type Day = {
-  key: DayKey; start: number; end: number; sleep: NightStats | null; sleepScore: number | null; /** Schlafbedarf in Minuten und wie viel davon erreicht ist. */ need: number; performance: number | null; shortfall: number | null; recovery: Recovery | null;
+  key: DayKey; start: number; end: number; sleep: NightStats | null; /** Punkte von 0 bis 100 für Dauer und Güte. */ sleepScore: number | null; /** Schlafbedarf in Minuten und wie viel Prozent davon erreicht sind. */ need: number; covered: number | null; /** Erholungswert des Straps zum Vergleich. */ strapScore: number | null; shortfall: number | null; recovery: Recovery | null;
   load: number; strain: number | null; steps: number | null; zones: number[]; workouts: { workout: Workout; stats: WorkoutStats }[];
 };
 
 /** Belastung des Tages: alle Trainingsminuten, dazu Alltag, wenn der Puls bei Bewegung oder über längere Zeit erhöht ist. */
 function everyday(day: { start: number; end: number }, data: Data, p: Profile, rest: number) {
-  const max = maxHr(p), zones = [0, 0, 0, 0, 0, 0];
+  const max = maxHr(p), bounds = zoneBounds(p), zones = [0, 0, 0, 0, 0, 0];
   const n = Math.round((day.end - day.start) / 60);
   const asleep = data.nights.filter((x) => x.end > day.start && x.start < day.end), busy = data.workouts.filter((w) => w.end > day.start && w.start < day.end);
   const x = new Array<number>(n).fill(-1), pass = new Array<boolean>(n).fill(false);
@@ -296,9 +311,16 @@ function everyday(day: { start: number; end: number }, data: Data, p: Profile, r
   counts.forEach((ok, i) => {
     if (!ok) return;
     load += trimp(x[i], p.sex);
-    zones[zoneOf(x[i] * (max - rest) + rest, max)]++;
+    zones[zoneOf(x[i] * (max - rest) + rest, bounds)]++;
   });
   return { load, zones, steps: seen || steps ? steps : null, seen };
+}
+
+/** Tageswerte des Straps. Mit `nights` nur, wenn sie für eine der letzten drei Nächte und mindestens drei insgesamt vorliegen. */
+function series(data: Data, kind: Sample["kind"], nights: DayKey[]): Map<DayKey, number> | undefined {
+  // Zwei Stunden Spielraum: Die Nachtwerte stehen auf Mitternacht.
+  const map = new Map(data.samples.filter((s) => s.kind === kind).sort((a, b) => a.time - b.time).map((s) => [dayKey(s.time + (kind === "dayRhr" ? 0 : 7200)), s.value]));
+  return nights.length && (nights.filter((k) => map.has(k)).length < 3 || !nights.slice(-3).some((k) => map.has(k))) ? undefined : map;
 }
 
 /** Wertet alles aus, vom ersten Tag mit Daten bis heute. */
@@ -309,7 +331,8 @@ export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<
   let key = firsts.length ? dayKey(firsts.reduce((a, b) => Math.min(a, b))) : today;
   if (key > today) key = today;
 
-  const stats = data.nights.map((n) => nightStats(n, data.minutes, data.samples)).filter((s) => s.asleep > 0);
+  const keys = data.nights.map((n) => dayKey(n.end)), scores = series(data, "strapScore", []), rhr = series(data, "strapRhr", keys) ?? series(data, "dayRhr", keys), hrv = series(data, "strapHrv", keys);
+  const stats = data.nights.map((n, i) => nightStats(n, data.minutes, data.samples, { rhr: rhr && (rhr.get(keys[i]) ?? null), hrv: hrv && (hrv.get(keys[i]) ?? null) })).filter((s) => s.asleep > 0 && s.worn);
   const byDay = new Map(stats.map((s, i) => [dayKey(s.night.end), i]));
   const resting = stats.slice(-14).flatMap((s) => s.rhr ?? []);
   // Wach liegt der Ruhepuls etwas höher als in der ruhigsten halben Stunde der Nacht.
@@ -329,7 +352,7 @@ export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<
     const need = sleepNeed(earlier, p.sleepGoal);
     out.set(key, {
       key, start, end, sleep, sleepScore: sleep && sleepScore(sleep, p.sleepGoal),
-      need, performance: sleep && Math.min(100, Math.round((sleep.asleep / need) * 100)),
+      need, covered: sleep && Math.round((sleep.asleep / need) * 100), strapScore: scores?.get(key) ?? null,
       shortfall: sleep && shortfall([...earlier, sleep], p.sleepGoal),
       recovery: sleep && recovery(sleep, earlier.filter((n) => sleep.night.end - n.night.end < 61 * 86400), p.sleepGoal, yesterday !== null && usual.length >= 7 ? { yesterday, usual: mean(usual)! } : null),
       load, strain: measured ? strainOf(load) : null, steps: base.steps, zones: base.zones.map((z, k) => z + workouts.reduce((n, w) => n + w.stats.zones[k], 0)), workouts,

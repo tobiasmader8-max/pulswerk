@@ -32,6 +32,12 @@ export function sleepRecord(o: { time: number; belongs: number; stages: [number,
   return b;
 }
 
+/** Nachtwerte des Straps, 44 Byte je Tag. */
+export function readinessRecord(day: number, hrv: number, rhr: number, score: number) {
+  const b = new Uint8Array(44).fill(255);
+  b.set(u32le(day)); b.set(u32le(day + 25000), 4); b[8] = 4; b[9] = 0; b[10] = hrv; b[11] = rhr; b[15] = score;
+  return b;
+}
 /** Eine Minute: Zustand, Schritte, Puls. */
 export const minuteRecord = (hr: number, steps = 0, mode = 0x70) => bytes(mode, 10, steps, hr, 5, 0, 0, 0);
 export const temperatureRecord = (celsius: number) => concat(u16le(2500), u16le(Math.round(celsius * 100)), bytes(0, 0, 0, 0));
@@ -60,6 +66,7 @@ export class SimStrap implements StrapLink {
   records: Record<number, Uint8Array[]> = {};
   /** Minutenreihen: 8 Byte je Minute ab `from`. */
   series: Record<number, { from: number; rows: Uint8Array[] }> = {};
+  readiness: Uint8Array[] = [];
   workouts: { start: number; summary: Uint8Array; detail: Uint8Array }[] = [];
   phoneAcks = 0;
   received: { endpoint: number; payload: Uint8Array; flags: number }[] = [];
@@ -112,7 +119,7 @@ export class SimStrap implements StrapLink {
   private respond(endpoint: number, p: Uint8Array) {
     const reply = (...b: number[]) => this.outbox.push([endpoint, bytes(...b)]);
     if (endpoint === Endpoint.SERVICES) {
-      const list: [number, number][] = [[0, 0], [0x15, 0], [0x1d, 0], [0x29, 1], [0x48, 0], [0x4b, 0], [0x82, 0]];
+      const list: [number, number][] = [[0, 0], [0x15, 0], [0x1d, 0], [0x29, 1], [0x48, 0], [0x49, 0], [0x4b, 0], [0x82, 0]];
       this.outbox.push([endpoint, concat(bytes(4), u16le(list.length), ...list.map(([e, enc]) => concat(u16le(e), bytes(enc))))]);
     } else if (endpoint === Endpoint.AUTH) {
       if (p[0] === 0) reply(0x10, 0, 1, 1, 1, 0, 1);
@@ -129,7 +136,10 @@ export class SimStrap implements StrapLink {
     } else if (endpoint === Endpoint.BATTERY) reply(4, 1, 77, 0);
     else if (endpoint === Endpoint.OPEN_APP) reply(5, this.refuseLive ? 3 : 0);
     else if (endpoint === Endpoint.HEART_RATE) { reply(4, 1); if (p[1] === 1) reply(5, 62, 0); }
-    else if (endpoint === Endpoint.HISTORY) this.respondHistory(p, reply);
+    else if (endpoint === Endpoint.READINESS && p[0] === 8) {
+      const list = this.readiness.filter((r) => readU32(r, 0) >= readU32(p, 1));
+      this.outbox.push([endpoint, concat(bytes(9, list.length ? 0 : 2, list.length), ...list)]);
+    } else if (endpoint === Endpoint.HISTORY) this.respondHistory(p, reply);
   }
 
   private respondHistory(p: Uint8Array, reply: (...b: number[]) => void) {

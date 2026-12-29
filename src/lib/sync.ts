@@ -1,5 +1,5 @@
 import { DisconnectedError } from "../strap/ble";
-import { HistoryType as T, parseBreath, parseHrv, parseMinutes, parseSleep, parseSpo2, parseStress, parseTemperature, type History } from "../strap/history";
+import { HistoryType as T, parseBreath, parseHrv, parseMinutes, parseResting, parseSleep, parseSpo2, parseStress, parseTemperature, type History } from "../strap/history";
 import type { Log } from "../strap/session";
 import { parsePulse, parseSummary } from "../strap/workouts";
 import { errorDetail } from "../errors";
@@ -11,6 +11,8 @@ const DAY = 86400;
 /** Eigene Marke für die Temperatur: Die erste Fassung las nur zwei Tage, so holt sie den Rest einmal nach. */
 const TEMPERATURE_CURSOR = 1046;
 /** Puls und Schritte hält der Strap nur etwa 43 Stunden, das andere länger. */
+/** Marke für die Nachtwerte aus dem eigenen Dienst des Straps. */
+const READINESS_CURSOR = 2049;
 const FIRST = { workouts: 60 * DAY, minutes: 2 * DAY, nights: 30 * DAY };
 
 /** Holt alles Neue. Scheitert eine Art, laufen die übrigen weiter. Liefert, was gescheitert ist. */
@@ -44,6 +46,14 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
   await samples("HRV", "hrv", T.HRV, (s) => history.all(T.HRV, s, (b) => parseHrv(b).map((x) => ({ time: x.time, value: x.rmssd }))));
   await samples("Atmung", "breath", T.BREATH, (s) => history.all(T.BREATH, s, parseBreath));
   await samples("Sauerstoff", "spo2", T.SPO2, (s) => history.all(T.SPO2, s, parseSpo2));
+  await samples("Ruhepuls", "dayRhr", T.RESTING, (s) => history.all(T.RESTING, s, parseResting));
+  await part("Nachtwerte des Straps", READINESS_CURSOR, FIRST.workouts, async (since) => {
+    // Der Strap ergänzt die letzten Tage noch, darum werden sie jedes Mal neu geholt.
+    const list = await history.readiness(since - 3 * DAY), newest = list.reduce((m, r) => Math.max(m, r.day), 0);
+    const rows = list.flatMap((r) => ([["strapRhr", r.rhr], ["strapHrv", r.hrv], ["strapScore", r.score]] as const).flatMap(([kind, value]) => (value === null ? [] : [{ kind, time: r.day, value }])));
+    if (rows.length) await saveSamples(rows, [READINESS_CURSOR, newest]);
+    return list.filter((r) => r.day > since).length;
+  });
   await part("Puls und Schritte", T.MINUTES, FIRST.minutes, async (since) => {
     const list = await history.series(T.MINUTES, since, parseMinutes);
     for (const m of list) data.minutes.put(m.time, m.hr, m.steps, m.worn);

@@ -45,7 +45,7 @@ export function SleepView({ day, days, data, today }: { day: Day; days: Map<DayK
     </Trend>
   );
   if (!s) return <><div className="mt-8"><Empty>Für diese Nacht liegen keine Schlafdaten vor. Verbinde den Strap, um sie abzurufen.</Empty></div>{trend}</>;
-  const { night } = s, inBed = (night.end - night.start) / 60, p = day.performance!;
+  const { night } = s, inBed = (night.end - night.start) / 60, p = day.sleepScore!;
   const past = before(days, day.key, 30).filter((d) => d.sleep), row = { day, past }, picked = night.stages.filter((x) => x.kind === chosen);
   const from = night.start - 1800, to = night.end + 1800, hr = data.minutes.pulse(from, to);
   const own = "var(--color-sleep)", asleep = average(past.map((d) => d.sleep!.asleep));
@@ -60,17 +60,17 @@ export function SleepView({ day, days, data, today }: { day: Day; days: Map<DayK
           {LANES.map(([k, name]) => { const min = night.minutes[k]; return <Lane key={k} name={name} color={`var(--color-${k})`} share={min === null ? null : share(day, k)} range={typical(past.map((d) => share(d, k)))} value={min === null ? "–" : hours(min)} on={chosen === k} onClick={() => setChosen(chosen === k ? null : k)} />; })}
         </Lanes>
         <Lines>
+          <Line {...row} name="Schlafwert" mark={own} pick={(d) => d.sleepScore} format={(v) => num(v)} good={1} least={2} />
           <Line {...row} name="Erholsamer Schlaf" mark="linear-gradient(135deg, var(--color-rem) 50%, var(--color-tief) 50%)" pick={(d) => d.sleep!.night.minutes.tief + (d.sleep!.night.minutes.rem ?? 0)} format={hours} good={1} least={5} />
           <Line {...row} name="Einschlafdauer" mark="var(--color-wach)" pick={latency} format={hours} good={-1} least={3} />
           <Line {...row} name="Wachphasen" mark="var(--color-wach)" pick={(d) => d.sleep!.night.stages.filter((x, i) => i > 0 && x.kind === "wach").length} format={(v) => num(v)} good={-1} least={1} />
           <Line {...row} name="Schlafeffizienz" mark={own} pick={(d) => d.sleep!.efficiency} format={(v) => `${num(v)}%`} good={1} least={1} />
-          <Line {...row} name="Schlafleistung" mark={own} pick={(d) => d.performance} format={(v) => `${num(v)}%`} good={1} least={2} />
+          <Line {...row} name="Bedarf gedeckt" mark={own} pick={(d) => d.covered} format={(v) => `${num(v)}%`} good={1} least={2} />
           <Line {...row} name="Schlafbedarf" mark={own} pick={(d) => d.need} format={hours} good={-1} least={5} />
           <Line {...row} name="Schlafmangel" mark={own} pick={(d) => d.shortfall} format={hours} good={-1} least={5} />
-          {night.score !== null && <Line {...row} name="Wert des Straps" mark={own} pick={(d) => d.sleep!.night.score} format={(v) => num(v)} good={1} least={2} />}
         </Lines>
       </Sheet>
-      <Insight title={p >= 85 ? "Guter Schlaf" : p >= 70 ? "Etwas zu kurz" : "Zu wenig Schlaf"}>{p >= 85 ? "Du hast fast deinen ganzen Schlafbedarf gedeckt." : `Dir fehlen ${hours(day.need - s.asleep)} Stunden zu deinem Bedarf.${today ? " Geh heute etwas früher ins Bett." : ""}`} Der Bedarf ist dein Schlafziel plus ein Teil dessen, was zuletzt fehlte.</Insight>
+      <Insight title={p >= 80 ? "Guter Schlaf" : p >= 60 ? "Mittlerer Schlaf" : "Schlechter Schlaf"}>{s.asleep >= day.need ? "Du hast deinen Schlafbedarf gedeckt." : `Dir fehlen ${hours(day.need - s.asleep)} Stunden zu deinem Bedarf.${today ? " Geh heute etwas früher ins Bett." : ""}`} {night.score !== null ? `Dein Strap bewertet die Nacht mit ${p} von 100 Punkten.` : `Dauer und Unterbrechungen ergeben ${p} von 100 Punkten.`}</Insight>
       <div className="mt-8">{trend}</div>
     </>
   );

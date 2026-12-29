@@ -60,7 +60,7 @@ export function LineChart({ points, color, height = 170, label, format, idle, ti
         {width > 0 && (
           <svg width={width} height={height} role="img" aria-label={label} tabIndex={0} className="block touch-pan-y select-none"
             onPointerDown={(e) => setAt(pick(e, 0, plot, points.length))} onPointerMove={(e) => setAt(pick(e, 0, plot, points.length))} onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)} onKeyDown={arrows(points.length, at, setAt)}>
-            {scale && <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={y(min)} y2={y(max)}>{scale.map(([v, c]) => <stop key={v} offset={(v - min) / (max - min)} stopColor={c} />)}</linearGradient></defs>}
+            {scale && <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={y(min)} y2={y(max)}>{scale.map(([v, c], i) => <stop key={i} offset={(v - min) / (max - min)} stopColor={c} />)}</linearGradient></defs>}
             {marks.map((m) => <rect key={m.from} x={m.from * slot} width={Math.max(2, (m.to - m.from) * slot)} y={TOP} height={h} fill="var(--color-raised)" rx={3} />)}
             {niceTicks(min, max).map((v) => <g key={v}><line x1={0} x2={plot} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={width} y={y(v) + 4} textAnchor="end" className="fill-soft text-xs tabular-nums">{format(v).replace(/ .*/, "")}</text></g>)}
             {usual !== undefined && <line x1={0} x2={plot} y1={y(usual)} y2={y(usual)} stroke="var(--color-soft)" strokeWidth={1.5} strokeDasharray="6 4" />}
@@ -125,6 +125,9 @@ export function Route({ lines, width, height, live = false }: { lines: Line[]; w
 }
 
 export type Signal = [time: number, value: number][];
+const zoneColor = (z: number) => `var(--color-zone${z})`;
+/** Farbstufen mit harten Kanten an den Zonengrenzen. */
+export const zoneSteps = (bounds: number[]): [number, string][] => bounds.flatMap((b, i): [number, string][] => [[b, zoneColor(i)], [b, zoneColor(i + 1)]]);
 /** Puls von 30 bis 110 und höher, damit Tage vergleichbar bleiben. */
 export const pulseScale = (points: Signal) => { const top = points.reduce((m, [, v]) => Math.max(m, v), 0); return top > 148 ? [40, 80, 120, 160, 200] : top > 108 ? [30, 60, 90, 120, 150] : [30, 50, 70, 90, 110]; };
 
@@ -132,13 +135,13 @@ export const pulseScale = (points: Signal) => { const top = points.reduce((m, [,
  * Große Messkurve über einen Zeitraum. `edges` sind gestrichelte Zeitpunkte, zwischen `solid` ist die Kurve kräftig und gefüllt.
  * `chosen` hebt einen Teil hervor, `spans` hinterlegt Zeiten, `band` einen Wertebereich.
  */
-export function SignalChart({ from, to, points, scale, color, label, idle, format, edges, solid, spans = [], band, chosen, hoursAt }: {
+export function SignalChart({ from, to, points, scale, color, label, idle, format, edges, solid, spans = [], band, chosen, hoursAt, steps: colors, span = 1 }: {
   from: number; to: number; points: Signal; scale?: number[]; color: string; label: string; idle: ReactNode; format: (v: number) => string;
-  edges: { time: number; text?: string }[]; solid?: [number, number]; spans?: { start: number; end: number; color: string }[]; band?: readonly [number, number]; chosen?: { color: string; match: (time: number, value: number) => boolean }; hoursAt?: number[];
+  edges: { time: number; text?: string }[]; solid?: [number, number]; spans?: { start: number; end: number; color: string }[]; band?: readonly [number, number]; chosen?: { color: string; match: (time: number, value: number) => boolean }; hoursAt?: number[]; /** Farbe der Kurve nach Höhe des Werts. */ steps?: [number, string][]; /** So viel zeigt die Achse mindestens, damit kleines Rauschen klein aussieht. */ span?: number;
 }) {
   const [ref, width] = useWidth(), [at, setAt] = useState<number | null>(null), id = useId();
   const height = 250, top = 8, h = height - top - 28, left = 34, plot = Math.max(1, width - left), count = Math.max(1, Math.round((to - from) / 60));
-  const values = points.map((p) => p[1]), least = values.reduce((a, b) => Math.min(a, b), Infinity), most = values.reduce((a, b) => Math.max(a, b), -Infinity), pad = Math.max((most - least) * 0.12, 0.5);
+  const values = points.map((p) => p[1]), least = values.reduce((a, b) => Math.min(a, b), Infinity), most = values.reduce((a, b) => Math.max(a, b), -Infinity), pad = Math.max((most - least) * 0.12, (span - most + least) / 2);
   const [min, max] = scale ? [scale[0], scale.at(-1)!] : [least - pad, most + pad], ticks = scale ?? niceTicks(min, max);
   const x = (t: number) => left + ((t - from) / (to - from)) * plot, y = (v: number) => top + h - ((Math.max(min, Math.min(max, v)) - min) / (max - min)) * h;
   // Manche Werte misst der Strap jede Minute, andere seltener. Erst eine deutlich größere Pause ist eine Lücke.
@@ -167,12 +170,13 @@ export function SignalChart({ from, to, points, scale, color, label, idle, forma
       <div ref={ref}>
         {width > 0 && (
           <svg width={width} height={height} role="img" aria-label={label} tabIndex={0} className="block touch-pan-y select-none" onPointerDown={move} onPointerMove={move} onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)} onKeyDown={arrows(count, at, setAt)}>
-            <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={color} stopOpacity={0.32} /><stop offset="1" stopColor={color} stopOpacity={0} /></linearGradient></defs>
+            <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={color} stopOpacity={0.32} /><stop offset="1" stopColor={color} stopOpacity={0} /></linearGradient>
+              {colors && <linearGradient id={`${id}-s`} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={top + h} y2={top}>{colors.map(([v, c], i) => <stop key={i} offset={Math.max(0, Math.min(1, (v - min) / (max - min)))} stopColor={c} />)}</linearGradient>}</defs>
             {ticks.map((t) => <text key={t} x={26} y={y(t) + 5} textAnchor="end" className="figure fill-soft text-sm">{t.toLocaleString("de-DE")}</text>)}
             {spans.map((s) => <rect key={s.start} x={x(s.start)} width={Math.max(1.5, x(s.end) - x(s.start))} y={top} height={h} fill={s.color} opacity={0.16} />)}
-            {band && <rect x={left} width={plot} y={y(band[1])} height={Math.max(0, y(band[0]) - y(band[1]))} fill={color} opacity={0.16} />}
+            {band && <rect x={left} width={plot} y={y(band[1])} height={Math.max(0, y(band[0]) - y(band[1]))} fill={chosen?.color ?? color} opacity={0.16} />}
             <path d={line((t) => t >= a && t <= b, true)} fill={`url(#${id})`} />
-            <g fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round"><path d={line((t) => t <= a)} opacity={0.4} /><path d={line((t) => t >= b)} opacity={0.4} /><path d={line((t) => t >= a && t <= b)} opacity={chosen ? 0.45 : 1} /></g>
+            <g fill="none" stroke={colors ? `url(#${id}-s)` : color} strokeWidth={1.5} strokeLinejoin="round"><path d={line((t) => t <= a)} opacity={0.4} /><path d={line((t) => t >= b)} opacity={0.4} /><path d={line((t) => t >= a && t <= b)} opacity={chosen ? 0.45 : 1} /></g>
             {chosen && <path d={line(chosen.match)} fill="none" stroke={chosen.color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />}
             {edges.map(({ time: t, text }, i) => <g key={t}><line x1={x(t)} x2={x(t)} y1={top} y2={top + h} stroke="#fff" strokeOpacity={0.8} strokeWidth={1.5} strokeDasharray="5 4" /><circle cx={x(t)} cy={top + h} r={4} fill="#fff" />{text && <text x={x(t) + (i ? 4 : -4)} y={height - 4} textAnchor={i ? "end" : "start"} className="figure fill-ink text-base">{text}</text>}</g>)}
             {hoursAt?.map((t, i) => (plot > 260 || i % 2 === 0) && <text key={t} x={x(t)} y={height - 4} textAnchor={i === 0 ? "start" : i === hoursAt.length - 1 ? "end" : "middle"} className="figure fill-soft text-sm">{i === hoursAt.length - 1 ? "24:00" : clock(t)}</text>)}

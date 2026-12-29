@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { exportAll, importAll } from "../lib/db";
-import { dayKey, type Profile } from "../lib/model";
-import { maxHr } from "../lib/metrics";
+import { clock, hours, num } from "../lib/format";
+import { dayKey, type DayKey, type Profile } from "../lib/model";
+import { maxHr, type Day } from "../lib/metrics";
 import { forgetKey, loadKey, parseKey, saveKey } from "../key";
 import { forgetStrap, hasBluetooth, IN_APP } from "../platform";
 import { primary, quiet, secondary, Section } from "../ui/parts";
@@ -31,8 +32,8 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   return <button type="button" className={secondary} onClick={async () => { setState((await copy(text)) ? "Kopiert" : "Kopieren geht hier nicht"); setTimeout(() => setState(""), 2000); }}><span aria-live="polite">{state || label}</span></button>;
 }
 
-type Props = { strap: ReturnType<typeof useStrap>; syncing: string | null; sync: () => void; profile: Profile; setProfile: (p: Profile) => void; demo: boolean; setDemo: (v: boolean) => void; reload: () => Promise<void>; onConnect: () => void; onDisconnect: () => void };
-export function More({ strap, syncing, sync, profile, setProfile, demo, setDemo, reload, onConnect, onDisconnect }: Props) {
+type Props = { days: Map<DayKey, Day>; strap: ReturnType<typeof useStrap>; syncing: string | null; sync: () => void; profile: Profile; setProfile: (p: Profile) => void; demo: boolean; setDemo: (v: boolean) => void; reload: () => Promise<void>; onConnect: () => void; onDisconnect: () => void };
+export function More({ days, strap, syncing, sync, profile, setProfile, demo, setDemo, reload, onConnect, onDisconnect }: Props) {
   const [text, setText] = useState(loadKey), [saved, setSaved] = useState(() => loadKey() !== ""), [visible, setVisible] = useState(false), [keyError, setKeyError] = useState("");
   const off = strap.phase === "off", supported = hasBluetooth();
   const connect = (all: boolean) => {
@@ -86,6 +87,11 @@ export function More({ strap, syncing, sync, profile, setProfile, demo, setDemo,
       <ProfileForm profile={profile} setProfile={setProfile} />
       <DataTools demo={demo} setDemo={setDemo} reload={reload} />
 
+      <Section title="Werte vergleichen">
+        <p className="mb-3 text-sm text-soft">Stimmt etwas nicht mit Zepp überein? Hier kopierst du die Werte der letzten zehn Tage als Text. Er enthält deine Messwerte, schick ihn nur, wem du willst.</p>
+        <CopyButton text={compare(days)} label="Werte kopieren" />
+      </Section>
+
       {strap.log.length > 0 && (
         <Section title="Protokoll">
           <p className="mb-3 text-sm text-soft">Enthält weder Schlüssel noch Seriennummer oder Messwerte. Klappt etwas nicht, hilft es bei der Fehlersuche.</p>
@@ -95,6 +101,13 @@ export function More({ strap, syncing, sync, profile, setProfile, demo, setDemo,
       )}
     </>
   );
+}
+
+/** Die letzten zehn Tage in Textform, mit dem, was der Strap selbst gemeldet hat. */
+function compare(days: Map<DayKey, Day>) {
+  const v = (x: number | null | undefined, digits = 0) => (x == null ? "–" : num(x, digits));
+  return ["Tag | Schlaf von–bis | geschlafen/Bedarf | wach | Schlafwert (Strap) | HRV | Ruhepuls | Ø Puls Nacht | Erholung (Strap) | Belastung",
+    ...[...days.values()].slice(-10).map((d) => { const s = d.sleep; return `${d.key} | ${s ? `${clock(s.night.start)}–${clock(s.night.end)} | ${hours(s.asleep)}/${hours(d.need)} | ${hours(s.awake)} | ${v(d.sleepScore)} (${v(s.night.score)}) | ${v(s.hrv)} | ${v(s.rhr)} | ${v(s.night.heartRate)}` : "– | – | – | – | – | – | –"} | ${v(d.recovery?.score)} (${v(d.strapScore)}) | ${v(d.strain, 1)}`; })].join("\n");
 }
 
 const Field = ({ label, note, children }: { label: string; note?: string; children: ReactNode }) => <label className="block"><span className="mb-1.5 block font-medium">{label}</span>{children}{note && <span className="mt-1 block text-sm text-soft">{note}</span>}</label>;

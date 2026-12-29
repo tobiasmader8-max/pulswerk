@@ -58,7 +58,7 @@ export function Ring({ share, color, size, width, target, children, label }: { s
 export function scores(day: Day) {
   const r = day.recovery?.score ?? null, target = r === null ? undefined : strainTarget(r);
   return [
-    { to: "schlaf", name: "Schlaf", value: day.performance === null ? null : String(day.performance), unit: "%", share: day.performance === null ? null : day.performance / 100, color: "var(--color-sleep)", target: undefined },
+    { to: "schlaf", name: "Schlaf", value: day.sleepScore === null ? null : String(day.sleepScore), unit: "", share: day.sleepScore === null ? null : day.sleepScore / 100, color: "var(--color-sleep)", target: undefined },
     { to: "erholung", name: "Erholung", value: r === null ? null : String(r), unit: "%", share: r === null ? null : r / 100, color: r === null ? "var(--color-field)" : BAND_COLOR[bandOf(r)], target: undefined },
     { to: "belastung", name: "Belastung", value: day.strain === null ? null : day.strain.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }), unit: "", share: day.strain === null ? null : day.strain / 21, color: "var(--color-strain)", target: target && ([target[0] / 21, target[1] / 21] as const) },
   ];

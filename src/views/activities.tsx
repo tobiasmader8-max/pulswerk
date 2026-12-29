@@ -2,10 +2,10 @@ import { ChevronLeft, Play, Plus } from "lucide-react";
 import { useState } from "react";
 import { climb, project, splits } from "../lib/geo";
 import { clock, dayName, km, num, speed, speedUnit, timer } from "../lib/format";
-import { maxHr, type Day } from "../lib/metrics";
+import { zoneBounds, type Day } from "../lib/metrics";
 import { dayKey, type DayKey, type Profile, type Workout } from "../lib/model";
 import { nameOf, SPORTS, sportOf } from "../lib/sports";
-import { LineChart, Route } from "../ui/charts";
+import { LineChart, Route, zoneSteps } from "../ui/charts";
 import { Card, Empty, Events, primary, quiet, secondary, Section, SportIcon } from "../ui/parts";
 import { Zones } from "./strain";
 
@@ -65,9 +65,9 @@ export function Detail({ item, profile, back, remove, change }: { item: Day["wor
       </dl>
       {s.source === null ? <Section title="Puls"><Empty>Für diese Zeit liegt kein Puls vor. Rufst du den Strap innerhalb von etwa 43 Stunden ab, wird er ergänzt.</Empty></Section> : (
         <>
-          <Section title="Puls"><LineChart label="Puls während der Aktivität" points={s.hr.map((y, i) => ({ y, label: `nach ${i} min` }))} color="var(--color-strain)" format={(v) => `${num(v)} bpm`} idle={w.strap && s.source === "live" ? "Vom Strap jede Sekunde gemessen" : s.source === "live" ? "Mitgeschrieben während der Aktivität" : "Aus den Minutenwerten des Straps ergänzt"}
+          <Section title="Puls"><LineChart label="Puls während der Aktivität" points={s.hr.map((y, i) => ({ y, label: `nach ${i} min` }))} color="var(--color-strain)" scale={zoneSteps(zoneBounds(profile))} format={(v) => `${num(v)} bpm`} idle={w.strap && s.source === "live" ? "Vom Strap jede Sekunde gemessen" : s.source === "live" ? "Mitgeschrieben während der Aktivität" : "Aus den Minutenwerten des Straps ergänzt"}
             ticks={[0, 0.5, 1].map((p) => { const at = Math.round(p * (s.hr.length - 1)); return { at, text: `${at} min` }; })} /></Section>
-          <Section title="Zeit in Pulszonen"><Zones zones={s.zones} max={maxHr(profile)} /></Section>
+          <Section title="Zeit in Pulszonen"><Zones zones={s.zones} profile={profile} /></Section>
         </>
       )}
       {parts.length > 1 && (

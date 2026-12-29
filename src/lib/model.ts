@@ -12,7 +12,8 @@ export const dayStart = (key: DayKey, offset = 0) => {
 };
 export const shiftDay = (key: DayKey, days: number) => dayKey(dayStart(key, days) + 43200);
 
-export type SampleKind = "hrv" | "breath" | "spo2";
+/** `dayRhr` gilt je Tag, die drei `strap…` sind Nachtwerte, die der Strap selbst berechnet. */
+export type SampleKind = "hrv" | "breath" | "spo2" | "dayRhr" | "strapRhr" | "strapHrv" | "strapScore";
 export type Sample = { kind: SampleKind; time: number; value: number };
 
 /** Zeit in Sekunden, Breite, Länge, Höhe in Metern, Genauigkeit in Metern. */
@@ -82,5 +83,5 @@ export const emptyData = (): Data => ({ minutes: new Minutes(), nights: [], samp
 
 /** Wochenziele: Schritte und Schlafminuten je Tag, Minuten in Zone 1 bis 3 und Krafteinheiten je Woche. */
 export type Plan = { steps: number; sleep: number; zone: number; strength: number };
-export type Profile = { age: number | null; weight: number | null; sex: "w" | "m" | null; maxHr: number | null; sleepGoal: number; plan: Plan };
-export const DEFAULT_PROFILE: Profile = { age: null, weight: null, sex: null, maxHr: null, sleepGoal: 480, plan: { steps: 8000, sleep: 420, zone: 120, strength: 2 } };
+export type Profile = { age: number | null; weight: number | null; sex: "w" | "m" | null; maxHr: number | null; sleepGoal: number; plan: Plan; /** Untergrenzen der Zonen 1 bis 5, null heißt aus dem Höchstpuls berechnet. */ zones: number[] | null };
+export const DEFAULT_PROFILE: Profile = { age: null, weight: null, sex: null, maxHr: null, sleepGoal: 480, zones: null, plan: { steps: 8000, sleep: 420, zone: 120, strength: 2 } };

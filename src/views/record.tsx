@@ -2,7 +2,7 @@ import { Heart, MapPin, Pause, Play, Square } from "lucide-react";
 import { useEffect, useState } from "react";
 import { project } from "../lib/geo";
 import { km, num, speed, speedUnit, timer } from "../lib/format";
-import { maxHr, zoneOf } from "../lib/metrics";
+import { zoneBounds, zoneOf } from "../lib/metrics";
 import type { Profile } from "../lib/model";
 import { activeSeconds, recorder, type GpsState, type Recording } from "../lib/recorder";
 import { sportOf } from "../lib/sports";
@@ -28,7 +28,7 @@ function current({ draft }: Recording, now: number, kind: "pace" | "kmh") {
 
 export function Record({ rec, bpm, connected, profile, finish, discard, connect }: { rec: Recording; bpm: number | null; connected: boolean; profile: Profile; finish: () => void; discard: () => void; connect: () => void }) {
   const now = useClock(), d = rec.draft, sport = sportOf(d.sport), paused = d.pausedSince !== null, [sure, setSure] = useState(false);
-  const active = activeSeconds(d, now), max = maxHr(profile), zone = bpm === null ? 0 : zoneOf(bpm, max), lines = project(d.track, d.pauses, 340, 200, 22);
+  const active = activeSeconds(d, now), zone = bpm === null ? 0 : zoneOf(bpm, zoneBounds(profile)), lines = project(d.track, d.pauses, 340, 200, 22);
   const cell = (name: string, value: string, unit?: string) => <div><p className="text-sm text-soft">{name}</p><p className="figure text-4xl leading-tight">{value}{unit && <span className="ml-1 text-base font-normal text-soft">{unit}</span>}</p></div>;
   return (
     <div className="flex min-h-[calc(100dvh-3rem)] flex-col">
@@ -40,7 +40,7 @@ export function Record({ rec, bpm, connected, profile, finish, discard, connect 
           <p className="figure text-6xl leading-none">{bpm ?? "–"}<span className="ml-2 text-lg font-normal text-soft">bpm</span></p>
           <p className="flex items-center gap-1.5 text-soft"><Heart className="size-4" aria-hidden />{bpm === null ? (connected ? "Warte auf Puls" : "Nicht verbunden") : zone ? `Zone ${zone}` : "Unter Zone 1"}</p>
         </div>
-        <div className="mt-4 grid grid-cols-5 gap-1" aria-hidden>{[1, 2, 3, 4, 5].map((z) => <span key={z} className={`h-2 rounded-sm ${z <= zone ? "bg-strain" : "bg-raised"}`} />)}</div>
+        <div className="mt-4 grid grid-cols-5 gap-1" aria-hidden>{[1, 2, 3, 4, 5].map((z) => <span key={z} className="h-2 rounded-sm bg-raised" style={z <= zone ? { background: `var(--color-zone${z})` } : undefined} />)}</div>
         {!connected && <div className="mt-3 text-sm text-soft">Die Aufzeichnung läuft auch so. Fehlender Puls wird beim nächsten Abruf ergänzt.<button type="button" className={`${quiet} block`} onClick={connect}>Strap verbinden</button></div>}
       </div>
 

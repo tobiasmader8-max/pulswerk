@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { demoData } from "../lib/demo";
-import { baseline, buildDays, nightStats, planProgress, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
+import { baseline, buildDays, nightStats, planProgress, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
 import { dayKey, dayStart, DEFAULT_PROFILE, emptyData, Minutes, shiftDay, type Workout } from "../lib/model";
+import { smooth } from "../lib/smooth";
+import { validZones } from "../lib/profile";
 import type { Night } from "../strap/history";
 
 const T0 = new Date(2026, 9, 16).getTime() / 1000;
 const night = (start: number, minutes: number): Night => ({ time: start, start, end: start + minutes * 60, stages: [], score: null, heartRate: null, minutes: { tief: 90, leicht: minutes - 200, rem: 90, wach: 20 } });
-const stat = (i: number, o: Partial<NightStats> = {}): NightStats => ({ night: night(T0 + i * 86400, 480), asleep: 460, awake: 20, efficiency: 96, hrv: 60, rhr: 50, rhrMeasured: true, breath: 14, spo2: 97, temperature: 33.5, valid: true, ...o });
+const stat = (i: number, o: Partial<NightStats> = {}): NightStats => ({ night: night(T0 + i * 86400, 480), asleep: 460, awake: 20, efficiency: 96, hrv: 60, rhr: 50, breath: 14, spo2: 97, temperature: 33.5, valid: true, worn: true, ...o });
 const usual = Array.from({ length: 14 }, (_, i) => stat(i, { hrv: 58 + (i % 5), rhr: 49 + (i % 3) }));
 
 describe("Erholung", () => {
@@ -34,12 +36,48 @@ describe("Nacht", () => {
   });
   it("zählt Nächte mit HRV je Minute auch ohne Minutenpuls, mischt aber keinen fremden Ruhepuls ein", () => {
     const n = { ...night(T0, 480), heartRate: 66 }, hrv = (count: number) => Array.from({ length: count }, (_, i) => ({ kind: "hrv" as const, time: T0 + i * 60, value: 50 }));
-    expect(nightStats(n, new Minutes(), hrv(400))).toMatchObject({ valid: true, rhr: 66, rhrMeasured: false });
+    expect(nightStats(n, new Minutes(), hrv(400))).toMatchObject({ valid: true, rhr: null });
     expect(nightStats(n, new Minutes(), hrv(60)).valid).toBe(false);
-    const old = usual.map((s) => ({ ...s, rhr: 66, rhrMeasured: false }));
+    const old = usual.map((s) => ({ ...s, rhr: null }));
     const r = recovery(stat(14), old, 480, null);
     expect(r.score).not.toBeNull();
     expect(r.contributors.map((c) => c.factor)).not.toContain("rhr");
+  });
+});
+
+describe("Werte vom Strap", () => {
+  const nights = Array.from({ length: 12 }, (_, i) => ({ ...night(T0 + i * 86400 - 3600, 480), heartRate: 66, score: 71 }));
+  const at = (i: number) => dayStart(dayKey(T0 + i * 86400));
+  it("nimmt für den ganzen Verlauf eine Quelle und nie den Durchschnittspuls", () => {
+    const d = { ...emptyData(), nights, samples: nights.flatMap((_, i) => (i === 5 ? [] : [{ kind: "strapRhr" as const, time: at(i), value: 50 + (i % 2) }, { kind: "strapHrv" as const, time: at(i), value: 60 }, { kind: "strapScore" as const, time: at(i), value: 77 }])) };
+    for (let i = 0; i < 480; i++) d.minutes.put(nights[11].start + i * 60, 44, 0, true);
+    const days = [...buildDays(d, DEFAULT_PROFILE, T0 + 11 * 86400 + 60000).values()];
+    expect(days.map((x) => x.sleep!.rhr)).toEqual([50, 51, 50, 51, 50, null, 50, 51, 50, 51, 50, 51]);
+    expect(days.at(-1)).toMatchObject({ strapScore: 77, sleepScore: 71 });
+    expect(days.map((x) => x.recovery!.score !== null)).toEqual([...Array(8).fill(false), true, true, true, true]);
+    // Ohne Werte vom Strap zählt die eigene Messung, Nächte ohne Messung bleiben leer.
+    const own = [...buildDays({ ...d, samples: [] }, DEFAULT_PROFILE, T0 + 11 * 86400 + 60000).values()];
+    expect(own.map((x) => x.sleep!.rhr)).toEqual([...Array(11).fill(null), 44]);
+  });
+  it("gibt für lange, unruhige Nächte keine 100", () => {
+    const n = { ...night(T0, 600), score: null, minutes: { tief: 60, leicht: 380, rem: 60, wach: 100 } }, d = { ...emptyData(), nights: [n] };
+    const day = buildDays(d, DEFAULT_PROFILE, T0 + 60000).get(dayKey(n.end))!;
+    expect(day.covered).toBe(104);
+    expect(day.sleepScore).toBe(77);
+  });
+  it("zählt nur die Phasen dieser Nacht und lässt Nächte auf dem Tisch weg", () => {
+    const n: Night = { ...night(T0, 480), stages: [{ kind: "leicht", start: T0, end: T0 + 300 * 60 }, { kind: "wach", start: T0 + 300 * 60, end: T0 + 480 * 60 }] }, m = new Minutes();
+    expect(nightStats(n, m, [])).toMatchObject({ asleep: 300, awake: 180, worn: true });
+    for (let i = 0; i < 60; i++) m.putTemperature(T0 + i * 60, 24);
+    expect(nightStats(n, m, []).worn).toBe(false);
+  });
+});
+
+describe("Glättung", () => {
+  it("beruhigt den Verlauf, hält das Mittel und lässt Lücken stehen", () => {
+    const raw = Array.from({ length: 480 }, (_, i): [number, number] => [T0 + i * 60, 60 + (i % 2 ? 15 : -15)]).filter((_, i) => i < 200 || i > 300), s = smooth(raw);
+    for (const [, v] of s) expect(Math.abs(v - 60)).toBeLessThan(2);
+    expect(s.some(([t]) => t > T0 + 210 * 60 && t < T0 + 290 * 60)).toBe(false);
   });
 });
 
@@ -49,12 +87,18 @@ describe("Belastung", () => {
     expect(strainOf(180)).toBeCloseTo(13.3, 1);
     expect(strainOf(1e6)).toBeLessThanOrEqual(21);
     for (let hr = 40; hr <= 200; hr++) {
-      const z = zoneOf(hr, 187);
-      if (z) { const [lo, hi] = zoneRange(z, 187); expect(hr).toBeGreaterThanOrEqual(lo); if (z < 5) expect(hr).toBeLessThanOrEqual(hi); }
+      const p = { ...DEFAULT_PROFILE, maxHr: 187 }, z = zoneOf(hr, zoneBounds(p));
+      if (z) { const [lo, hi] = zoneRange(z, p); expect(hr).toBeGreaterThanOrEqual(lo); if (z < 5) expect(hr).toBeLessThanOrEqual(hi); }
     }
   });
   it("lässt zwischen den Zonen keine Lücke", () => {
-    for (let max = 150; max <= 220; max++) for (let z = 1; z < 5; z++) expect(zoneRange(z + 1, max)[0]).toBe(zoneRange(z, max)[1] + 1);
+    for (let max = 150; max <= 220; max++) for (let z = 1; z < 5; z++) { const p = { ...DEFAULT_PROFILE, maxHr: max }; expect(zoneRange(z + 1, p)[0]).toBe(zoneRange(z, p)[1] + 1); }
+  });
+  it("rechnet mit eigenen Zonen", () => {
+    const p = { ...DEFAULT_PROFILE, zones: [100, 120, 140, 151, 170] };
+    expect(workoutStats(workout(), new Minutes(), p, 55).zones).toEqual([0, 0, 0, 30, 0, 0]);
+    expect([zoneRange(3, p), zoneRange(5, p)]).toEqual([[140, 150], [170, 190]]);
+    expect([validZones(p.zones), validZones([100, 100, 120, 130, 140]), validZones([1, 2, 3]), validZones(null)]).toEqual([true, false, false, false]);
   });
   it("lässt Pausen aus und ergänzt fehlenden Puls aus den Minutenwerten", () => {
     const full = workoutStats(workout(), new Minutes(), DEFAULT_PROFILE, 55), half = workoutStats(workout({ pauses: [[T0 + 36900, T0 + 37800]] }), new Minutes(), DEFAULT_PROFILE, 55);

@@ -5,7 +5,7 @@ import { Emitter, TimeoutError } from "./emitter";
 import { Ack, buildChunks, parseDeviceAck, Reassembler, type Message } from "./transport";
 
 export const Endpoint = {
-  SERVICES: 0x0000, CONNECT: 0x0015, OPEN_APP: 0x001d, BATTERY: 0x0029, HEART_RATE: 0x0048, HISTORY: 0x004b, AUTH: 0x0082,
+  SERVICES: 0x0000, CONNECT: 0x0015, OPEN_APP: 0x001d, BATTERY: 0x0029, HEART_RATE: 0x0048, READINESS: 0x0049, HISTORY: 0x004b, AUTH: 0x0082,
 } as const;
 
 /** Die Funkseite. In der App ist das Web Bluetooth, in den Tests ein nachgebauter Strap. */

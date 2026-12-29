@@ -2,6 +2,7 @@ import { useState } from "react";
 import { clock, hours, num } from "../lib/format";
 import { bandOf, NIGHTS_NEEDED, type Day, type Factor } from "../lib/metrics";
 import type { Data, DayKey, SampleKind } from "../lib/model";
+import { smooth } from "../lib/smooth";
 import { BarChart, LineChart, pulseScale, SignalChart, type Signal } from "../ui/charts";
 import { BAND_COLOR, Empty, Insight } from "../ui/parts";
 import { Head, Lane, Lanes, Line, Lines, Sheet, typical } from "../ui/sheet";
@@ -12,6 +13,9 @@ import { before, METRICS } from "./home";
 const SIGNALS = ["hrv", "rhr", "breath", "temperature", "spo2"] as const;
 type SignalId = (typeof SIGNALS)[number];
 const CURVE: Record<SignalId, string> = { hrv: "HRV", rhr: "Puls", breath: "Atmung", temperature: "Hauttemperatur", spo2: "Blutsauerstoff" };
+
+/** Mindesthöhe der Achse in der Einheit des Werts. */
+const SPAN: Record<SignalId, number> = { hrv: 40, rhr: 20, breath: 5, temperature: 3, spo2: 6 };
 
 function signal(id: SignalId, data: Data, from: number, to: number): Signal {
   if (id === "rhr") return data.minutes.pulse(from, to);
@@ -26,16 +30,16 @@ export function RecoveryView({ day, days, data, today }: { day: Day; days: Map<D
   const past = before(days, day.key, 30).filter((d) => d.sleep), row = { day, past };
   const color = (id: SignalId) => { const c = factor(day, id); return c ? BAND_COLOR[bandOf(c.score)] : "var(--color-sleep)"; };
   const chart = () => {
-    const { night } = s!, from = night.start - 1800, to = night.end + 1800, points = signal(chosen, data, from, to), m = METRICS[chosen], usual = average(past.map(m.pick));
+    const { night } = s!, from = night.start - 1800, to = night.end + 1800, points = smooth(signal(chosen, data, from, to)), m = METRICS[chosen], usual = average(past.map(m.pick));
     if (points.length < 2) return <p className="grid min-h-32 place-content-center text-center text-soft">Zu dieser Nacht gibt es hier keinen Verlauf.</p>;
-    return <SignalChart key={night.start} from={from} to={to} points={points} scale={chosen === "rhr" ? pulseScale(points) : undefined} color={color(chosen)} label={`${CURVE[chosen]} in der Nacht von ${clock(night.start)} bis ${clock(night.end)}`} format={(v) => `${m.format(v)} ${m.unit}`}
+    return <SignalChart key={night.start} from={from} to={to} points={points} scale={chosen === "rhr" ? pulseScale(points) : undefined} span={SPAN[chosen]} color={color(chosen)} label={`${CURVE[chosen]} in der Nacht von ${clock(night.start)} bis ${clock(night.end)}`} format={(v) => `rund ${m.format(v)} ${m.unit}`}
       idle={`${CURVE[chosen]} in der Nacht${usual === null ? "" : `, ${chosen === "rhr" ? "Ruhepuls " : ""}üblich ${m.format(usual)} ${m.unit}`}`} solid={[night.start, night.end]} edges={[{ time: night.start, text: clock(night.start) }, { time: night.end, text: clock(night.end) }]} />;
   };
   return (
     <>
       <Head title={today ? "Erholung heute" : "Erholung an diesem Tag"} day={day} today={today} />
       {!s || !r ? <div className="mt-4"><Empty>Für diese Nacht liegen keine Schlafdaten vor. Ohne sie gibt es keinen Erholungswert.</Empty></div> : (
-        <Sheet title="Erholung" value={score} usual={average(past.map((d) => d.recovery?.score))} format={(v) => `${num(v)}%`} good={1} least={1} info="Prozent und Balken zeigen, wie günstig ein Wert für dich ist. Eine ganz normale Nacht ergibt rund 80. Der gestrichelte Bereich umfasst die mittlere Hälfte der letzten 30 Tage. Tippe auf einen Kreis, um den Verlauf in der Nacht zu sehen. Kein medizinischer Befund.">
+        <Sheet title="Erholung" value={score} usual={average(past.map((d) => d.recovery?.score))} format={(v) => `${num(v)}%`} good={1} least={1} info="Prozent und Balken zeigen, wie günstig ein Wert für dich ist. Eine ganz normale Nacht ergibt rund 80. Der gestrichelte Bereich umfasst die mittlere Hälfte der letzten 30 Tage. Tippe auf einen Kreis, um den geglätteten Verlauf in der Nacht zu sehen. Kein medizinischer Befund.">
           <div className="mt-3">{chart()}</div>
           <Lanes>
             {SIGNALS.map((id) => {
@@ -45,10 +49,11 @@ export function RecoveryView({ day, days, data, today }: { day: Day; days: Map<D
             })}
           </Lanes>
           <Lines>
-            <Line {...row} name="Schlafqualität" mark="var(--color-sleep)" pick={(d) => factor(d, "sleep")?.value ?? null} format={(v) => `${num(v)}%`} good={1} least={2} />
+            <Line {...row} name="Schlafwert" mark="var(--color-sleep)" pick={(d) => d.sleepScore} format={(v) => num(v)} good={1} least={2} />
             <Line {...row} name="Schlafdauer" mark="var(--color-sleep)" pick={(d) => d.sleep?.asleep ?? null} format={hours} good={1} least={5} />
             <Line {...row} name="Schlafmangel" mark="var(--color-sleep)" pick={(d) => d.shortfall} format={hours} good={-1} least={5} />
             <Line {...row} name="Belastung am Vortag" mark="var(--color-strain)" pick={(d) => before(days, d.key, 1)[0]?.strain ?? null} format={(v) => num(v, 1)} good={0} least={0.5} />
+            {day.strapScore !== null && <Line {...row} name="Erholung laut Strap" mark="var(--color-field)" pick={(d) => d.strapScore} format={(v) => num(v)} good={1} least={2} />}
           </Lines>
         </Sheet>
       )}

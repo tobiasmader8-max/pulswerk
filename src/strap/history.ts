@@ -1,10 +1,10 @@
-import { bytes, concat, Reader, readU16, readU32, u16le } from "./bytes";
+import { bytes, concat, Reader, readU16, readU32, u16le, u32le } from "./bytes";
 import { crc32 } from "./crypto";
 import { Emitter } from "./emitter";
 import { Endpoint, type Log, type Session } from "./session";
 
 /** Abruf gespeicherter Werte. Die Steuerung läuft über den Dienst 004b, die Daten kommen auf 0005. */
-export const HistoryType = { MINUTES: 1, WORKOUT: 5, WORKOUT_DETAIL: 6, STRESS: 19, SPO2: 38, TEMPERATURE: 46, BREATH: 56, SLEEP: 72, HRV: 73 } as const;
+export const HistoryType = { MINUTES: 1, WORKOUT: 5, WORKOUT_DETAIL: 6, STRESS: 19, SPO2: 38, TEMPERATURE: 46, BREATH: 56, RESTING: 58, SLEEP: 72, HRV: 73 } as const;
 const START = 1, TRANSFER = 2, ACK = 3;
 const OK = 1, FAILED = 4, GAP = 6, BAD_CRC = 8, INFLATE_FAILED = 13, BAD_SIZE = 14;
 const TIMEOUT = 20_000, TRAILING = 300;
@@ -126,6 +126,12 @@ export class History {
     return out;
   }
 
+  /** Was der Strap je Nacht selbst ausrechnet. Ein eigener Dienst, der alle Tage ab `since` auf einmal schickt. Nur lesen: `08`. */
+  async readiness(since: number): Promise<Readiness[]> {
+    if (!this.session.has(Endpoint.READINESS)) return [];
+    return parseReadiness(await this.session.request(Endpoint.READINESS, concat(bytes(8), u32le(since)), (p) => p[0] === 9, TIMEOUT));
+  }
+
   /** Minutenreihen: Jeder Datensatz ist eine Minute ab der Startzeit des Blocks. */
   async series<T extends { time: number }>(type: number, since: number, parse: (block: Block) => { records: T[]; minutes: number }): Promise<T[]> {
     const out: T[] = [];
@@ -193,6 +199,17 @@ function sleepRecord(b: Uint8Array): SleepRecord {
 const split = (b: Uint8Array, size: number) => Array.from({ length: Math.floor(b.length / size) }, (_, i) => b.subarray(i * size, (i + 1) * size));
 
 export const parseSleep = (b: Uint8Array): SleepRecord[] => split(b, SLEEP_BYTES).map(sleepRecord);
+/** `day` ist Mitternacht des Tages, an dem man aufgewacht ist. */
+export type Readiness = { day: number; score: number | null; hrv: number | null; rhr: number | null };
+export function parseReadiness(b: Uint8Array): Readiness[] {
+  if (b.length < 3 || b[0] !== 9 || (b[1] !== 0 && b[1] !== 2)) throw new Error("Nachtwerte des Straps nicht lesbar");
+  if (b[1] === 2) return [];
+  return split(b.subarray(3), 44).slice(0, b[2]).map((x) => ({
+    day: readU32(x, 0), hrv: x[10] >= 5 && x[10] <= 200 ? x[10] : null, rhr: x[11] >= 25 && x[11] <= 220 ? x[11] : null, score: x[15] <= 100 ? x[15] : null,
+  }));
+}
+/** Ein Ruhepuls je Tag. */
+export const parseResting = (b: Uint8Array) => split(b, 6).map((x) => ({ time: readU32(x, 0), value: x[5] })).filter((x) => x.value >= 25 && x.value <= 220);
 export const parseHrv = (b: Uint8Array) => split(b, 6).map((x) => ({ time: readU32(x, 0), rmssd: x[5] }));
 
 export const parseBreath = (b: Uint8Array) => split(b, 8).map((x) => ({ time: readU32(x, 0), value: x[5] })).filter((x) => x.value >= 5 && x.value <= 40);
