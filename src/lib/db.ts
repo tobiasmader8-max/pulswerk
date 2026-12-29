@@ -1,3 +1,4 @@
+import { validRide } from "./ride";
 import { renamed } from "./sports";
 import type { Night } from "../strap/history";
 import { twin, unite } from "./twins";
@@ -127,7 +128,7 @@ export function readBackup(text: string): Backup {
   const ok = b.minutes.every((c: Chunk) => isTime(c?.day) && [c.hr, c.steps, c.seen, c.temp].every((a) => Array.isArray(a) && a.length === 1440) && (c.stress === undefined || (Array.isArray(c.stress) && (c.stress as unknown[]).length === 1440)))
     && b.nights.every((n: { day: string; night: Night }) => typeof n?.day === "string" && isTime(n.night?.start) && isTime(n.night?.end) && Array.isArray(n.night.stages))
     && b.samples.every((s: Sample) => typeof s?.kind === "string" && isTime(s.time) && typeof s.value === "number")
-    && b.workouts.every((w: Workout) => typeof w?.id === "string" && isTime(w.start) && isTime(w.end) && [w.pauses, w.hr, w.track].every(Array.isArray) && (w.sets === undefined || (Array.isArray(w.sets) && w.sets.every(validSet))) && (w.effort === undefined || validEffort(w.effort)))
+    && b.workouts.every((w: Workout) => typeof w?.id === "string" && isTime(w.start) && isTime(w.end) && [w.pauses, w.hr, w.track].every(Array.isArray) && (w.sets === undefined || (Array.isArray(w.sets) && w.sets.every(validSet))) && (w.effort === undefined || validEffort(w.effort)) && (w.ride === undefined || validRide(w.ride)))
     && (b.journal === undefined || (b.journal !== null && typeof b.journal === "object" && Object.values(b.journal).every((v) => Array.isArray(v) && v.every((x) => typeof x === "string"))));
   if (!ok) throw new Error("Die Sicherung ist beschädigt. Es wurde nichts übernommen.");
   return { created: isTime(b.created) ? b.created : null, profile: validProfile(b.profile) ? b.profile : null, minutes: b.minutes, nights: b.nights, samples: b.samples, workouts: b.workouts, journal: b.journal ?? {} };

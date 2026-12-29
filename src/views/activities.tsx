@@ -153,6 +153,8 @@ export function Detail({ reading, item, days, profile, back, remove, change }: {
   if (w.distance) facts.push(["Strecke", km(w.distance), "km"]);
   if (w.distance && sport.speed) facts.push([sport.speed === "pace" ? "Tempo" : "Schnitt", speed(w.distance, s.active, sport.speed), speedUnit(sport.speed)]);
   facts.push(["Puls im Schnitt", s.average === null ? "–" : String(s.average), "bpm"], ["Höchster Puls", s.peak === null ? "–" : String(s.peak), "bpm"]);
+  if (s.ride?.average != null) facts.push(["Leistung im Schnitt", num(s.ride.average), "Watt"], ["Höchste Leistung", num(s.ride.peak!), "Watt"]);
+  if (s.ride?.cadence) facts.push(["Trittfrequenz", num(s.ride.cadence), "U/min"]);
   if (s.cooldown) facts.push(["Puls erholt nach", `${s.cooldown.seconds === null ? "> " : ""}${timer(s.cooldown.seconds ?? s.cooldown.seen)}`, "min"]);
   if (s.kcal !== null) facts.push(["Energie", num(s.kcal), "kcal"]);
   if (up !== null && w.distance) facts.push(["Aufstieg", num(up), "m"]);
@@ -185,6 +187,12 @@ export function Detail({ reading, item, days, profile, back, remove, change }: {
           </>
         )}
       </Section>
+      {s.ride?.average != null && (
+        <Section title="Leistung">
+          <LineChart label="Leistung während der Fahrt" points={s.ride.watts.map((y, i) => ({ y, label: `nach ${i} min` }))} color="var(--color-strain)" low={0} usual={s.ride.average} format={(v) => `${num(v)} Watt`} idle={`Im Schnitt ${num(s.ride.average)} Watt`}
+            ticks={[0, 0.5, 1].map((p) => { const at = Math.round(p * (s.ride!.watts.length - 1)); return { at, text: `${at} min` }; })} />
+        </Section>
+      )}
       {(w.sport === "strength" || w.sport === "climb" || w.sets) && <MuscleSection key={w.id} workout={w} load={s.load} muscle={s.muscle} earlier={[...days.values()].flatMap((d) => d.workouts.map((x) => x.workout)).filter((x) => x.start < w.start)} change={change} />}
       {s.cooldown && <CooldownSection cooldown={s.cooldown} end={w.end} earlier={same.flatMap((x) => x.stats.cooldown?.seconds ?? [])} profile={profile} />}
       <div className="mt-9">{reading}</div>

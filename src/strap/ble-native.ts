@@ -9,7 +9,7 @@ const isStrap = (name?: string) => !!name && NAMES.some((n) => name.startsWith(n
 
 let started: Promise<void> | null = null;
 /** Fragt beim ersten Mal nach der Bluetooth-Freigabe. */
-async function ready() {
+export async function ready() {
   started ??= (async () => {
     await BleClient.initialize();
     await BleClient.setDisplayStrings({ scanning: "Suche Geräte …", cancel: "Abbrechen", availableDevices: "Gefundene Geräte", noDeviceFound: "Nichts gefunden" });

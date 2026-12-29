@@ -1,3 +1,4 @@
+import { rideStats, type RideStats } from "./ride";
 import type { Night } from "../strap/history";
 import { cooldown, type Cooldown } from "./cooldown";
 import { muscleLoad, type MuscleLoad } from "./muscles";
@@ -256,6 +257,7 @@ export function planProgress(days: Map<DayKey, Day>, day: DayKey, plan: Plan & {
 export type WorkoutStats = {
   active: number; hr: (number | null)[]; average: number | null; peak: number | null; load: number; strain: number | null;
   zones: number[]; /** Anteil von Zone 4 und 5 an dem, was der Puls zur Belastung beiträgt. */ hard: number | null; kcal: number | null; source: "live" | "minuten" | null; cooldown: Cooldown | null;
+  /** Vom verbundenen Rad. */ ride: RideStats | null;
   /** Aus eingetragenen Sätzen, in `load` und `strain` schon enthalten. */ muscle: MuscleLoad | null;
 };
 
@@ -281,13 +283,14 @@ export function workoutStats(w: Workout, minutes: Minutes, p: Profile, rest: num
     weighted += v * share; covered += share;
     kcal += Math.max(0, energy(v, p) ?? 0) * share;
   });
+  const ride = rideStats(w);
   const active = w.strap?.active ?? Math.max(0, w.end - w.start - pausedSeconds(w.start, w.end, w.pauses));
   const values = w.hr.length ? w.hr.map((x) => x[1]) : hr.flatMap((v) => v ?? []);
   const hardShare = load > 0 ? hard / load : null;
   load += muscle?.load ?? 0;
   return {
-    active, hr, load, muscle, zones, hard: hardShare, average: covered ? Math.round(weighted / covered) : null, peak: values.length ? Math.round(values.reduce((a, b) => Math.max(a, b))) : null,
-    strain: covered || muscle ? strainOf(load) : null, kcal: w.strap?.kcal ?? (covered && energy(120, p) !== null ? Math.round(kcal) : null),
+    active, hr, load, muscle, ride, zones, hard: hardShare, average: covered ? Math.round(weighted / covered) : null, peak: values.length ? Math.round(values.reduce((a, b) => Math.max(a, b))) : null,
+    strain: covered || muscle ? strainOf(load) : null, kcal: w.strap?.kcal ?? ride?.kcal ?? (covered && energy(120, p) !== null ? Math.round(kcal) : null),
     source: w.hr.length ? "live" : covered ? "minuten" : null, cooldown: cooldown(w, minutes, rest, max, next),
   };
 }

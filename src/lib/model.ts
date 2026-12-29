@@ -18,6 +18,8 @@ export type Sample = { kind: SampleKind; time: number; value: number };
 
 /** Zeit in Sekunden, Breite, Länge, Höhe in Metern, Genauigkeit in Metern. */
 export type TrackPoint = [time: number, lat: number, lon: number, alt: number | null, accuracy: number];
+/** Vom Rad im Zimmer, etwa jede Sekunde: Watt, Meter je Sekunde, Umdrehungen je Minute. */
+export type RideSample = [time: number, watt: number | null, speed: number | null, cadence: number | null];
 /** Ein Satz beim Krafttraining. Bei Übungen mit dem eigenen Körper ist `weight` das Zusatzgewicht. */
 export type StrengthSet = { exercise: string; weight: number; reps: number };
 export type Workout = {
@@ -28,6 +30,7 @@ export type Workout = {
   after?: [time: number, bpm: number][];
   track: TrackPoint[];
   distance: number | null;
+  ride?: RideSample[];
   /** Genauerer Name, wenn der Strap die Sportart kennt. */
   name?: string;
   /** Von Hand eingetragene Sätze. */

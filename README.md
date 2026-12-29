@@ -14,6 +14,7 @@ Liest den Amazfit Helio Strap direkt per Bluetooth aus, im Browser oder als iPho
 - **Coach:** Fragen zu den eigenen Werten an eine KI bei Groq, freiwillig und mit eigenem API-Schlüssel
 - **Einblicke:** kurze Einordnung von Schlaf und Erholung am Morgen und jeder neuen Aktivität durch dieselbe KI, zum Abhaken
 - **Nur in der App:** Bedienelemente aus Liquid Glass ab iOS 26, Mitteilungen, Vibration, GPS bei gesperrtem iPhone, Abruf im Hintergrund, wenn iOS es zulässt
+- **Radfahren indoor:** Watt, Kilometer und Trittfrequenz direkt vom Rad, für alle Geräte mit FTMS oder Leistungsmesser über Bluetooth
 - **Aktivitäten:** starten, pausieren, Strecke, Tempo, Puls, später ansehen. Trainings, die der Strap selbst aufgezeichnet hat, kommen beim Abruf dazu
 
 GPS läuft im Browser nur, solange die Seite sichtbar und der Bildschirm an ist. Der Strap hält Minutenwerte nur etwa 43 Stunden, darum täglich abrufen.

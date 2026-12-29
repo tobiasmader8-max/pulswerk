@@ -1,5 +1,7 @@
-import { ChevronDown, Heart, MapPin, Pause, Play, Square } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Bike, ChevronDown, Heart, MapPin, Pause, Play, Square } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { connectTrainer, releaseTrainer, resumeTrainer, useTrainer } from "../bike/trainer";
+import { rideStats } from "../lib/ride";
 import { project } from "../lib/geo";
 import { km, num, speed, speedUnit, timer } from "../lib/format";
 import { zoneBounds, zoneOf } from "../lib/metrics";
@@ -46,6 +48,8 @@ export function Record({ rec, bpm, connected, profile, finish, discard, connect,
         {!connected && <div className="mt-3 text-sm text-soft">Die Aufzeichnung läuft auch so. Fehlender Puls wird beim nächsten Abruf ergänzt.<button type="button" className={`${quiet} block`} onClick={connect}>Strap verbinden</button></div>}
       </div>
 
+      {d.sport === "spin" && <Ride rec={rec} active={active} now={now} cell={cell} />}
+
       {sport.gps && (
         <>
           <div className="mt-5 grid grid-cols-2 gap-4">
@@ -73,5 +77,38 @@ export function Record({ rec, bpm, connected, profile, finish, discard, connect,
         ) : <button type="button" className={`${primary} min-h-16 w-full text-base`} onClick={() => { feel("mittel"); recorder.pause(); }}><Pause className="size-5 fill-current" aria-hidden />Pause</button>}
       </div>
     </div>
+  );
+}
+
+/** Watt und Kilometer vom Rad. Ohne Rad zeichnet die Fahrt trotzdem Zeit und Puls auf. */
+function Ride({ rec, active, now, cell }: { rec: Recording; active: number; now: number; cell: (name: string, value: string, unit?: string) => ReactNode }) {
+  const t = useTrainer(), d = rec.draft, on = t.phase === "an", ride = d.ride ?? [], paused = d.pausedSince !== null;
+  useEffect(() => { void resumeTrainer(); return () => { if (!recorder.get()) releaseTrainer(); }; }, []);
+  const s = rideStats({ ride, pauses: d.pauses, start: d.start, end: d.pausedSince ?? now }), fresh = on && t.now && now - t.now[0] < 5 ? t.now : null;
+  // Die Leistung springt mit jedem Tritt, darum der Schnitt der letzten drei Sekunden.
+  const last = paused ? [] : ride.slice(-3).flatMap((x) => (now - x[0] < 5 && x[1] !== null ? x[1] : [])), watt = last.length ? last.reduce((a, b) => a + b, 0) / last.length : fresh?.[1] ?? null;
+  return (
+    <>
+      {(on || ride.length > 0) && (
+        <>
+          <div className="mt-3 flex items-end justify-between rounded-2xl bg-panel p-4">
+            <p className="figure text-6xl leading-none">{watt === null ? "–" : num(watt)}<span className="ml-2 text-lg font-normal text-soft">Watt</span></p>
+            <p className="text-soft">Ø {s?.average ?? "–"} Watt</p>
+          </div>
+          <div className="mt-5 grid grid-cols-2 gap-4">
+            {cell("Strecke", km(rec.distance), "km")}
+            {cell("Geschwindigkeit", fresh?.[2] != null ? num(fresh[2] * 3.6, 1) : "–", "km/h")}
+            {cell("Im Schnitt", speed(rec.distance, active, "kmh"), "km/h")}
+            {cell("Trittfrequenz", fresh?.[3] != null ? num(fresh[3]) : "–", "U/min")}
+          </div>
+        </>
+      )}
+      <div className="mt-3 text-sm text-soft" role="status">
+        {on ? <p className="flex items-center gap-1.5"><Bike className="size-4 shrink-0" aria-hidden />{t.name} verbunden</p>
+          : t.phase === "weg" ? <p>Verbindung zu {t.name} verloren, Pulswerk verbindet neu.</p>
+            : t.phase === "verbindet" ? <p>{t.name || "Rad"} wird verbunden …</p>
+              : <><p>{t.error || "Verbinde dein Rad für Watt, Kilometer und Trittfrequenz, zum Beispiel ein Wahoo KICKR Bike."}</p><button type="button" className={`${secondary} mt-2`} onClick={() => void connectTrainer()}><Bike className="size-5" aria-hidden />Rad verbinden</button></>}
+      </div>
+    </>
   );
 }

@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { getMeta, setMeta } from "./db";
 import { accepts, GAP, pausedSeconds, trackDistance } from "./geo";
-import type { TrackPoint, Workout } from "./model";
+import type { RideSample, TrackPoint, Workout } from "./model";
+import { rideMeters } from "./ride";
 import { sportOf } from "./sports";
 import { IN_APP } from "../platform";
 import { feel } from "./haptics";
@@ -42,7 +43,7 @@ class Recorder {
   }
 
   private run(draft: Draft) {
-    this.state = { draft, distance: trackDistance(draft.track, draft.pauses), gps: sportOf(draft.sport).gps ? "sucht" : "aus", awake: false, gaps: 0 };
+    this.state = { draft, distance: draft.ride ? rideMeters(draft.ride, draft.pauses) : trackDistance(draft.track, draft.pauses), gps: sportOf(draft.sport).gps ? "sucht" : "aus", awake: false, gaps: 0 };
     this.listeners.forEach((fn) => fn());
     if (sportOf(draft.sport).gps) this.locate();
     if (!IN_APP) void this.stayAwake();
@@ -83,6 +84,18 @@ class Recorder {
     const s = this.state;
     if (!s || s.draft.pausedSince !== null) return;
     s.draft.hr.push([seconds(), bpm]);
+    if (seconds() - s.draft.saved > 5) void this.save();
+  }
+
+  /** Vom Rad im Zimmer. Nur dort, denn draußen misst das GPS die Strecke. */
+  ride(sample: RideSample) {
+    const s = this.state;
+    if (!s || s.draft.pausedSince !== null || s.draft.sport !== "spin") return;
+    const ride = (s.draft.ride ??= []);
+    ride.push(sample);
+    const distance = s.distance + rideMeters([...ride.slice(-2, -1), sample], s.draft.pauses, sample[0]);
+    if (Math.floor(distance / 1000) > Math.floor(s.distance / 1000)) feel("erfolg");
+    this.set({ distance });
     if (seconds() - s.draft.saved > 5) void this.save();
   }
 
@@ -139,7 +152,8 @@ class Recorder {
 
 export function toWorkout(d: Draft, end: number): Workout {
   const track = d.track.filter((p) => p[0] <= end + 5);
-  return { id: d.id, sport: d.sport, start: d.start, end, pauses: d.pauses, hr: d.hr, track, distance: track.length > 1 ? Math.round(trackDistance(track, d.pauses)) : null };
+  const ride = d.ride?.filter((s) => s[0] <= end), rode = ride?.length ? Math.round(rideMeters(ride, d.pauses, end)) : 0;
+  return { id: d.id, sport: d.sport, start: d.start, end, pauses: d.pauses, hr: d.hr, track, ...(ride?.length ? { ride } : {}), distance: rode ? rode : track.length > 1 ? Math.round(trackDistance(track, d.pauses)) : null };
 }
 export const loadDraft = () => getMeta<Draft>(DRAFT);
 export const clearDraft = () => setMeta(DRAFT, undefined);

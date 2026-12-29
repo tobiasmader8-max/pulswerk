@@ -11,7 +11,7 @@ export const primary = `${button} bg-ink text-ground`;
 export const secondary = `${button} bg-raised text-ink`;
 export const quiet = "min-h-11 text-soft underline underline-offset-4";
 
-const ICONS: Record<string, LucideIcon> = { run: Footprints, walk: PersonStanding, bike: Bike, hike: Mountain, climb: MountainSnow, strength: Dumbbell, hiit: Timer, treadmill: Activity, row: Ship, yoga: Flower2, ball: CircleDot, swim: Waves };
+const ICONS: Record<string, LucideIcon> = { run: Footprints, walk: PersonStanding, bike: Bike, spin: Bike, hike: Mountain, climb: MountainSnow, strength: Dumbbell, hiit: Timer, treadmill: Activity, row: Ship, yoga: Flower2, ball: CircleDot, swim: Waves };
 export function SportIcon({ sport, className = "size-5" }: { sport: string; className?: string }) {
   const Icon = ICONS[sport] ?? Shapes;
   return <Icon className={className} aria-hidden />;
