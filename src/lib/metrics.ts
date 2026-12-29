@@ -1,4 +1,5 @@
 import type { Night } from "../strap/history";
+import { cooldown, type Cooldown } from "./cooldown";
 import { pausedSeconds } from "./geo";
 import { dayKey, dayStart, shiftDay, type Data, type DayKey, type Minutes, type Profile, type Sample, type Workout } from "./model";
 
@@ -240,11 +241,11 @@ export function planProgress(days: Map<DayKey, Day>, day: DayKey, plan: Profile[
 
 export type WorkoutStats = {
   active: number; hr: (number | null)[]; average: number | null; peak: number | null; load: number; strain: number | null;
-  zones: number[]; kcal: number | null; source: "live" | "minuten" | null;
+  zones: number[]; kcal: number | null; source: "live" | "minuten" | null; cooldown: Cooldown | null;
 };
 
 /** Puls je Minute: zuerst aus der Aufzeichnung, sonst aus den Minutenwerten des Straps. */
-export function workoutStats(w: Workout, minutes: Minutes, p: Profile, rest: number): WorkoutStats {
+export function workoutStats(w: Workout, minutes: Minutes, p: Profile, rest: number, next?: number): WorkoutStats {
   const max = maxHr(p), bounds = zoneBounds(p), count = Math.max(1, Math.ceil((w.end - w.start) / 60));
   const sums = new Array<number>(count).fill(0), ns = new Array<number>(count).fill(0);
   for (const [t, v] of w.hr) {
@@ -268,7 +269,7 @@ export function workoutStats(w: Workout, minutes: Minutes, p: Profile, rest: num
   return {
     active, hr, load, zones, average: covered ? Math.round(weighted / covered) : null, peak: values.length ? Math.round(values.reduce((a, b) => Math.max(a, b))) : null,
     strain: covered ? strainOf(load) : null, kcal: w.strap?.kcal ?? (covered && energy(120, p) !== null ? Math.round(kcal) : null),
-    source: w.hr.length ? "live" : covered ? "minuten" : null,
+    source: w.hr.length ? "live" : covered ? "minuten" : null, cooldown: cooldown(w, minutes, rest, max, next),
   };
 }
 
@@ -342,7 +343,7 @@ export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<
   for (; key <= today; key = shiftDay(key, 1)) {
     const start = dayStart(key), end = dayStart(key, 1);
     const base = everyday({ start, end }, data, p, rest);
-    const workouts = data.workouts.filter((w) => w.start >= start && w.start < end).map((workout) => ({ workout, stats: workoutStats(workout, data.minutes, p, rest) }));
+    const workouts = data.workouts.filter((w) => w.start >= start && w.start < end).map((workout) => ({ workout, stats: workoutStats(workout, data.minutes, p, rest, data.workouts.reduce((n, o) => (o.start >= workout.end ? Math.min(n, o.start) : n), Infinity)) }));
     const load = base.load + workouts.reduce((n, w) => n + w.stats.load, 0);
     const measured = base.seen > 0 || workouts.some((w) => w.stats.strain !== null);
     const i = byDay.get(key), sleep = i === undefined ? null : stats[i], earlier = i === undefined ? [] : stats.slice(0, i);

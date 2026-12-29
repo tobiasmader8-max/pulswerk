@@ -74,5 +74,7 @@ function workout(sport: string, start: number, seconds: number, rnd: () => numbe
       track.push([start + s, lat0 + k * Math.sin(a), lon0 + (k * Math.cos(a) * 1.25) / Math.cos((lat0 * Math.PI) / 180), 480 + 26 * Math.sin(a * 2), 5]);
     }
   }
-  return { id: `demo-${start}`, sport, start, end: start + seconds, pauses: [], hr, track, distance: track.length ? Math.round(trackDistance(track, [])) : null };
+  const last = hr.at(-1)![1], slow = 150 + rnd() * 130, after: Workout["hr"] = [];
+  for (let s = 5; s < 840; s += 5) after.push([start + seconds + s, Math.round(76 + (last - 76) * Math.exp(-s / slow) + (rnd() - 0.5) * 3)]);
+  return { id: `demo-${start}`, sport, start, end: start + seconds, pauses: [], hr, after, track, distance: track.length ? Math.round(trackDistance(track, [])) : null };
 }

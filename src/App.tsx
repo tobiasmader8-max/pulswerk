@@ -1,6 +1,7 @@
 import { Activity, HeartPulse, Hourglass, House, Plus, Square, X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadKey, parseKey } from "./key";
+import { NO_FILTER } from "./lib/activities";
 import { deleteWorkout, loadData, saveJournal, saveWorkout } from "./lib/db";
 import { demoData } from "./lib/demo";
 import { timer } from "./lib/format";
@@ -38,6 +39,7 @@ export function App() {
   const [profile, setProfile] = useState(loadProfile), [demo, setDemoState] = useState(() => { try { return localStorage.getItem(DEMO) === "1"; } catch { return false; } });
   const [syncing, setSyncing] = useState<string | null>(null), [failed, setFailed] = useState<string[]>([]), [draft, setDraft] = useState<Draft | null>(null), [saveError, setSaveError] = useState(false);
   const [today, setToday] = useState(() => dayKey(Date.now() / 1000)), [day, setDay] = useState<DayKey>(today);
+  const [filter, setFilter] = useState(NO_FILTER);
   const rec = useRecording(), busy = useRef(false), stored = useRef<Data>(emptyData());
 
   const reload = useCallback(async () => {
@@ -135,7 +137,7 @@ export function App() {
         {name === "tagebuch" && !empty && current && <JournalView day={current.key} data={shown!} back={back("")} pick={setDay} save={async (tags) => { await saveJournal(current.key, tags); await reload(); }} />}
         {name === "plan" && !empty && current && <PlanView day={current.key} days={days} profile={profile} setProfile={changeProfile} back={back("")} />}
         {name === "nachtragen" && <AddPast back={() => window.history.back()} save={(w) => void keep(w)} />}
-        {name === "aktivitaeten" && <Activities days={days} go={go} recording={!!rec} />}
+        {name === "aktivitaeten" && <Activities days={days} go={go} recording={!!rec} today={today} filter={filter} setFilter={setFilter} />}
         {name === "start" && <Start back={() => window.history.back()} begin={(sport) => { setDraft(null); recorder.start(sport); location.replace("#/aufnahme"); }} />}
         {name === "training" && shown && (item ? <Detail key={id} item={item} days={days} profile={profile} change={(w) => void saveWorkout(w).then(reload)} back={() => go("aktivitaeten")} remove={id.startsWith("demo-") ? undefined : () => void deleteWorkout(id).then(reload).then(() => go("aktivitaeten"))} /> : <p className="mt-6 text-soft">Diese Aktivität gibt es nicht mehr.</p>)}
         {name === "mehr" && <More days={days} strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={changeProfile} demo={demo} setDemo={setDemo} reload={reload} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}

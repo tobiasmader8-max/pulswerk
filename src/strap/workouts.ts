@@ -40,7 +40,7 @@ export function parseSummary({ data, time }: Block): Summary | null {
   return { start: m.sub(2)?.ints.get(1) || time, type, total, active: times?.ints.get(2) || null, kcal: m.sub(16)?.ints.get(1) || null, distance: Math.round(m.sub(4)?.floats.get(1) ?? 0) || null };
 }
 
-/** Puls etwa jede Sekunde. Der Strap misst nach dem Ende noch weiter, das gehört nicht mehr dazu. */
+/** Puls etwa jede Sekunde. Der Strap misst nach dem Ende noch einige Minuten weiter. */
 export function parsePulse({ data }: Block, start: number, end: number): [number, number][] {
   const r = new Reader(data), out: [number, number][] = [];
   let base: number | null = null;

@@ -22,6 +22,8 @@ export type Workout = {
   id: string; sport: string; start: number; end: number;
   pauses: [number, number][];
   hr: [time: number, bpm: number][];
+  /** Puls in den Minuten nach dem Ende, der Strap misst so lange weiter. */
+  after?: [time: number, bpm: number][];
   track: TrackPoint[];
   distance: number | null;
   /** Genauerer Name, wenn der Strap die Sportart kennt. */

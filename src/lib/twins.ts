@@ -9,12 +9,12 @@ export function unite(list: Workout[]): Workout[] {
   for (const s of list) {
     if (!s.strap) continue;
     const match = own.find((o) => twin(s, o));
-    if (match) extra.set(match, [...(extra.get(match) ?? []), ...s.hr]); else rest.push(s);
+    if (match) extra.set(match, [...(extra.get(match) ?? []), ...s.hr, ...(s.after ?? [])]); else rest.push(s);
   }
   return [...rest, ...own.map((o) => {
-    const more = extra.get(o)?.filter(([t]) => t >= o.start && t < o.end);
-    if (!more?.length) return o;
+    const all = extra.get(o) ?? [], more = all.filter(([t]) => t >= o.start && t < o.end), after = all.filter(([t]) => t >= o.end);
+    if (!all.length) return o;
     const seconds = new Set(more.map(([t]) => t));
-    return { ...o, hr: [...more, ...o.hr.filter(([t]) => !seconds.has(Math.round(t)))].sort((a, b) => a[0] - b[0]) };
+    return { ...o, after, hr: [...more, ...o.hr.filter(([t]) => !seconds.has(Math.round(t)))].sort((a, b) => a[0] - b[0]) };
   })];
 }

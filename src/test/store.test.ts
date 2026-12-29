@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { deleteWorkout, exportAll, getCursor, importAll, loadData, saveJournal, saveWorkout } from "../lib/db";
+import { deleteWorkout, exportAll, getCursor, importAll, loadData, saveJournal, saveWorkout, setMeta } from "../lib/db";
 import { recorder, toWorkout, loadDraft } from "../lib/recorder";
 import { syncAll } from "../lib/sync";
 import { fromHex } from "../strap/bytes";
@@ -88,13 +88,22 @@ describe("Aktivitäten vom Strap", () => {
     expect(workouts[0]).toMatchObject({ distance: 1234, hr: [] });
     expect(workouts[2]).toMatchObject({ end: t + 600, strap: { active: 540, kcal: 66 } });
     expect([workouts[2].hr.length, new Set(workouts[2].hr.map((x) => x[1])).size]).toEqual([600, 1]);
-    // Der eigene Puls bleibt, wo der Strap nichts hat.
-    expect([workouts[1].hr.length, workouts[1].hr[0][1], workouts[1].hr.at(-1)![1]]).toEqual([802, 99, 98]);
+    // Der eigene Puls bleibt, wo der Strap nichts hat. Seine Nachmessung füllt, was noch in die eigene Aufzeichnung fällt.
+    expect([workouts[1].hr.length, workouts[1].hr[0][1], workouts[1].hr.at(-1)![1]]).toEqual([901, 99, 140]);
+    // Drei Minuten danach misst der Strap weiter.
+    expect([workouts[2].after!.length, workouts[2].after![0]]).toEqual([180, [t + 600, 180]]);
 
     expect(await syncAll(history, await loadData(), (l) => log.push(l), () => {})).toEqual([]);
+    // Ältere Fassung: Der Puls danach fehlt und kommt einmal nach. Umbenanntes bleibt, Gelöschtes auch.
+    await saveWorkout({ ...workouts[2], after: undefined, sport: "hiit" });
+    await deleteWorkout(`s-${t + 9000}`);
+    await setMeta("cursor.5", now); await setMeta("cursor.1005", undefined);
+    await syncAll(history, await loadData(), (l) => log.push(l), () => {});
+    ({ workouts } = await loadData());
+    expect(workouts.map((w) => [w.id, w.sport, w.after?.length])).toEqual([["eigene", "bike", 80], [`s-${t}`, "hiit", 180]]);
     await deleteWorkout("eigene");
     ({ workouts } = await loadData());
-    expect(workouts.map((w) => w.id)).toEqual([`s-${t + 9000}`, `s-${t}`]);
+    expect(workouts.map((w) => w.id)).toEqual([`s-${t}`]);
   }, 20_000);
 });
 

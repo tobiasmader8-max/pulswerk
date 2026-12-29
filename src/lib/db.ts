@@ -71,7 +71,11 @@ export const saveNights = (list: Night[], cursor: Cursor) => change(["nights", "
   setCursor(s, cursor);
 });
 export const saveWorkout = (w: Workout) => change(["workouts"], (s) => s("workouts").put(w));
-export const saveStrapWorkout = (w: Workout, cursor: Cursor) => change(["workouts", "meta"], (s) => { s("workouts").put(w); setCursor(s, cursor); });
+/** `known`: war schon einmal da. Dann wird nur der Puls danach ergänzt, damit Änderungen bleiben und Gelöschtes gelöscht bleibt. */
+export async function saveStrapWorkout(w: Workout, cursor: Cursor, known = false) {
+  const old = known ? (await read<Workout>("workouts")).find((x) => x.id === w.id) : undefined;
+  await change(["workouts", "meta"], (s) => { if (!known) s("workouts").put(w); else if (old) s("workouts").put({ ...old, after: w.after }); setCursor(s, cursor); });
+}
 /** Löscht auch die Fassung des Straps, sonst käme sie an derselben Stelle wieder zum Vorschein. */
 export async function deleteWorkout(id: string) {
   const all = await read<Workout>("workouts"), gone = all.find((w) => w.id === id);

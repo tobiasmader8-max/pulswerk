@@ -13,6 +13,8 @@ const TEMPERATURE_CURSOR = 1046;
 /** Puls und Schritte hält der Strap nur etwa 43 Stunden, das andere länger. */
 /** Marke für die Nachtwerte aus dem eigenen Dienst des Straps. */
 const READINESS_CURSOR = 2049;
+/** Die erste Fassung ließ den Puls nach dem Ende einer Aktivität weg. Mit neuer Marke wird er einmal nachgeholt. */
+const WORKOUT_CURSOR = 1005, AFTER = 900;
 const FIRST = { workouts: 60 * DAY, minutes: 2 * DAY, nights: 30 * DAY };
 
 /** Holt alles Neue. Scheitert eine Art, laufen die übrigen weiter. Liefert, was gescheitert ist. */
@@ -60,7 +62,8 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
     if (list.length) await saveMinutes(data.minutes, [T.MINUTES, last(list, 60)]);
     return list.length;
   });
-  await part("Aktivitäten", T.WORKOUT, FIRST.workouts, async (since) => {
+  await part("Aktivitäten", WORKOUT_CURSOR, FIRST.workouts, async (since) => {
+    const known = (await getCursor(T.WORKOUT)) ?? 0;
     let cursor = since, count = 0, unreadable = 0;
     for (let i = 0; i < 300; i++) {
       const block = await history.fetch(T.WORKOUT, cursor);
@@ -71,10 +74,11 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
         const s = parseSummary(block);
         if (!s) { log("Aktivität ohne Dauer ausgelassen"); if (next <= cursor) break; cursor = next; continue; }
         const end = s.start + s.total;
-        let hr: [number, number][] = [];
+        let pulse: [number, number][] = [];
         // Ohne lesbaren Verlauf bleiben die Minutenwerte.
-        try { if (detail) hr = parsePulse(detail, s.start, end); } catch (e) { log(`Pulsverlauf einer Aktivität nicht lesbar: ${errorDetail(e)}`); }
-        await saveStrapWorkout({ id: `s-${s.start}`, ...strapSport(s.type), start: s.start, end, pauses: [], hr, track: [], distance: s.distance, strap: { active: s.active, kcal: s.kcal } }, [T.WORKOUT, next]);
+        try { if (detail) pulse = parsePulse(detail, s.start, end + AFTER); } catch (e) { log(`Pulsverlauf einer Aktivität nicht lesbar: ${errorDetail(e)}`); }
+        const hr = pulse.filter(([t]) => t < end), after = pulse.filter(([t]) => t >= end);
+        await saveStrapWorkout({ id: `s-${s.start}`, ...strapSport(s.type), start: s.start, end, pauses: [], hr, after, track: [], distance: s.distance, strap: { active: s.active, kcal: s.kcal } }, [WORKOUT_CURSOR, next], next <= known);
         log(`Aktivität: Art ${s.type}, ${Math.round(s.total / 60)} min, ${hr.length} Pulswerte`);
         count++;
       } catch (e) {
