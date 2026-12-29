@@ -31,10 +31,24 @@ export function typical(values: (number | null)[]) {
 
 export const Lanes = ({ aside, children }: { aside?: ReactNode; children: ReactNode }) => (
   <>
-    <div className="mt-5 flex items-center justify-between border-t border-line pt-5 text-sm text-soft caps"><span className="flex items-center gap-2.5"><span className="h-5 w-5 border-x-2 border-dashed border-ink/60 bg-ink/15" aria-hidden />Üblicher Bereich</span><span className="flex items-baseline gap-2">{aside}</span></div>
+    <div className="mt-5 flex items-center justify-between border-t border-line pt-5 text-sm text-soft caps"><RangeKey /><span className="flex items-baseline gap-2">{aside}</span></div>
     <ul className="mt-3 space-y-3">{children}</ul>
   </>
 );
+
+/** Der Balken der ganzen App: gestreifte Bahn, farbige Füllung, gestrichelt der Bereich, in dem der Wert liegen sollte. Alles von 0 bis 1. */
+export function Track({ share, range = null, color, mark = null, className = "" }: { share: number | null; range?: readonly [number, number] | null; color: string; /** Zweiter Wert als weißer Strich. */ mark?: number | null; className?: string }) {
+  const at = (v: number) => Math.max(0, Math.min(1, v)) * 100;
+  return (
+    <span className={`relative block h-7 ${className}`} aria-hidden>
+      <span className="absolute inset-x-0 inset-y-1 rounded-md hatch" />
+      {share !== null && <span className="absolute inset-y-1 left-0 rounded-md" style={{ width: `${at(share)}%`, background: color }} />}
+      {range && <span className="absolute inset-y-0 border-x-2 border-dashed border-ink/80 bg-ink/20" style={{ left: `min(${at(range[0])}%, 100% - 8px)`, width: `max(8px, ${at(range[1]) - at(range[0])}%)` }} />}
+      {mark !== null && <span className="absolute inset-y-0 w-1 -translate-x-1/2 rounded-full bg-ink ring-2 ring-ground" style={{ left: `clamp(2px, ${at(mark)}%, 100% - 2px)` }} />}
+    </span>
+  );
+}
+export const RangeKey = ({ children = "Üblicher Bereich" }: { children?: ReactNode }) => <span className="flex items-center gap-2.5"><span className="h-5 w-5 shrink-0 border-x-2 border-dashed border-ink/60 bg-ink/15" aria-hidden />{children}</span>;
 
 /** Antippbare Zeile mit Balken. `share` und `range` gehen von 0 bis 1. */
 export function Lane({ name, note, color, share, range, value, on, onClick }: { name: string; note?: string; color: string; share: number | null; range: readonly [number, number] | null; value: ReactNode; on: boolean; onClick: () => void }) {
@@ -42,7 +56,7 @@ export function Lane({ name, note, color, share, range, value, on, onClick }: { 
     <li>
       <button type="button" aria-pressed={on} className="block w-full text-left" onClick={onClick}>
         <span className="flex min-h-11 items-center gap-2.5 text-sm caps max-[350px]:gap-1.5"><span className="mr-1 grid size-8 shrink-0 place-items-center rounded-full border-[2.5px] border-ink">{on && <span className="size-4.5 rounded-full" style={{ background: color }} />}</span>{name}{note && <span className="font-normal tracking-normal text-soft tabular-nums">{note}</span>}{share !== null && <span className="figure text-base" style={{ color }}>{Math.round(share * 100)}%</span>}<span className="figure ml-auto text-xl whitespace-nowrap normal-case">{value}</span></span>
-        <span className="relative mt-1 block h-7" aria-hidden><span className="absolute inset-x-0 inset-y-1 rounded-md hatch" />{share !== null && <span className="absolute inset-y-1 left-0 rounded-md" style={{ width: `${share * 100}%`, background: color }} />}{range && <span className="absolute inset-y-0 border-x-2 border-dashed border-ink/80 bg-ink/20" style={{ left: `min(${range[0] * 100}%, 100% - 8px)`, width: `max(8px, ${(range[1] - range[0]) * 100}%)` }} />}</span>
+        <Track className="mt-1" share={share} range={range} color={color} />
         {range && <span className="sr-only">üblich {Math.round(range[0] * 100)} bis {Math.round(range[1] * 100)} Prozent</span>}
       </button>
     </li>

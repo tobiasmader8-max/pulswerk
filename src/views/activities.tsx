@@ -7,6 +7,7 @@ import { dayKey, type DayKey, type Profile, type Workout } from "../lib/model";
 import { nameOf, SPORTS, sportOf } from "../lib/sports";
 import { LineChart, Route, zoneSteps } from "../ui/charts";
 import { Card, Empty, Events, primary, quiet, secondary, Section, SportIcon } from "../ui/parts";
+import { RangeKey, Track, typical } from "../ui/sheet";
 import { Zones } from "./strain";
 
 export function Activities({ days, go, recording }: { days: Map<DayKey, Day>; go: (to: string) => void; recording: boolean }) {
@@ -42,7 +43,7 @@ export function Start({ back, begin }: { back: () => void; begin: (sport: string
 
 export const Back = ({ onClick }: { onClick: () => void }) => <button type="button" className="-ml-2 inline-flex min-h-11 items-center gap-1 pr-3 text-soft" onClick={onClick}><ChevronLeft className="size-5" aria-hidden />Zurück</button>;
 
-export function Detail({ item, profile, back, remove, change }: { item: Day["workouts"][number]; profile: Profile; back: () => void; remove?: () => void; change: (w: Workout) => void }) {
+export function Detail({ item, days, profile, back, remove, change }: { item: Day["workouts"][number]; days: Map<DayKey, Day>; profile: Profile; back: () => void; remove?: () => void; change: (w: Workout) => void }) {
   const { workout: w, stats: s } = item, sport = sportOf(w.sport), [sure, setSure] = useState(false);
   const lines = project(w.track, w.pauses, 340, 250, 24), up = climb(w.track), parts = sport.speed === "pace" ? splits(w.track, w.pauses) : [];
   const fastest = Math.min(...parts.filter((p) => p.meters === 1000).map((p) => p.seconds)), slowest = Math.max(...parts.map((p) => p.seconds / p.meters));
@@ -67,15 +68,16 @@ export function Detail({ item, profile, back, remove, change }: { item: Day["wor
         <>
           <Section title="Puls"><LineChart label="Puls während der Aktivität" points={s.hr.map((y, i) => ({ y, label: `nach ${i} min` }))} color="var(--color-strain)" scale={zoneSteps(zoneBounds(profile))} format={(v) => `${num(v)} bpm`} idle={w.strap && s.source === "live" ? "Vom Strap jede Sekunde gemessen" : s.source === "live" ? "Mitgeschrieben während der Aktivität" : "Aus den Minutenwerten des Straps ergänzt"}
             ticks={[0, 0.5, 1].map((p) => { const at = Math.round(p * (s.hr.length - 1)); return { at, text: `${at} min` }; })} /></Section>
-          <Section title="Zeit in Pulszonen"><Zones zones={s.zones} profile={profile} /></Section>
+          <Section title="Zeit in Pulszonen"><Zones zones={s.zones} usual={[...days.values()].flatMap((d) => d.workouts.filter((x) => x.workout.start < w.start && nameOf(x.workout) === nameOf(w) && x.stats.source !== null).map((x) => x.stats.zones)).slice(-30)} profile={profile} /></Section>
         </>
       )}
       {parts.length > 1 && (
         <Section title="Kilometer">
+          {parts.length >= 7 && <p className="mb-3 text-sm text-soft"><RangeKey>Übliches Tempo in dieser Aktivität</RangeKey></p>}
           <ul className="space-y-2">
             {parts.map((p) => { const pace = p.seconds / p.meters; return (
               <li key={p.km} className="grid grid-cols-[3rem_1fr_4rem] items-center gap-3"><span className="text-soft tabular-nums">{p.meters === 1000 ? p.km : num(p.meters / 1000, 2)}</span>
-                <span className="h-3 rounded-sm bg-raised"><span className="block h-full rounded-sm bg-strain" style={{ width: `${Math.max(8, (pace / slowest) * 100)}%`, opacity: p.seconds === fastest ? 1 : 0.6 }} /></span>
+                <Track share={pace / slowest} range={typical(parts.map((x) => x.seconds / x.meters / slowest))} color={p.seconds === fastest ? "var(--color-strain)" : "color-mix(in oklab, var(--color-strain) 60%, var(--color-ground))"} />
                 <span className="figure text-right">{timer(Math.round(pace * 1000))}</span></li>
             ); })}
           </ul>

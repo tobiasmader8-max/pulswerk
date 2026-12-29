@@ -42,7 +42,12 @@ export function limits(id: AgeId): [best: number, worst: number] {
   const y = CURVES[id].map((p) => p[1]);
   return [Math.min(...y), Math.max(...y)];
 }
-function yearsOf(id: AgeId, v: number, p: Profile) {
+/** Ab hier (bei der Schlafdauer: in diesem Bereich) ist ein Wert so günstig, wie er sein sollte. */
+export function goal(id: AgeId, p: Profile): readonly [number, number?] {
+  if (id === "vo2max") return [curve(VO2[p.sex!], p.age!) + 3.5];
+  return ({ sleep: [440, 495], rhythm: [30], steps: [10000], easy: [300], hard: [75], strength: [60], rhr: [50] } as const)[id];
+}
+export function yearsOf(id: AgeId, v: number, p: Profile) {
   if (id !== "vo2max") return curve(CURVES[id], v);
   // Eine Stufe (3,5 ml/kg/min) über dem Üblichen für Alter und Geschlecht zählt 0,7 Jahre.
   return Math.max(-VO2_YEARS, Math.min(VO2_YEARS, ((curve(VO2[p.sex!], p.age!) - v) / 3.5) * 0.7));

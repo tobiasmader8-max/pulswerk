@@ -1,4 +1,4 @@
-import { Activity, HeartPulse, House, Menu, Plus, Square, X, type LucideIcon } from "lucide-react";
+import { Activity, HeartPulse, Hourglass, House, Plus, Square, X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadKey, parseKey } from "./key";
 import { deleteWorkout, loadData, saveJournal, saveWorkout } from "./lib/db";
@@ -24,11 +24,11 @@ import { RecoveryView } from "./views/recovery";
 import { SleepView } from "./views/sleep";
 import { StrainView } from "./views/strain";
 
-const TABS: [string, string, LucideIcon][] = [["", "Übersicht", House], ["gesundheit", "Gesundheit", HeartPulse], ["aktivitaeten", "Aktivitäten", Activity], ["mehr", "Mehr", Menu]];
+const TABS: [string, string, LucideIcon][] = [["", "Übersicht", House], ["gesundheit", "Gesundheit", HeartPulse], ["aktivitaeten", "Aktivitäten", Activity], ["alter", "Körperalter", Hourglass]];
 const DETAILS = [["", "Übersicht"], ["schlaf", "Schlaf"], ["erholung", "Erholung"], ["belastung", "Belastung"]] as const;
 const DAY_VIEWS = ["", "schlaf", "erholung", "belastung", "gesundheit", "stress", "wert", "alter"];
 /** Zu welchem Bereich der unteren Leiste eine Ansicht gehört. */
-const HOME_OF: Record<string, string> = { schlaf: "", erholung: "", belastung: "", stress: "", tagebuch: "", plan: "", wert: "gesundheit", alter: "gesundheit", start: "aktivitaeten", nachtragen: "aktivitaeten", training: "aktivitaeten" };
+const HOME_OF: Record<string, string> = { schlaf: "", erholung: "", belastung: "", stress: "", tagebuch: "", plan: "", wert: "gesundheit", start: "aktivitaeten", nachtragen: "aktivitaeten", training: "aktivitaeten" };
 const DEMO = "pulswerk.beispiel";
 const route = () => location.hash.replace(/^#\/?/, "");
 const go = (to: string) => { location.hash = `/${to}`; };
@@ -125,9 +125,9 @@ export function App() {
             {name === "" && <Home day={current} days={days} data={shown!} profile={profile} today={current.key === today} go={go} />}
             {name === "schlaf" && <SleepView day={current} days={days} data={shown!} today={current.key === today} />}
             {name === "erholung" && <RecoveryView day={current} days={days} data={shown!} today={current.key === today} />}
-            {name === "belastung" && <StrainView day={current} days={days} data={shown!} profile={profile} setProfile={changeProfile} go={go} today={current.key === today} />}
-            {name === "alter" && <AgeView day={current} days={days} profile={profile} go={go} back={() => window.history.back()} />}
-            {name === "gesundheit" && <Health day={current} days={days} profile={profile} go={go} />}
+            {name === "belastung" && <StrainView day={current} days={days} data={shown!} profile={profile} go={go} today={current.key === today} />}
+            {name === "alter" && <AgeView day={current} days={days} profile={profile} go={go} />}
+            {name === "gesundheit" && <Health day={current} days={days} go={go} />}
             {name === "stress" && <StressView day={current} days={days} data={shown!} today={current.key === today} back={back("")} />}
             {name === "wert" && id in METRICS && <Metric key={id} id={id as MetricId} day={current} days={days} back={() => window.history.back()} />}
           </>
@@ -137,7 +137,7 @@ export function App() {
         {name === "nachtragen" && <AddPast back={() => window.history.back()} save={(w) => void keep(w)} />}
         {name === "aktivitaeten" && <Activities days={days} go={go} recording={!!rec} />}
         {name === "start" && <Start back={() => window.history.back()} begin={(sport) => { setDraft(null); recorder.start(sport); location.replace("#/aufnahme"); }} />}
-        {name === "training" && shown && (item ? <Detail key={id} item={item} profile={profile} change={(w) => void saveWorkout(w).then(reload)} back={() => go("aktivitaeten")} remove={id.startsWith("demo-") ? undefined : () => void deleteWorkout(id).then(reload).then(() => go("aktivitaeten"))} /> : <p className="mt-6 text-soft">Diese Aktivität gibt es nicht mehr.</p>)}
+        {name === "training" && shown && (item ? <Detail key={id} item={item} days={days} profile={profile} change={(w) => void saveWorkout(w).then(reload)} back={() => go("aktivitaeten")} remove={id.startsWith("demo-") ? undefined : () => void deleteWorkout(id).then(reload).then(() => go("aktivitaeten"))} /> : <p className="mt-6 text-soft">Diese Aktivität gibt es nicht mehr.</p>)}
         {name === "mehr" && <More days={days} strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={changeProfile} demo={demo} setDemo={setDemo} reload={reload} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
       </main>
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 bg-linear-to-t from-ground via-ground/85 to-transparent px-3 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">

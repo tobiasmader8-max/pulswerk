@@ -1,12 +1,12 @@
 import { ChevronRight } from "lucide-react";
 import { useId } from "react";
-import { AGE_NIGHTS, bodyAge, limits, type AgeId, type BodyAge } from "../lib/age";
+import { AGE_NIGHTS, bodyAge, goal, limits, yearsOf, type AgeId, type BodyAge } from "../lib/age";
 import { dateShort, hours, num } from "../lib/format";
 import type { Day } from "../lib/metrics";
 import { shiftDay, type DayKey, type Profile } from "../lib/model";
 import { LineChart } from "../ui/charts";
 import { Card, Insight, primary, Section } from "../ui/parts";
-import { Back } from "./activities";
+import { RangeKey, Track } from "../ui/sheet";
 
 type Mood = "jung" | "alt" | "leer";
 const TONES: Record<Mood, [string, string, string]> = { jung: ["#1fe08f", "#12b5a6", "#c9ff7a"], alt: ["#ff8a3d", "#ff4d5e", "#ffd45c"], leer: ["#7f8c93", "#55626a", "#b5bfc4"] };
@@ -47,11 +47,9 @@ function Pace({ pace }: { pace: number | null }) {
   return (
     <section className="mt-8 rounded-2xl bg-panel p-4">
       <div className="flex items-baseline justify-between"><h2 className="text-sm caps">Alterungsfaktor</h2><p className="figure text-3xl">{pace === null ? "–" : factor(pace)}</p></div>
-      <div className="relative mt-5 h-9" aria-hidden>
-        <div className="flex h-full items-end justify-between">{Array.from({ length: 41 }, (_, i) => <span key={i} className={`w-0.5 rounded-full ${i % 10 === 0 ? "h-6" : "h-3.5"}`} style={{ background: at === null ? "var(--color-line)" : `color-mix(in oklab, ${TONES.alt[0]} ${(i / 40) * 100}%, ${TONES.jung[0]})` }} />)}</div>
-        {at !== null && <span className="absolute inset-y-0 w-1.5 -translate-x-1/2 rounded-full bg-ink ring-4 ring-ground" style={{ left: `${at}%` }} />}
-      </div>
+      <Track className="mt-4" share={at === null ? null : at / 100} range={[0, 0.5]} color={pace !== null && pace <= 1 ? "var(--color-gut)" : "var(--color-warm)"} />
       <div className="figure relative mt-2 h-5 text-sm text-soft">{[-1, 0, 1, 2, 3].map((v) => <span key={v} className={`absolute ${v === -1 ? "" : v === 3 ? "-translate-x-full" : "-translate-x-1/2"}`} style={{ left: `${(v + 1) * 25}%` }}>{factor(v)}</span>)}</div>
+      <p className="mt-3 text-sm text-soft"><RangeKey>Hier sollte er liegen</RangeKey></p>
       <p className="mt-3 text-soft">{pace === null ? "Kommt, sobald außer den letzten 30 Tagen noch zwei Wochen davor mit Schlaf erfasst sind." : `${paceText(pace)}. Verglichen sind deine letzten 30 Tage mit den letzten sechs Monaten.`}</p>
     </section>
   );
@@ -69,25 +67,28 @@ const FACTS: Record<AgeId, { name: string; unit: string; format: (v: number) => 
   rhr: { name: "Ruhepuls", unit: "bpm", format: (v) => num(v), missing: "Braucht sieben Nächte" },
 };
 
-function Factors({ age }: { age: BodyAge }) {
+function goalText(id: AgeId, p: Profile) {
+  const m = FACTS[id], [a, b] = goal(id, p);
+  return `${b !== undefined ? `${m.format(a)} bis ${m.format(b)}` : id === "rhr" ? `bis ${m.format(a)}` : id === "rhythm" ? `unter ${m.format(a)}` : `ab ${m.format(a)}`}${m.unit && ` ${m.unit}`}`;
+}
+
+function Factors({ age, profile }: { age: BodyAge; profile: Profile }) {
   return (
     <>
-      <p className="mt-8 flex justify-center gap-6 text-sm text-soft"><span className="flex items-center gap-2"><span className="size-3.5 rounded-full bg-ink" />6 Monate</span><span className="flex items-center gap-2"><span className="size-3.5 rounded-full border-2 border-ink bg-ground" />30 Tage</span></p>
+      <p className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-soft"><RangeKey>Hier sollte es liegen</RangeKey><span className="flex items-center gap-2"><span className="h-4 w-6 rounded-sm bg-gut" />6 Monate</span><span className="flex items-center gap-2"><span className="h-5 w-1 rounded-full bg-ink" />30 Tage</span></p>
       {GROUPS.map(([title, ids]) => (
         <Section key={title} title={title}>
           <ul className="space-y-2">
             {ids.map((id) => {
-              const f = age.factors.find((x) => x.id === id)!, m = FACTS[id], [best, worst] = limits(id), at = (y: number) => 3 + ((worst - y) / (worst - best)) * 94;
+              const f = age.factors.find((x) => x.id === id)!, m = FACTS[id], [best, worst] = limits(id), at = (y: number) => (worst - y) / (worst - best);
               return (
                 <li key={id} className="rounded-2xl bg-panel p-4">
                   <div className="flex items-start justify-between gap-3"><h3 className="text-sm caps">{m.name}</h3>{f.years !== null && <span className="figure shrink-0" style={{ color: Math.abs(f.years) < 0.05 ? "var(--color-soft)" : f.years < 0 ? "var(--color-gut)" : "var(--color-warm)" }}>{Math.abs(f.years) < 0.05 ? "" : f.years > 0 ? "+" : "−"}{num(Math.abs(f.years), 1)} Jahre</span>}</div>
                   {f.years === null ? <p className="mt-1 text-soft">{m.missing}</p> : (
                     <>
-                      <div className="relative mt-4 h-2.5 rounded-full bg-linear-to-r from-[#ff8a3d] via-[#ffd45c] to-[#1fe08f]" aria-hidden>
-                        {f.recent !== null && <span className="absolute top-1/2 size-5 -translate-1/2 rounded-full border-3 border-ink bg-ground" style={{ left: `${at(f.recent)}%` }} />}
-                        <span className="absolute top-1/2 size-3.5 -translate-1/2 rounded-full bg-ink ring-2 ring-ground" style={{ left: `${at(f.years)}%` }} />
-                      </div>
-                      <p className="mt-4 flex justify-between text-sm text-soft"><span>6 Monate <b className="figure ml-1 text-lg text-ink">{m.format(f.long!)}</b> {m.unit}</span>{f.short !== null && <span>30 Tage <b className="figure ml-1 text-lg text-ink">{m.format(f.short)}</b> {m.unit}</span>}</p>
+                      <Track className="mt-3" share={at(f.years)} mark={f.recent === null ? null : at(f.recent)} range={[at(Math.max(...goal(id, profile).map((v) => yearsOf(id, v!, profile)))), 1]} color={f.years < 0.05 ? "var(--color-gut)" : "var(--color-warm)"} />
+                      <p className="mt-2 flex justify-between text-sm text-soft"><span>6 Monate <b className="figure ml-1 text-lg text-ink">{m.format(f.long!)}</b> {m.unit}</span>{f.short !== null && <span className="text-right">30 Tage <b className="figure ml-1 text-lg text-ink">{m.format(f.short)}</b> {m.unit}</span>}</p>
+                      <p className="mt-1 text-sm text-soft">Ideal: {goalText(id, profile)}</p>
                     </>
                   )}
                 </li>
@@ -106,13 +107,12 @@ function advice(a: BodyAge) {
   return { sleep: "Am meisten bringt dir gerade mehr Schlaf, ideal sind 7:30 bis 8 Stunden.", rhythm: "Am meisten bringen dir gerade feste Zeiten beim Einschlafen und Aufstehen.", steps: "Am meisten bringen dir gerade mehr Schritte, ideal ab 10.000 am Tag.", easy: "Am meisten bringt dir gerade ruhige Bewegung in Zone 1 bis 3, ideal ab fünf Stunden pro Woche.", hard: "Am meisten bringen dir gerade kurze harte Einheiten in Zone 4 und 5, ideal ab 75 Minuten pro Woche.", strength: "Am meisten bringt dir gerade Krafttraining, ideal ab einer Stunde pro Woche. Es zählt, wenn die Aktivität als Kraft eingetragen ist.", rhr: "", vo2max: "" }[open.id];
 }
 
-export function AgeView({ day, days, profile, go, back }: { day: Day; days: Map<DayKey, Day>; profile: Profile; go: (to: string) => void; back: () => void }) {
+export function AgeView({ day, days, profile, go }: { day: Day; days: Map<DayKey, Day>; profile: Profile; go: (to: string) => void }) {
   const a = bodyAge(days, day.key, profile), mood = moodOf(a);
   const history = Array.from({ length: 13 }, (_, i) => shiftDay(day.key, (i - 12) * 7)).map((key) => ({ label: `Am ${dateShort(key)}`, key, y: bodyAge(days, key, profile).age })), known = history.filter((h) => h.y !== null);
   return (
     <>
-      <div className="mt-3"><Back onClick={back} /></div>
-      <h1 className="mt-2 text-center text-xl caps">Körperalter</h1>
+      <h1 className="mt-6 text-center text-xl caps">Körperalter</h1>
       <div className="relative mx-auto mt-3 grid aspect-square w-full max-w-88 place-items-center">
         <Orb mood={mood} className="absolute inset-0 size-full" />
         <div className="relative w-1/2 text-center">
@@ -128,7 +128,7 @@ export function AgeView({ day, days, profile, go, back }: { day: Day; days: Map<
       {a.delta !== null && <Pace pace={a.pace} />}
       {a.delta !== null && <Insight title="Dein größter Hebel">{advice(a)}</Insight>}
       {known.length > 1 && <Card className="mt-6" title="Verlauf"><LineChart points={history} color={TONES[mood][0]} usual={profile.age!} ticks={[history[0], history[6], history[12]].map((h, i) => ({ at: i * 6, text: dateShort(h.key) }))} dots label="Körperalter je Woche" format={(v) => `${num(v, 1)} Jahre`} idle="Je Woche, gestrichelt dein echtes Alter" /></Card>}
-      <Factors age={a} />
+      <Factors age={a} profile={profile} />
       <details className="mt-8 rounded-2xl bg-panel p-4 text-soft"><summary className="cursor-pointer font-medium text-ink">So wird gerechnet</summary>
         <p className="mt-3">Jeder Wert der letzten sechs Monate, oder der Zeit seit deinem ersten Abruf, zählt ein paar Zehntel bis wenige Jahre zu deinem Alter dazu oder zieht sie ab. Fehlt ein Wert, bleibt er außen vor. Muskelmasse, die Whoop auch nutzt, misst der Strap nicht.</p>
         <p className="mt-2">Der Alterungsfaktor zeigt, wie schnell sich dein Körperalter ändert, wenn du so weitermachst wie in den letzten 30 Tagen. Bei 1,0x altert es mit der Zeit, bei 0 bleibt es stehen, darunter sinkt es.</p>

@@ -114,20 +114,4 @@ export function Insight({ title, children }: { title: string; children: ReactNod
   return <div className="mt-8"><h2 className="flex items-center gap-2.5 caps"><span className="grid size-8 place-items-center rounded-full border-2"><Mark className="size-4" /></span>{title}</h2><p className="mt-2 text-lg leading-snug text-pretty text-soft">{children}</p></div>;
 }
 
-/** Eine Zeile mit Wert und dem, was üblich ist. */
-export function Row({ name, value, unit, note, meter, color = "var(--color-ink)" }: { name: string; value: string; unit?: string; note?: string; meter?: number; color?: string }) {
-  return (
-    <li className="py-3.5">
-      <div className="flex items-baseline justify-between gap-4">
-        <span className="text-sm caps">{name}</span>
-        <span className="figure text-xl whitespace-nowrap">{value}{unit && value !== "–" && <span className="ml-1 text-sm font-normal text-soft">{unit}</span>}</span>
-      </div>
-      {note && <p className="mt-0.5 text-sm text-soft">{note}</p>}
-      {meter !== undefined && (
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full" style={{ width: `${meter}%`, background: color }} /></div>
-      )}
-    </li>
-  );
-}
-export const List = ({ children }: { children: ReactNode }) => <ul className="divide-y divide-line rounded-2xl bg-panel px-4 py-1">{children}</ul>;
 export const Empty = ({ children }: { children: ReactNode }) => <p className="rounded-2xl bg-panel p-4 text-soft">{children}</p>;

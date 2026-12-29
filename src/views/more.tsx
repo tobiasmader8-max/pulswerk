@@ -7,6 +7,7 @@ import { forgetKey, loadKey, parseKey, saveKey } from "../key";
 import { forgetStrap, hasBluetooth, IN_APP } from "../platform";
 import { primary, quiet, secondary, Section } from "../ui/parts";
 import type { Step, StepId, useStrap } from "../use-strap";
+import { ZoneSettings } from "./zones";
 
 const BLUEFY = "https://apps.apple.com/de/app/id1492822055";
 const KEY_GUIDE = "https://gadgetbridge.org/basics/pairing/huami-xiaomi-server/#on-a-computer";
@@ -85,6 +86,7 @@ export function More({ days, strap, syncing, sync, profile, setProfile, demo, se
       )}
 
       <ProfileForm profile={profile} setProfile={setProfile} />
+      <ZoneSettings profile={profile} setProfile={setProfile} />
       <DataTools demo={demo} setDemo={setDemo} reload={reload} />
 
       <Section title="Werte vergleichen">

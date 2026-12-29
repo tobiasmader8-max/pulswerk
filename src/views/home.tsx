@@ -1,9 +1,10 @@
-import { Activity, BedDouble, Check, ChevronDown, ChevronRight, Droplets, Footprints, HeartPulse, Plus, Sunrise, Sunset, Sun, Thermometer, Timer, Wind, type LucideIcon } from "lucide-react";
+import { Activity, BedDouble, Check, ChevronDown, ChevronRight, Droplets, Footprints, HeartPulse, Plus, Settings, Sunrise, Sunset, Sun, Thermometer, Timer, Wind, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { clock, hours, num, shortDay } from "../lib/format";
-import { bandOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, tonight, vitals, type Day, type StressBand } from "../lib/metrics";
+import { bandOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, tonight, vitals, weekOf, type Day, type StressBand } from "../lib/metrics";
 import { shiftDay, type Data, type DayKey, type Profile } from "../lib/model";
 import { Arrow, Card, Events, Ring, scores, secondary, Section, Stat } from "../ui/parts";
+import { RangeKey, Track } from "../ui/sheet";
 import { average } from "../ui/trend";
 import { AgeCard } from "./age";
 
@@ -113,12 +114,15 @@ export function Home({ day, days, data, profile, today, go }: { day: Day; days: 
       <Section title="Mein Plan">
         <Card title="Wochenziele" onClick={() => go("plan")}>
           <p className="text-sm text-soft caps"><span className="figure mr-1 text-xl text-ink">{Math.round(plan.share * 100)}%</span>geschafft</p>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full bg-gut" style={{ width: `${plan.share * 100}%` }} /></div>
+          <Track className="mt-2" share={plan.share} range={[weekOf(day.key).indexOf(day.key) / 7, (weekOf(day.key).indexOf(day.key) + 1) / 7]} color="var(--color-gut)" />
+          <p className="mt-2 text-sm text-soft"><RangeKey>{today ? "Hier solltest du heute stehen" : "Soll an diesem Tag"}</RangeKey></p>
           <PlanList plan={plan.parts} goals={profile.plan} />
         </Card>
       </Section>
 
       <Section title="Meine Werte"><div className="space-y-2">{(Object.keys(METRICS) as MetricId[]).map((id) => <MetricRow key={id} id={id} day={day} days={days} go={go} />)}</div><p className="mt-3 text-sm text-soft">Darunter steht jeweils dein Schnitt der letzten 30 Tage.</p></Section>
+
+      <button type="button" className="mt-8 flex min-h-14 w-full items-center gap-3 rounded-2xl bg-panel px-4 text-left active:opacity-80" onClick={() => go("mehr")}><Settings className="size-5 text-soft" aria-hidden /><span className="flex-1 font-medium">Strap, Profil und Daten</span><ChevronRight className="size-5 text-soft" aria-hidden /></button>
     </>
   );
 }
