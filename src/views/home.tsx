@@ -7,7 +7,8 @@ import { shiftDay, type Data, type DayKey, type Profile } from "../lib/model";
 import { Arrow, Card, Events, Ring, button, scores, Section, Stat } from "../ui/parts";
 import { RangeKey, Track, vitalLook } from "../ui/sheet";
 import { average } from "../ui/trend";
-import { NightReading, WorkoutReading } from "./readings";
+import { Stack } from "../ui/stack";
+import { ReadingStack } from "./readings";
 
 export const STRESS_COLOR: Record<StressBand, string> = { niedrig: "var(--color-sleep)", mittel: "var(--color-gut)", hoch: "var(--color-warm)" };
 export const before = (days: Map<DayKey, Day>, key: DayKey, count: number) => Array.from({ length: count }, (_, i) => days.get(shiftDay(key, i - count))).filter((d) => d !== undefined);
@@ -65,7 +66,7 @@ export function Home({ day, days, data, profile, today, demo, go }: { demo: bool
     o.observe(el);
     return () => o.disconnect();
   }, []);
-  const three = scores(day), read = seen[day.key] ?? [], cards = insights(day, days, today).filter((c) => !read.includes(c.title)), card = cards[0];
+  const three = scores(day), read = seen[day.key] ?? [], cards = insights(day, days, today).filter((c) => !read.includes(c.title));
   const checks = vitalsOf(day, days), known = checks.filter((v) => v.state), fine = known.filter((v) => v.state !== "auffällig").length;
   const stress = stressOf(day, data), stressValue = today ? stress.now?.value ?? null : average(stress.points), band = stressValue === null ? null : stressBand(stressValue);
   const plan = planProgress(days, day.key, goalsOf(profile)), r = day.recovery?.score ?? null;
@@ -87,14 +88,14 @@ export function Home({ day, days, data, profile, today, demo, go }: { demo: bool
         ))}
       </div>
 
-      {card && (
-        <div className="mt-7 flex items-start gap-3 rounded-2xl bg-panel p-4">
+      <Stack key={day.key} className="mt-7" items={cards.map((card) => ({ id: card.title, node: (
+        <div className="flex items-start gap-3 rounded-2xl bg-panel p-4">
           <button type="button" className="flex-1 text-left" onClick={() => go(card.to)}><span className="block text-lg font-medium">{card.title}</span><span className="block text-lg leading-snug text-pretty text-soft">{card.text}</span></button>
           <button type="button" className="grid min-h-14 w-11 shrink-0 place-items-center rounded-xl bg-raised py-1.5" aria-label={`Gelesen, noch ${cards.length}`} onClick={() => { const next = { ...seen, [day.key]: [...read, card.title] }; setSeen(next); saveRead(next); }}><Check className="size-5" strokeWidth={3} /><span className="figure text-sm text-soft">{cards.length}</span></button>
         </div>
-      )}
+      ) }))} />
 
-      <div className={`${card ? "mt-3" : "mt-7"} grid grid-cols-2 gap-3`}>
+      <div className={`${cards.length ? "mt-3" : "mt-7"} grid grid-cols-2 gap-3`}>
         <Tile title="Gesundheits&shy;monitor" onClick={() => go("gesundheit")} badge={known.length ? (fine === known.length ? <Check className="size-5" strokeWidth={3} /> : known.length - fine) : "–"} color={!known.length ? "var(--color-soft)" : fine === known.length ? "var(--color-gut)" : "var(--color-warm)"} head={!known.length ? "Lernt noch" : fine === known.length ? "Im Bereich" : "Auffällig"} note={known.length ? `${fine}/${known.length} Werte` : "Ab 7 Nächten"} />
         <Tile title="Stress&shy;monitor" onClick={() => go("stress")} badge={stressValue === null ? "–" : num(stressValue, 1)} color={band ? STRESS_COLOR[band] : "var(--color-soft)"} head={band ?? "Kein Wert"} note={today && stress.now ? clock(stress.now.time) : band ? "Schnitt" : "Nicht gemessen"} />
       </div>
@@ -104,8 +105,7 @@ export function Home({ day, days, data, profile, today, demo, go }: { demo: bool
         <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" className={soft} onClick={() => go("nachtragen")}><Plus className="size-4" aria-hidden />Nachtragen</button><button type="button" className={soft} onClick={() => go("start")}><Timer className="size-4" aria-hidden />Starten</button></div>
       </Card>
 
-      {today && latest && <WorkoutReading item={latest} check days={days} data={data} profile={profile} demo={demo} go={go} />}
-      {today && <NightReading day={day} days={days} data={data} profile={profile} demo={demo} go={go} />}
+      {today && <ReadingStack day={day} latest={latest} days={days} data={data} profile={profile} demo={demo} go={go} />}
 
       {today && <button type="button" className="mt-3 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-panel px-4 py-2 text-left active:opacity-80" onClick={() => go("coach")}><MessageCircle className="size-6 text-soft" aria-hidden /><span className="flex-1"><span className="block text-sm caps">Coach</span><span className="block text-soft">Frag etwas zu deinen Werten</span></span><ChevronRight className="size-5 text-soft" aria-hidden /></button>}
 
