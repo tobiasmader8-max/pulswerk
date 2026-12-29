@@ -2,10 +2,10 @@ import { num, hours } from "../lib/format";
 import { bandOf, NIGHTS_NEEDED, type Contributor, type Day, type Factor } from "../lib/metrics";
 import type { DayKey } from "../lib/model";
 import { BarChart, LineChart } from "../ui/charts";
-import { BAND_COLOR, BAND_TEXT, Empty, List, Ring, Row, Section } from "../ui/parts";
+import { BAND_COLOR, Empty, Insight, List, Ring, Row, Section } from "../ui/parts";
 import { average, Trend } from "../ui/trend";
 
-const NAME: Record<Factor, string> = { hrv: "HRV", rhr: "Ruhepuls", sleep: "Schlaf", balance: "Schlafmangel", temperature: "Hauttemperatur", breath: "Atemfrequenz", load: "Belastung am Vortag", spo2: "Blutsauerstoff" };
+const NAME: Record<Factor, string> = { hrv: "HRV", rhr: "Ruhepuls", sleep: "Schlafqualität", balance: "Schlafmangel", temperature: "Hauttemperatur", breath: "Atemfrequenz", load: "Belastung am Vortag", spo2: "Blutsauerstoff" };
 function show(c: Contributor): { value: string; unit?: string; note: string } {
   const usual = (text: string) => `Üblich ${text}`;
   switch (c.factor) {
@@ -24,14 +24,15 @@ export function RecoveryView({ day, days }: { day: Day; days: Map<DayKey, Day> }
   const r = day.recovery, score = r?.score ?? null, band = score === null ? null : bandOf(score);
   return (
     <>
-      <div className="mt-4">
-        <Ring share={score === null ? null : score / 100} color={band ? BAND_COLOR[band] : "var(--color-field)"} size={232} width={16} label={`Erholung ${score ?? "ohne Wert"} Prozent`}>
-          <span className="figure text-7xl leading-none">{score ?? "–"}{score !== null && <span className="text-3xl text-soft">%</span>}</span>
-          {band && <span className="mt-1 font-medium text-soft">{BAND_TEXT[band]}</span>}
+      <h1 className="mt-9 mb-4 text-center text-lg caps">Erholung</h1>
+      <div>
+        <Ring share={score === null ? null : score / 100} color={band ? BAND_COLOR[band] : "var(--color-field)"} size={232} width={15} label={`Erholung ${score ?? "ohne Wert"} Prozent`}>
+          <span className="figure text-7xl leading-none">{score ?? "–"}{score !== null && <span className="text-4xl">%</span>}</span>
         </Ring>
       </div>
-      {!r && <Empty>Für diese Nacht liegen keine Schlafdaten vor. Ohne sie gibt es keinen Erholungswert.</Empty>}
-      {r && score === null && <Empty>{r.nights < NIGHTS_NEEDED ? `Die Erholung vergleicht dich mit dir selbst. Dafür braucht Pulswerk ${NIGHTS_NEEDED} Nächte mit HRV und Puls, bisher sind es ${r.nights}.` : "In dieser Nacht fehlten HRV oder Puls. Saß der Strap fest genug?"}</Empty>}
+      {band && <Insight title={{ gut: "Gut erholt", mittel: "Teilweise erholt", niedrig: "Wenig erholt" }[band]}>{{ gut: "Dein Körper ist bereit. Heute ist ein guter Tag für ein hartes Training.", mittel: "Dein Körper arbeitet normal. Ein mittleres Training passt gut.", niedrig: "Dein Körper braucht Ruhe. Halte es heute locker und schlaf früh." }[band]}</Insight>}
+      {!r && <div className="mt-6"><Empty>Für diese Nacht liegen keine Schlafdaten vor. Ohne sie gibt es keinen Erholungswert.</Empty></div>}
+      {r && score === null && <div className="mt-6"><Empty>{r.nights < NIGHTS_NEEDED ? `Die Erholung vergleicht dich mit dir selbst. Dafür braucht Pulswerk ${NIGHTS_NEEDED} Nächte mit HRV und Puls, bisher sind es ${r.nights}.` : "In dieser Nacht fehlten HRV oder Puls. Saß der Strap fest genug?"}</Empty></div>}
 
       {r && r.contributors.length > 0 && (
         <Section title="Was den Wert bestimmt">
@@ -42,6 +43,7 @@ export function RecoveryView({ day, days }: { day: Day; days: Map<DayKey, Day> }
         </Section>
       )}
 
+      <Section title="Verlauf"><span /></Section>
       <Trend title="Erholung" days={days} day={day.key}>
         {(list) => {
           const avg = average(list.map((l) => l.day?.recovery?.score));
@@ -59,6 +61,6 @@ function Vital({ list, pick, unit, name }: { list: { tick: string; label: string
   const points = list.map((l) => ({ label: l.label, y: (l.day && pick(l.day)) ?? null })), avg = average(points.map((p) => p.y));
   if (avg === null) return <Empty>In diesem Zeitraum gibt es keine Werte.</Empty>;
   const every = Math.ceil(list.length / 7);
-  return <LineChart label={`${name} der letzten Tage`} points={points} color="var(--color-ink)" dots usual={avg} format={(v) => `${num(v)} ${unit}`} idle={`Im Schnitt ${num(avg)} ${unit}, gestrichelt`}
+  return <LineChart label={`${name} der letzten Tage`} points={points} color="var(--color-gut)" dots usual={avg} format={(v) => `${num(v)} ${unit}`} idle={`Im Schnitt ${num(avg)} ${unit}, gestrichelt`}
     ticks={list.flatMap((l, i) => ((list.length - 1 - i) % every ? [] : [{ at: i, text: l.tick }]))} />;
 }

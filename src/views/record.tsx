@@ -35,7 +35,7 @@ export function Record({ rec, bpm, connected, profile, finish, discard, connect 
       <div className="mt-2 flex items-center justify-between gap-3"><h1 className="flex items-center gap-2 text-lg font-semibold"><SportIcon sport={d.sport} />{sport.name}</h1>{paused && <p className="rounded-md bg-mittel px-2 py-0.5 text-sm font-semibold text-ground">Pause</p>}</div>
       <p className="figure mt-4 text-center text-8xl leading-none" role="timer">{timer(active)}</p>
 
-      <div className="mt-6 rounded-xl bg-panel p-4">
+      <div className="mt-6 rounded-2xl bg-panel p-4">
         <div className="flex items-end justify-between">
           <p className="figure text-6xl leading-none">{bpm ?? "–"}<span className="ml-2 text-lg font-normal text-soft">bpm</span></p>
           <p className="flex items-center gap-1.5 text-soft"><Heart className="size-4" aria-hidden />{bpm === null ? (connected ? "Warte auf Puls" : "Nicht verbunden") : zone ? `Zone ${zone}` : "Unter Zone 1"}</p>
@@ -62,12 +62,12 @@ export function Record({ rec, bpm, connected, profile, finish, discard, connect 
         {paused ? (
           <>
             <div className="grid grid-cols-2 gap-3">
-              <button type="button" className={`${secondary} min-h-16 text-lg`} onClick={() => recorder.resume()}><Play className="size-5 fill-current" aria-hidden />Weiter</button>
-              <button type="button" className={`${primary} min-h-16 text-lg`} onClick={finish}><Square className="size-4 fill-current" aria-hidden />Speichern</button>
+              <button type="button" className={`${secondary} min-h-16 text-base`} onClick={() => recorder.resume()}><Play className="size-5 fill-current" aria-hidden />Weiter</button>
+              <button type="button" className={`${primary} min-h-16 text-base`} onClick={finish}><Square className="size-4 fill-current" aria-hidden />Speichern</button>
             </div>
             <div className="mt-2 text-center"><button type="button" className={`${quiet} ${sure ? "text-bad" : ""}`} onClick={() => (sure ? discard() : setSure(true))}>{sure ? "Wirklich verwerfen? Noch einmal tippen" : "Verwerfen"}</button></div>
           </>
-        ) : <button type="button" className={`${primary} min-h-16 w-full text-lg`} onClick={() => { setSure(false); recorder.pause(); }}><Pause className="size-5 fill-current" aria-hidden />Pause</button>}
+        ) : <button type="button" className={`${primary} min-h-16 w-full text-base`} onClick={() => { setSure(false); recorder.pause(); }}><Pause className="size-5 fill-current" aria-hidden />Pause</button>}
       </div>
     </div>
   );

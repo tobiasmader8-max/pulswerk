@@ -26,7 +26,7 @@ export type Workout = {
 };
 
 /** Ein UTC-Tag Minutenwerte. So bleibt ein Jahr bei 365 statt einer halben Million Einträgen. */
-export type Chunk = { day: number; hr: Uint8Array; steps: Uint8Array; seen: Uint8Array; temp: Int16Array };
+export type Chunk = { day: number; hr: Uint8Array; steps: Uint8Array; seen: Uint8Array; temp: Int16Array; /** Stress plus eins, 0 heißt keine Messung. */ stress: Uint8Array };
 const OFF = 1, WORN = 2;
 
 export class Minutes {
@@ -36,7 +36,7 @@ export class Minutes {
   private cell(t: number): [Chunk, number] {
     const m = Math.floor(t / 60), day = Math.floor(m / 1440);
     let c = this.chunks.get(day);
-    if (!c) this.chunks.set(day, (c = { day, hr: new Uint8Array(1440), steps: new Uint8Array(1440), seen: new Uint8Array(1440), temp: new Int16Array(1440) }));
+    if (!c) this.chunks.set(day, (c = { day, hr: new Uint8Array(1440), steps: new Uint8Array(1440), seen: new Uint8Array(1440), temp: new Int16Array(1440), stress: new Uint8Array(1440) }));
     this.changed.add(day);
     return [c, m - day * 1440];
   }
@@ -48,18 +48,29 @@ export class Minutes {
     const [c, i] = this.cell(t);
     c.temp[i] = Math.round(celsius * 100);
   }
-  private read(t: number, from: "hr" | "steps" | "seen" | "temp") {
+  putStress(t: number, value: number) {
+    const [c, i] = this.cell(t);
+    c.stress[i] = value + 1;
+  }
+  private read(t: number, from: "hr" | "steps" | "seen" | "temp" | "stress") {
     const m = Math.floor(t / 60), day = Math.floor(m / 1440);
     return this.chunks.get(day)?.[from][m - day * 1440] ?? 0;
   }
   hr(t: number): number | null { return this.read(t, "hr") || null; }
   steps(t: number) { return this.read(t, "steps"); }
   worn(t: number) { return this.read(t, "seen") === WORN; }
+  /** 0 bis 100, wie der Strap ihn misst. */
+  stress(t: number): number | null { const v = this.read(t, "stress"); return v ? v - 1 : null; }
   temperature(t: number): number | null { const v = this.read(t, "temp"); return v ? v / 100 : null; }
 }
 
-export type Data = { minutes: Minutes; nights: Night[]; samples: Sample[]; workouts: Workout[] };
-export const emptyData = (): Data => ({ minutes: new Minutes(), nights: [], samples: [], workouts: [] });
+/** Je Tag die angetippten Gewohnheiten. Ein leerer Eintrag heißt: ausgefüllt, nichts davon. */
+export type Journal = Record<DayKey, string[]>;
 
-export type Profile = { age: number | null; weight: number | null; sex: "w" | "m" | null; maxHr: number | null; sleepGoal: number };
-export const DEFAULT_PROFILE: Profile = { age: null, weight: null, sex: null, maxHr: null, sleepGoal: 480 };
+export type Data = { minutes: Minutes; nights: Night[]; samples: Sample[]; workouts: Workout[]; journal: Journal };
+export const emptyData = (): Data => ({ minutes: new Minutes(), nights: [], samples: [], workouts: [], journal: {} });
+
+/** Wochenziele: Schritte und Schlafminuten je Tag, Minuten in Zone 1 bis 3 und Krafteinheiten je Woche. */
+export type Plan = { steps: number; sleep: number; zone: number; strength: number };
+export type Profile = { age: number | null; weight: number | null; sex: "w" | "m" | null; maxHr: number | null; sleepGoal: number; plan: Plan };
+export const DEFAULT_PROFILE: Profile = { age: null, weight: null, sex: null, maxHr: null, sleepGoal: 480, plan: { steps: 8000, sleep: 420, zone: 120, strength: 2 } };

@@ -1,10 +1,12 @@
 # Pulswerk
 
-Liest den Amazfit Helio Strap direkt per Bluetooth aus, im Browser oder als iPhone-App. Zeigt Erholung, Schlaf, Belastung und Vitalwerte und zeichnet Aktivitäten mit dem GPS des Handys auf. Anmeldung und Abruf klappen mit einem echten Helio Strap (Firmware 3.22.0.1). Beispieldaten zeigen alles auch ohne Strap.
+Liest den Amazfit Helio Strap direkt per Bluetooth aus, im Browser oder als iPhone-App. Zeigt Erholung, Schlaf, Belastung und Vitalwerte und zeichnet Aktivitäten mit dem GPS des Handys auf. Anmeldung, Live-Puls, Akku und Abruf klappen mit einem echten Helio Strap (Firmware 3.22.0.1). Beispieldaten zeigen alles auch ohne Strap.
 
 - **Erholung:** Vergleich der Nacht mit deinem eigenen Üblichen, ab 7 Nächten
 - **Schlaf:** Phasen, Effizienz, Schlafmangel, Puls in der Nacht
 - **Belastung:** 0 bis 21 aus Training und Alltag, Pulszonen, Zielbereich
+- **Gesundheit und Stress:** Nachtwerte gegen den üblichen Bereich, Stress je Tag von 0 bis 3
+- **Tagebuch und Wochenplan:** Gewohnheiten antippen, eigene Ziele
 - **Aktivitäten:** starten, pausieren, Strecke, Tempo, Puls, später ansehen
 
 GPS läuft im Browser nur, solange die Seite sichtbar und der Bildschirm an ist. Der Strap hält Minutenwerte nur etwa 43 Stunden, darum täglich abrufen.

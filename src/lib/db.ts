@@ -1,5 +1,5 @@
 import type { Night } from "../strap/history";
-import { dayKey, Minutes, type Chunk, type Data, type Sample, type Workout } from "./model";
+import { dayKey, Minutes, type Chunk, type Data, type Journal, type Sample, type Workout } from "./model";
 
 /** Alles bleibt in der Datenbank dieses Browsers. */
 const NAME = "pulswerk";
@@ -35,20 +35,23 @@ const read = async <T,>(store: Store, query?: IDBKeyRange) => done((await databa
 
 /** So viele Tage hält die App im Arbeitsspeicher. Älteres bleibt gespeichert. */
 const KEEP_DAYS = 120;
+const JOURNAL = "journal";
 
 export async function loadData(now = Date.now() / 1000): Promise<Data> {
   const since = now - KEEP_DAYS * 86400;
-  const [chunks, nights, samples, workouts] = await Promise.all([
+  const [chunks, nights, samples, workouts, journal] = await Promise.all([
     read<Chunk>("minutes", IDBKeyRange.lowerBound(Math.floor(since / 86400))),
     read<{ day: string; night: Night }>("nights", IDBKeyRange.lowerBound(dayKey(since))),
     read<Sample>("samples"),
     read<Workout>("workouts"),
+    getMeta<Journal>(JOURNAL),
   ]);
   return {
-    minutes: new Minutes(new Map(chunks.map((c) => [c.day, c]))),
+    minutes: new Minutes(new Map(chunks.map((c) => [c.day, c.stress ? c : { ...c, stress: new Uint8Array(1440) }]))),
     nights: nights.map((n) => n.night).sort((a, b) => a.end - b.end),
     samples: samples.filter((s) => s.time >= since),
     workouts: workouts.sort((a, b) => b.start - a.start),
+    journal: journal ?? {},
   };
 }
 
@@ -73,11 +76,17 @@ export const getMeta = async <T,>(key: string) => done((await database()).transa
 export const setMeta = (key: string, value: unknown) => change(["meta"], (s) => (value === undefined ? s("meta").delete(key) : s("meta").put(value, key)));
 export const getCursor = (type: number) => getMeta<number>(cursorKey(type));
 
+export async function saveJournal(day: string, tags: string[] | null) {
+  const all = { ...(await getMeta<Journal>(JOURNAL)) };
+  if (tags) all[day] = tags; else delete all[day];
+  await setMeta(JOURNAL, all);
+}
+
 /** Sicherung ohne Schlüssel. */
 export async function exportAll(): Promise<string> {
-  const [minutes, nights, samples, workouts] = await Promise.all([read<Chunk>("minutes"), read("nights"), read("samples"), read("workouts")]);
-  const plain = minutes.map((c) => ({ day: c.day, hr: [...c.hr], steps: [...c.steps], seen: [...c.seen], temp: [...c.temp] }));
-  return JSON.stringify({ app: "pulswerk", version: 1, minutes: plain, nights, samples, workouts });
+  const [minutes, nights, samples, workouts, journal] = await Promise.all([read<Chunk>("minutes"), read("nights"), read("samples"), read("workouts"), getMeta<Journal>(JOURNAL)]);
+  const plain = minutes.map((c) => ({ day: c.day, hr: [...c.hr], steps: [...c.steps], seen: [...c.seen], temp: [...c.temp], stress: [...(c.stress ?? new Uint8Array(1440))] }));
+  return JSON.stringify({ app: "pulswerk", version: 1, minutes: plain, nights, samples, workouts, journal: journal ?? {} });
 }
 
 const isTime = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v > 0;
@@ -85,13 +94,16 @@ export async function importAll(text: string) {
   let b;
   try { b = JSON.parse(text); } catch { throw new Error("Die Datei ist keine Sicherung von Pulswerk."); }
   if (b?.app !== "pulswerk" || b.version !== 1 || ![b.minutes, b.nights, b.samples, b.workouts].every(Array.isArray)) throw new Error("Die Datei ist keine Sicherung von Pulswerk.");
-  const ok = b.minutes.every((c: Chunk) => isTime(c?.day) && [c.hr, c.steps, c.seen, c.temp].every((a) => Array.isArray(a) && a.length === 1440))
+  const ok = b.minutes.every((c: Chunk) => isTime(c?.day) && [c.hr, c.steps, c.seen, c.temp].every((a) => Array.isArray(a) && a.length === 1440) && (c.stress === undefined || (Array.isArray(c.stress) && (c.stress as unknown[]).length === 1440)))
     && b.nights.every((n: { day: string; night: Night }) => typeof n?.day === "string" && isTime(n.night?.start) && isTime(n.night?.end) && Array.isArray(n.night.stages))
     && b.samples.every((s: Sample) => typeof s?.kind === "string" && isTime(s.time) && typeof s.value === "number")
-    && b.workouts.every((w: Workout) => typeof w?.id === "string" && isTime(w.start) && isTime(w.end) && [w.pauses, w.hr, w.track].every(Array.isArray));
+    && b.workouts.every((w: Workout) => typeof w?.id === "string" && isTime(w.start) && isTime(w.end) && [w.pauses, w.hr, w.track].every(Array.isArray))
+    && (b.journal === undefined || (b.journal !== null && typeof b.journal === "object" && Object.values(b.journal).every((v) => Array.isArray(v) && v.every((x) => typeof x === "string"))));
   if (!ok) throw new Error("Die Sicherung ist beschädigt. Es wurde nichts übernommen.");
-  await change(["minutes", "nights", "samples", "workouts"], (s) => {
-    for (const c of b.minutes) s("minutes").put({ day: c.day, hr: Uint8Array.from(c.hr), steps: Uint8Array.from(c.steps), seen: Uint8Array.from(c.seen), temp: Int16Array.from(c.temp) });
+  const journal = { ...b.journal, ...(await getMeta<Journal>(JOURNAL)) };
+  await change(["minutes", "nights", "samples", "workouts", "meta"], (s) => {
+    s("meta").put(journal, JOURNAL);
+    for (const c of b.minutes) s("minutes").put({ day: c.day, hr: Uint8Array.from(c.hr), steps: Uint8Array.from(c.steps), seen: Uint8Array.from(c.seen), temp: Int16Array.from(c.temp), stress: Uint8Array.from(c.stress ?? new Uint8Array(1440)) });
     for (const x of b.nights) s("nights").put(x);
     for (const x of b.samples) s("samples").put(x);
     for (const x of b.workouts) s("workouts").put(x);

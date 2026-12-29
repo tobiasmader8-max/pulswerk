@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { deleteWorkout, exportAll, getCursor, importAll, loadData, saveWorkout } from "../lib/db";
+import { deleteWorkout, exportAll, getCursor, importAll, loadData, saveJournal, saveWorkout } from "../lib/db";
 import { recorder, toWorkout, loadDraft } from "../lib/recorder";
 import { syncAll } from "../lib/sync";
 import { fromHex } from "../strap/bytes";
@@ -20,6 +20,7 @@ describe("Abruf und Speicher", () => {
     const rows = Array.from({ length: 1500 }, (_, i) => minuteRecord(i === 5 ? 255 : 60 + (i % 20), i % 50, i === 5 ? 0x73 : 0x70));
     strap.series[HistoryType.MINUTES] = { from: now - 1505 * 60, rows: [...rows, ...Array.from({ length: 5 }, () => new Uint8Array(8).fill(255))] };
     strap.series[HistoryType.TEMPERATURE] = { from: now - 100 * 60, rows: Array.from({ length: 100 }, (_, i) => temperatureRecord(i ? 33.5 : 12)) };
+    strap.series[HistoryType.STRESS] = { from: now - 100 * 60, rows: Array.from({ length: 100 }, (_, i) => Uint8Array.of(i === 3 ? 255 : i)) };
     strap.records[HistoryType.SLEEP] = [sleepRecord({ time: midnight + 30000, belongs: midnight, stages: [[1410, 1499, 4], [1500, 1859, 5]] })];
     strap.records[HistoryType.HRV] = [40, 50, 60].map((v, i) => hrvRecord(midnight + 600 * i, v));
 
@@ -30,20 +31,31 @@ describe("Abruf und Speicher", () => {
     expect(data.minutes.steps(from + 49 * 60)).toBe(49);
     expect(data.minutes.temperature(now - 99 * 60)).toBe(33.5);
     expect(data.minutes.temperature(now - 100 * 60)).toBeNull();
+    expect([0, 3, 99].map((i) => data.minutes.stress(now - (100 - i) * 60))).toEqual([0, null, 99]);
     expect(data.nights).toHaveLength(1);
     expect(data.samples.map((s) => s.value)).toEqual([40, 50, 60]);
     // Ungeschriebene Minuten am Ende werden beim nächsten Mal noch einmal abgefragt.
     expect(await getCursor(HistoryType.MINUTES)).toBe(from + 1500 * 60);
 
     await syncAll(history, data, (l) => log.push(l), () => {});
-    expect(log.slice(-6)).toEqual(["Schlaf: 0 neu", "HRV: 0 neu", "Atmung: 0 neu", "Sauerstoff: 0 neu", "Puls und Schritte: 0 neu", "Temperatur: 0 neu"]);
+    expect(log.slice(-7)).toEqual(["Schlaf: 0 neu", "HRV: 0 neu", "Atmung: 0 neu", "Sauerstoff: 0 neu", "Puls und Schritte: 0 neu", "Temperatur: 0 neu", "Stress: 0 neu"]);
 
+    await saveJournal("2026-12-01", ["alkohol"]);
     const backup = await exportAll();
+    await saveJournal("2026-12-01", null);
+    await saveJournal("2026-12-02", []);
     expect(backup).not.toContain(TEST_KEY);
     await saveWorkout({ id: "w", sport: "run", start: now - 60, end: now, pauses: [], hr: [], track: [], distance: null });
     await importAll(backup);
     expect((await loadData()).workouts).toHaveLength(1);
     expect((await loadData()).minutes.hr(from)).toBe(60);
+    expect((await loadData()).journal).toEqual({ "2026-12-01": ["alkohol"], "2026-12-02": [] });
+    // Sicherungen der ersten Fassung kennen weder Stress noch Tagebuch.
+    const old = JSON.parse(backup);
+    delete old.journal;
+    for (const c of old.minutes) delete c.stress;
+    await importAll(JSON.stringify(old));
+    expect((await loadData()).minutes.stress(now - 60)).toBeNull();
     await deleteWorkout("w");
     expect((await loadData()).workouts).toHaveLength(0);
     await expect(importAll("{}")).rejects.toThrow("keine Sicherung");

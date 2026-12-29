@@ -1,5 +1,5 @@
 import { DisconnectedError } from "../strap/ble";
-import { HistoryType as T, parseBreath, parseHrv, parseMinutes, parseSleep, parseSpo2, parseTemperature, type History } from "../strap/history";
+import { HistoryType as T, parseBreath, parseHrv, parseMinutes, parseSleep, parseSpo2, parseStress, parseTemperature, type History } from "../strap/history";
 import type { Log } from "../strap/session";
 import { errorDetail } from "../errors";
 import { getCursor, saveMinutes, saveNights, saveSamples } from "./db";
@@ -52,6 +52,12 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
     const list = await history.series(T.TEMPERATURE, since, parseTemperature);
     for (const m of list) data.minutes.putTemperature(m.time, m.value);
     if (list.length) await saveMinutes(data.minutes, [TEMPERATURE_CURSOR, last(list, 60)]);
+    return list.length;
+  });
+  await part("Stress", T.STRESS, FIRST.nights, async (since) => {
+    const list = await history.series(T.STRESS, since, parseStress);
+    for (const m of list) data.minutes.putStress(m.time, m.value);
+    if (list.length) await saveMinutes(data.minutes, [T.STRESS, last(list, 60)]);
     return list.length;
   });
   return failed;

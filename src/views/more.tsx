@@ -6,12 +6,11 @@ import { forgetKey, loadKey, parseKey, saveKey } from "../key";
 import { forgetStrap, hasBluetooth, IN_APP } from "../platform";
 import { primary, quiet, secondary, Section } from "../ui/parts";
 import type { Step, StepId, useStrap } from "../use-strap";
-import { Back } from "./activities";
 
 const BLUEFY = "https://apps.apple.com/de/app/id1492822055";
 const KEY_GUIDE = "https://gadgetbridge.org/basics/pairing/huami-xiaomi-server/#on-a-computer";
 const link = "text-ink underline underline-offset-4";
-const input = "min-h-12 w-full min-w-0 rounded-lg border border-field bg-panel px-3 text-base";
+const input = "min-h-12 w-full min-w-0 rounded-lg border border-field bg-ground px-3 text-base";
 const STEPS: [StepId, string][] = [["radio", "Bluetooth"], ["login", "Anmeldung"], ["battery", "Akku"], ["pulse", "Live-Puls"], ["night", "Letzte Nacht"]];
 const STATE_TEXT: Record<Step["state"], string> = { idle: "Offen", busy: "Läuft", ok: "Klappt", bad: "Klappt nicht" };
 
@@ -32,8 +31,8 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   return <button type="button" className={secondary} onClick={async () => { setState((await copy(text)) ? "Kopiert" : "Kopieren geht hier nicht"); setTimeout(() => setState(""), 2000); }}><span aria-live="polite">{state || label}</span></button>;
 }
 
-type Props = { strap: ReturnType<typeof useStrap>; syncing: string | null; sync: () => void; profile: Profile; setProfile: (p: Profile) => void; demo: boolean; setDemo: (v: boolean) => void; reload: () => Promise<void>; back: () => void; onConnect: () => void; onDisconnect: () => void };
-export function More({ strap, syncing, sync, profile, setProfile, demo, setDemo, reload, back, onConnect, onDisconnect }: Props) {
+type Props = { strap: ReturnType<typeof useStrap>; syncing: string | null; sync: () => void; profile: Profile; setProfile: (p: Profile) => void; demo: boolean; setDemo: (v: boolean) => void; reload: () => Promise<void>; onConnect: () => void; onDisconnect: () => void };
+export function More({ strap, syncing, sync, profile, setProfile, demo, setDemo, reload, onConnect, onDisconnect }: Props) {
   const [text, setText] = useState(loadKey), [saved, setSaved] = useState(() => loadKey() !== ""), [visible, setVisible] = useState(false), [keyError, setKeyError] = useState("");
   const off = strap.phase === "off", supported = hasBluetooth();
   const connect = (all: boolean) => {
@@ -45,8 +44,7 @@ export function More({ strap, syncing, sync, profile, setProfile, demo, setDemo,
   };
   return (
     <>
-      <Back onClick={back} />
-      <h1 className="mt-2 text-2xl font-semibold">Strap und Einstellungen</h1>
+      <h1 className="mt-2 text-2xl font-medium">Strap und Einstellungen</h1>
 
       {!supported && (
         <Section title="Dieser Browser kann kein Bluetooth">
@@ -76,7 +74,7 @@ export function More({ strap, syncing, sync, profile, setProfile, demo, setDemo,
         <Section title="Verbindung">
           {strap.phase === "choosing" && <p className="mb-3 text-soft" role="status">Suche den Strap …</p>}
           {strap.phase === "on" && <p className="mb-3 text-soft" role="status">{syncing ? `Hole ${syncing} …` : strap.bpm ? `Puls ${strap.bpm} bpm` : "Verbunden"}</p>}
-          <ol className="divide-y divide-line border-y border-line" aria-live="polite">
+          <ol className="divide-y divide-line rounded-2xl bg-panel px-4 py-1" aria-live="polite">
             {STEPS.map(([id, name]) => { const s = strap.steps[id]; return (
               <li key={id} className="py-3"><div className="flex justify-between gap-4"><span>{name}</span><span className={s.state === "ok" ? "font-semibold text-gut" : s.state === "bad" ? "font-semibold text-bad" : "text-soft"}>{STATE_TEXT[s.state]}</span></div>{s.note && <p className="mt-1 text-sm text-soft">{s.note}</p>}</li>
             ); })}

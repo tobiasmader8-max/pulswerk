@@ -1,7 +1,7 @@
-import { Activity, BatteryCharging, Flame, House, Moon, Settings, type LucideIcon } from "lucide-react";
+import { Activity, HeartPulse, House, Menu, Plus, Square, X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadKey, parseKey } from "./key";
-import { deleteWorkout, loadData, saveWorkout } from "./lib/db";
+import { deleteWorkout, loadData, saveJournal, saveWorkout } from "./lib/db";
 import { demoData } from "./lib/demo";
 import { timer } from "./lib/format";
 import { buildDays, type Day } from "./lib/metrics";
@@ -12,17 +12,22 @@ import { sportOf } from "./lib/sports";
 import { syncAll } from "./lib/sync";
 import { hasBluetooth, IN_APP, knownStrap } from "./platform";
 import type { History } from "./strap/history";
-import { DayNav, primary, secondary } from "./ui/parts";
+import { DayNav, Mark, primary, secondary } from "./ui/parts";
 import { useStrap } from "./use-strap";
-import { Activities, Detail, Start } from "./views/activities";
+import { Activities, AddPast, Detail, Start } from "./views/activities";
+import { Health, JournalView, Metric, PlanView, StressView } from "./views/health";
+import { Home, METRICS, type MetricId } from "./views/home";
 import { More } from "./views/more";
 import { Record, useClock } from "./views/record";
 import { RecoveryView } from "./views/recovery";
 import { SleepView } from "./views/sleep";
 import { StrainView } from "./views/strain";
-import { Today } from "./views/today";
 
-const TABS: [string, string, LucideIcon][] = [["", "Übersicht", House], ["schlaf", "Schlaf", Moon], ["erholung", "Erholung", BatteryCharging], ["belastung", "Belastung", Flame], ["aktivitaeten", "Aktivitäten", Activity]];
+const TABS: [string, string, LucideIcon][] = [["", "Übersicht", House], ["gesundheit", "Gesundheit", HeartPulse], ["aktivitaeten", "Aktivitäten", Activity], ["mehr", "Mehr", Menu]];
+const DETAILS = [["", "Übersicht"], ["schlaf", "Schlaf"], ["erholung", "Erholung"], ["belastung", "Belastung"]] as const;
+const DAY_VIEWS = ["", "schlaf", "erholung", "belastung", "gesundheit", "stress", "wert"];
+/** Zu welchem Bereich der unteren Leiste eine Ansicht gehört. */
+const HOME_OF: Record<string, string> = { schlaf: "", erholung: "", belastung: "", stress: "", tagebuch: "", plan: "", wert: "gesundheit", start: "aktivitaeten", nachtragen: "aktivitaeten", training: "aktivitaeten" };
 const DEMO = "pulswerk.beispiel";
 const route = () => location.hash.replace(/^#\/?/, "");
 const go = (to: string) => { location.hash = `/${to}`; };
@@ -68,11 +73,12 @@ export function App() {
   const shown = useMemo<Data | null>(() => {
     if (!demo || !data) return data;
     const d = demoData();
-    return { ...d, workouts: [...data.workouts, ...d.workouts].sort((a, b) => b.start - a.start) };
+    return { ...d, workouts: [...data.workouts, ...d.workouts].sort((a, b) => b.start - a.start), journal: { ...d.journal, ...data.journal } };
   }, [demo, data]);
   // `today` gehört dazu: Um Mitternacht beginnt ein neuer Tag.
   const days = useMemo(() => (shown && today ? buildDays(shown, profile) : new Map<DayKey, Day>()), [shown, profile, today]);
   const empty = !!shown && !shown.nights.length && !shown.workouts.length && !shown.minutes.chunks.size;
+  const changeProfile = (p: typeof profile) => { setProfile(p); saveProfile(p); };
   const setDemo = (v: boolean) => { setDemoState(v); setDay(today); try { localStorage.setItem(DEMO, v ? "1" : "0"); } catch { /* gilt nur jetzt */ } };
 
   const keep = async (w: Parameters<typeof saveWorkout>[0]) => {
@@ -81,7 +87,7 @@ export function App() {
   };
 
   const [name, id] = path.split("/"), current = days.get(day) ?? days.get(today);
-  const tab = name === "training" || name === "start" ? "aktivitaeten" : name;
+  const tab = HOME_OF[name] ?? name, back = (to: string) => () => go(to);
   if (rec && name === "aufnahme") {
     return (
       <main className="mx-auto max-w-lg px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
@@ -90,18 +96,19 @@ export function App() {
     );
   }
   const item = name === "training" ? [...days.values()].flatMap((d) => d.workouts).find((w) => w.workout.id === id) : undefined;
-  const dayView = ["", "schlaf", "erholung", "belastung"].includes(name);
+  const dayView = DAY_VIEWS.includes(name), battery = strap.steps.battery.note?.replace(" ", "");
   return (
     <>
-      <header className="mx-auto flex max-w-lg items-center justify-between px-5 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <button type="button" className="flex min-h-11 items-center gap-2 text-sm text-soft" onClick={() => go("mehr")}>
-          <span className={`size-2 rounded-full ${phase === "on" ? "bg-gut" : "bg-field"}`} />
-          <span role="status">{phase === "on" ? (syncing ? `Hole ${syncing}` : strap.bpm ? `${strap.bpm} bpm` : "Verbunden") : phase === "off" ? "Strap nicht verbunden" : "Verbinde …"}</span>
+      <header className="mx-auto grid max-w-lg grid-cols-[1fr_auto_1fr] items-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
+        <button type="button" className="grid size-11 place-items-center rounded-full bg-ink text-ground" aria-label="Zur Übersicht" onClick={() => { setDay(today); go(""); }}><Mark className="size-6" /></button>
+        <div>{dayView && !empty && current ? <DayNav day={current.key} first={days.keys().next().value!} onChange={setDay} /> : <p className="font-medium">Pulswerk</p>}</div>
+        <button type="button" className="flex min-h-11 items-center gap-1.5 justify-self-end" onClick={() => go("mehr")} aria-label={`Strap ${phase === "on" ? `verbunden${battery ? `, Akku ${battery}` : ""}` : phase === "off" ? "nicht verbunden" : "wird verbunden"}, Einstellungen öffnen`}>
+          <span className="figure text-soft" role="status">{phase === "on" ? (syncing ? "Lädt" : battery) : phase === "off" ? "" : "…"}</span>
+          <span className="relative"><svg viewBox="0 0 24 28" className="h-7 w-6" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden><rect x="5" y="2" width="14" height="24" rx="6" /><rect x="9" y="9" width="6" height="10" rx="1.5" /></svg><span className={`absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-[#2b373e] ${phase === "on" ? "bg-gut" : "bg-field"}`} /></span>
         </button>
-        <button type="button" className="-mr-2 grid size-11 place-items-center text-soft" aria-label="Strap und Einstellungen" onClick={() => go("mehr")}><Settings className="size-5" /></button>
       </header>
-      <main className="mx-auto max-w-lg px-5 pb-[calc(9rem+env(safe-area-inset-bottom))]">
-        {demo && name !== "mehr" && <p className="mt-1 flex items-center justify-between gap-3 rounded-lg bg-mittel px-3 text-sm font-semibold text-ground">Beispieldaten, nicht deine Werte<button type="button" className="min-h-11 underline underline-offset-4" onClick={() => setDemo(false)}>Beenden</button></p>}
+      <main className="mx-auto max-w-lg px-4 pb-[calc(10rem+env(safe-area-inset-bottom))]">
+        {demo && name !== "mehr" && <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-raised px-4 text-sm">Beispieldaten, nicht deine Werte<button type="button" className="min-h-11 underline underline-offset-4" onClick={() => setDemo(false)}>Beenden</button></p>}
         {dbError && <p role="alert" className="mt-2 text-bad">Dieser Browser speichert nichts. Im privaten Modus gehen Werte beim Schließen verloren.</p>}
         {saveError && <p role="alert" className="mt-2 text-bad">Die Aktivität ließ sich nicht speichern. Sie liegt noch als Entwurf vor, versuche es gleich noch einmal.</p>}
         {failed.length > 0 && !syncing && dayView && <p className="mt-2 text-sm text-soft">Nicht abrufbar: {failed.join(", ")}. Beim nächsten Abruf versucht Pulswerk es wieder.</p>}
@@ -110,26 +117,37 @@ export function App() {
             <div className="mt-3 flex flex-wrap gap-2"><button type="button" className={primary} onClick={() => { recorder.continue(draft); setDraft(null); go("aufnahme"); }}>Fortsetzen</button><button type="button" className={secondary} onClick={() => { setDraft(null); void keep(toWorkout(draft, draft.pausedSince ?? draft.saved)); }}>Speichern</button><button type="button" className={secondary} onClick={() => { setDraft(null); void clearDraft(); }}>Verwerfen</button></div>
           </div>
         )}
-        {dayView && empty && <Welcome demo={() => setDemo(true)} />}
+        {(dayView || name === "tagebuch" || name === "plan") && empty && <Welcome demo={() => setDemo(true)} />}
         {dayView && !empty && current && (
           <>
-            <DayNav day={current.key} first={days.keys().next().value!} onChange={setDay} />
-            {name === "" && <Today day={current} days={days} today={current.key === today} go={go} />}
-            {name === "schlaf" && <SleepView day={current} days={days} data={shown!} profile={profile} />}
+            {DETAILS.some(([to]) => to === name) && name !== "" && <nav className="mt-4 flex justify-between" aria-label="Kennzahlen">{DETAILS.map(([to, label]) => <a key={to} href={`#/${to}`} aria-current={to === name ? "page" : undefined} className={`grid min-h-11 place-items-center border-b-2 text-xs caps ${to === name ? "border-ink" : "border-transparent text-soft"}`}>{label}</a>)}</nav>}
+            {name === "" && <Home day={current} days={days} data={shown!} profile={profile} today={current.key === today} go={go} />}
+            {name === "schlaf" && <SleepView day={current} days={days} data={shown!} go={go} />}
             {name === "erholung" && <RecoveryView day={current} days={days} />}
             {name === "belastung" && <StrainView day={current} days={days} data={shown!} profile={profile} go={go} />}
+            {name === "gesundheit" && <Health day={current} days={days} go={go} />}
+            {name === "stress" && <StressView day={current} days={days} data={shown!} today={current.key === today} back={back("")} />}
+            {name === "wert" && id in METRICS && <Metric key={id} id={id as MetricId} day={current} days={days} back={() => window.history.back()} />}
           </>
         )}
+        {name === "tagebuch" && !empty && current && <JournalView day={current.key} data={shown!} back={back("")} pick={setDay} save={async (tags) => { await saveJournal(current.key, tags); await reload(); }} />}
+        {name === "plan" && !empty && current && <PlanView day={current.key} days={days} profile={profile} setProfile={changeProfile} back={back("")} />}
+        {name === "nachtragen" && <AddPast back={() => window.history.back()} save={(w) => void keep(w)} />}
         {name === "aktivitaeten" && <Activities days={days} go={go} recording={!!rec} />}
-        {name === "start" && <Start go={go} begin={(sport) => { setDraft(null); recorder.start(sport); location.replace("#/aufnahme"); }} />}
+        {name === "start" && <Start back={() => window.history.back()} begin={(sport) => { setDraft(null); recorder.start(sport); location.replace("#/aufnahme"); }} />}
         {name === "training" && shown && (item ? <Detail key={id} item={item} profile={profile} back={() => go("aktivitaeten")} remove={id.startsWith("demo-") ? undefined : () => void deleteWorkout(id).then(reload).then(() => go("aktivitaeten"))} /> : <p className="mt-6 text-soft">Diese Aktivität gibt es nicht mehr.</p>)}
-        {name === "mehr" && <More strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={(p) => { setProfile(p); saveProfile(p); }} demo={demo} setDemo={setDemo} reload={reload} back={() => go(rec ? "aufnahme" : "")} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
+        {name === "mehr" && <More strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={changeProfile} demo={demo} setDemo={setDemo} reload={reload} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
       </main>
-      <div className="fixed inset-x-0 bottom-0 border-t border-line bg-ground pb-[env(safe-area-inset-bottom)]">
-        {rec && <RecordingBar rec={rec} />}
-        <nav className="mx-auto grid max-w-lg grid-cols-5" aria-label="Bereiche">
-          {TABS.map(([to, label, Icon]) => <a key={to} href={`#/${to}`} aria-current={tab === to ? "page" : undefined} className={`flex min-h-15 flex-col items-center justify-center gap-1 text-xs ${tab === to ? "font-semibold text-ink" : "text-soft"}`}><Icon className="size-5" aria-hidden />{label}</a>)}
-        </nav>
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 bg-linear-to-t from-ground via-ground/85 to-transparent px-3 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="pointer-events-auto mx-auto max-w-lg">
+          {rec && <RecordingBar rec={rec} />}
+          <div className="flex gap-2">
+            <nav className="grid flex-1 grid-cols-4 rounded-3xl bg-[#323c43] px-1" aria-label="Bereiche">
+              {TABS.map(([to, label, Icon]) => <a key={to} href={`#/${to}`} aria-current={tab === to ? "page" : undefined} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-medium max-[350px]:text-[0.625rem] ${tab === to ? "text-ink" : "text-soft"}`}><Icon className="size-6" strokeWidth={tab === to ? 2.4 : 1.8} aria-hidden />{label}</a>)}
+            </nav>
+            <button type="button" className="grid size-16 shrink-0 place-items-center rounded-3xl bg-[#323c43]" aria-label={rec ? "Zur laufenden Aktivität" : name === "start" ? "Auswahl schließen" : "Aktivität starten"} onClick={() => go(rec ? "aufnahme" : name === "start" ? "" : "start")}><span className="grid size-10 place-items-center rounded-full border-2 border-strain">{rec ? <Square className="size-4 fill-current" /> : name === "start" ? <X className="size-5" /> : <Plus className="size-5" />}</span></button>
+          </div>
+        </div>
       </div>
     </>
   );
@@ -137,13 +155,13 @@ export function App() {
 
 function RecordingBar({ rec }: { rec: Recording }) {
   const now = useClock();
-  return <button type="button" className="mx-auto flex min-h-12 w-full max-w-lg items-center justify-between bg-raised px-5" onClick={() => go("aufnahme")}><span className="font-medium">{sportOf(rec.draft.sport).name}{rec.draft.pausedSince !== null && ", Pause"}</span><span className="figure text-lg">{timer(activeSeconds(rec.draft, now))}</span></button>;
+  return <button type="button" className="mb-2 flex min-h-12 w-full items-center justify-between rounded-2xl bg-strain px-5 text-ground" onClick={() => go("aufnahme")}><span className="font-medium">{sportOf(rec.draft.sport).name}{rec.draft.pausedSince !== null && ", Pause"}</span><span className="figure text-lg">{timer(activeSeconds(rec.draft, now))}</span></button>;
 }
 
 function Welcome({ demo }: { demo: () => void }) {
   return (
     <div className="mt-10">
-      <h1 className="text-3xl font-semibold">Schlaf, Erholung und Belastung aus deinem Helio Strap</h1>
+      <h1 className="text-3xl font-medium">Schlaf, Erholung und Belastung aus deinem Helio Strap</h1>
       <p className="mt-3 text-lg text-soft">{hasBluetooth() ? "Verbinde den Strap, dann holt Pulswerk deine Werte per Bluetooth. Nach sieben Nächten kennt es dein Übliches und zeigt die Erholung." : "Dieser Browser kann kein Bluetooth. Du kannst dir alles mit Beispieldaten ansehen und Aktivitäten mit GPS aufzeichnen."}</p>
       <div className="mt-6 grid gap-3"><button type="button" className={primary} onClick={() => go("mehr")}>Strap verbinden</button><button type="button" className={secondary} onClick={demo}>Mit Beispieldaten ansehen</button><button type="button" className={secondary} onClick={() => go("start")}>Aktivität aufzeichnen</button></div>
     </div>

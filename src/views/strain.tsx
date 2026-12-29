@@ -1,11 +1,10 @@
-import { ChevronRight } from "lucide-react";
-import { clock, num, timer } from "../lib/format";
+import { num, timer, clock } from "../lib/format";
 import { maxHr, strainTarget, zoneRange, type Day } from "../lib/metrics";
 import type { Data, DayKey, Profile } from "../lib/model";
-import { sportOf } from "../lib/sports";
 import { BarChart, LineChart } from "../ui/charts";
-import { Empty, List, Ring, Row, Section, SportIcon } from "../ui/parts";
+import { Empty, Card, Events, Insight, Ring, Section } from "../ui/parts";
 import { average, Trend } from "../ui/trend";
+import { MetricRow } from "./home";
 
 /** Ein Farbton, der mit der Zone heller wird. */
 const ZONE_OPACITY = [0.3, 0.4, 0.55, 0.7, 0.85, 1];
@@ -24,21 +23,6 @@ export function Zones({ zones, max }: { zones: number[]; max: number }) {
   );
 }
 
-export function WorkoutList({ items, go }: { items: Day["workouts"]; go: (to: string) => void }) {
-  return (
-    <ul className="divide-y divide-line border-y border-line">
-      {items.map(({ workout: w, stats }) => (
-        <li key={w.id}><button type="button" onClick={() => go(`training/${w.id}`)} className="flex min-h-18 w-full items-center gap-4 py-2 text-left">
-          <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-panel"><SportIcon sport={w.sport} /></span>
-          <span className="min-w-0 flex-1"><span className="block font-medium">{sportOf(w.sport).name}</span><span className="block text-sm text-soft tabular-nums">{clock(w.start)}, {timer(stats.active)}{w.distance ? `, ${num(w.distance / 1000, 2)} km` : ""}</span></span>
-          <span className="text-right"><span className="figure block text-xl leading-tight">{stats.strain === null ? "–" : num(stats.strain, 1)}</span><span className="text-sm text-soft">Belastung</span></span>
-          <ChevronRight className="size-5 shrink-0 text-soft" aria-hidden />
-        </button></li>
-      ))}
-    </ul>
-  );
-}
-
 export function StrainView({ day, days, data, profile, go }: { day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; go: (to: string) => void }) {
   const score = day.recovery?.score ?? null, target = score === null ? undefined : strainTarget(score), v = day.strain;
   const points: { label: string; y: number | null }[] = [], count = Math.round((day.end - day.start) / 600);
@@ -49,12 +33,13 @@ export function StrainView({ day, days, data, profile, go }: { day: Day; days: M
   const has = points.some((p) => p.y !== null);
   return (
     <>
-      <div className="mt-4">
-        <Ring share={v === null ? null : v / 21} color="var(--color-strain)" size={232} width={16} target={target && [target[0] / 21, target[1] / 21]} label={`Belastung ${v === null ? "ohne Wert" : num(v, 1)} von 21`}>
+      <h1 className="mt-9 mb-4 text-center text-lg caps">Belastung</h1>
+      <div>
+        <Ring share={v === null ? null : v / 21} color="var(--color-strain)" size={232} width={15} target={target && [target[0] / 21, target[1] / 21]} label={`Belastung ${v === null ? "ohne Wert" : num(v, 1)} von 21`}>
           <span className="figure text-7xl leading-none">{v === null ? "–" : num(v, 1)}</span><span className="mt-1 font-medium text-soft">von 21</span>
         </Ring>
       </div>
-      <p className="text-center text-soft">{target ? `Passend zu deiner Erholung: ${target[0]} bis ${target[1]}` : "Ein Zielbereich erscheint, sobald es einen Erholungswert gibt."}</p>
+      <Insight title={!target || v === null ? "Noch kein Ziel" : v < target[0] ? "Noch Luft nach oben" : v <= target[1] ? "Im Zielbereich" : "Über dem Ziel"}>{target ? `Zu deiner Erholung passt eine Belastung von ${target[0]} bis ${target[1]}, im Ring grau markiert.` : "Ein Zielbereich erscheint, sobald es einen Erholungswert gibt."}</Insight>
 
       <Section title="Puls über den Tag">
         {has ? <LineChart label="Puls über den Tag" points={points} color="var(--color-strain)" format={(x) => `${num(x)} bpm`} idle={day.workouts.length ? "Aktivitäten sind hinterlegt" : "Mittel je zehn Minuten"}
@@ -62,15 +47,12 @@ export function StrainView({ day, days, data, profile, go }: { day: Day; days: M
           ticks={[0, 6, 12, 18].map((h) => ({ at: h * 6, text: `${h} Uhr` }))} /> : <Empty>Für diesen Tag liegt kein Puls vor.</Empty>}
       </Section>
 
-      <Section title="Aktivitäten">{day.workouts.length ? <WorkoutList items={day.workouts} go={go} /> : <Empty>An diesem Tag gibt es keine Aufzeichnung.</Empty>}</Section>
-      <Section title="Zeit in Pulszonen"><Zones zones={day.zones} max={maxHr(profile)} /></Section>
-      <Section title="Alltag"><List><Row name="Schritte" value={day.steps === null ? "–" : num(day.steps)} /></List></Section>
+      <Section title="Aktivitäten">{day.workouts.length ? <Events day={day} go={go} sleep={false} /> : <Empty>An diesem Tag gibt es keine Aufzeichnung.</Empty>}</Section>
+      <Card title="Zeit in Pulszonen" className="mt-3"><Zones zones={day.zones} max={maxHr(profile)} /></Card>
+      <Section title="Alltag"><MetricRow id="steps" day={day} days={days} go={go} /></Section>
 
       <Trend title="Belastung" days={days} day={day.key}>
         {(list) => { const avg = average(list.map((l) => l.day?.strain)); return <BarChart label="Belastung der letzten Tage" max={21} ticks={[0, 7, 14, 21]} format={(x) => num(x, x % 1 ? 1 : 0)} idle={avg === null ? "Noch keine Werte" : `Im Schnitt ${num(avg, 1)}`} bars={list.map((l) => ({ ...l, y: l.day?.strain ?? null, color: "var(--color-strain)" }))} />; }}
-      </Trend>
-      <Trend title="Schritte" days={days} day={day.key}>
-        {(list) => { const v = list.map((l) => l.day?.steps ?? null), avg = average(v), top = Math.max(10000, ...v.map((x) => x ?? 0)); return <BarChart label="Schritte der letzten Tage" max={top} ticks={[0, 5000, 10000]} format={(x) => num(x)} idle={avg === null ? "Noch keine Werte" : `Im Schnitt ${num(avg)}`} bars={list.map((l, i) => ({ ...l, y: v[i], color: "var(--color-strain)" }))} />; }}
       </Trend>
     </>
   );

@@ -33,9 +33,12 @@ export function demoData(now = Date.now() / 1000, days = 45): Data {
       for (const g of stages) for (let s = g.start; s < g.end; s += 60) {
         const p = (s - start) / (end - start), dip = Math.sin(p * Math.PI) * 6;
         m.put(s, Math.round(rest + 8 - dip + (g.kind === "wach" ? 9 : g.kind === "rem" ? 4 : 0) + around(3)), 0, true);
+        m.putStress(s, Math.max(1, Math.round(13 - form * 4 + (g.kind === "wach" ? 16 : 0) + around(6))));
         m.putTemperature(s, warm + Math.sin(p * 3) * 0.4);
       }
     }
+
+    if (back && rnd() > 0.15) data.journal[key] = ["alkohol", "koffein", "bildschirm", "gedehnt"].filter(() => rnd() < 0.3);
 
     // Training
     const plan = [null, "run", "strength", null, "bike", "run", "walk"][(Math.round(day / 86400) % 7 + 7) % 7];
@@ -49,6 +52,7 @@ export function demoData(now = Date.now() / 1000, days = 45): Data {
       const moving = inside ? training.sport !== "strength" && training.sport !== "bike" : (h > 7.6 && h < 8.1) || (h > 12.4 && h < 12.9) || rnd() < 0.04;
       const steps = moving ? Math.round(inside && training.sport === "run" ? 164 + around(8) : 92 + around(40)) : rnd() < 0.2 ? Math.round(rnd() * 14) : 0;
       const live = inside ? training.hr.find((x) => x[0] >= s)?.[1] : undefined;
+      if (rnd() < 0.93) m.putStress(s, Math.max(3, Math.min(97, Math.round(36 - form * 8 + Math.sin(h * 1.3 + back) * 16 + Math.sin(h * 5) * 9 + around(8)))));
       m.put(s, Math.round(live ?? rest + 14 + (moving ? 26 : 4) + around(9)), Math.max(0, steps), true);
     }
   }

@@ -1,4 +1,4 @@
-import { useCallback, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useId, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { Line } from "../lib/geo";
 
 /** Breite des Rahmens, damit Schrift und Linien nicht verzerrt werden. */
@@ -39,14 +39,14 @@ const Readout = ({ children }: { children: ReactNode }) => <p className="mb-1 mi
 
 export type Point = { label: string; y: number | null };
 /** Verlaufslinie. `marks` hebt Zeiträume hervor, `ticks` beschriftet die Zeitachse. */
-export function LineChart({ points, color, height = 170, label, format, idle, ticks, marks = [], dots = false, low, usual }: Common & {
-  points: Point[]; color: string; ticks: { at: number; text: string }[]; marks?: { from: number; to: number }[]; dots?: boolean; low?: number; usual?: number;
+export function LineChart({ points, color, height = 170, label, format, idle, ticks, marks = [], dots = false, low, high, usual, scale }: Common & {
+  points: Point[]; color: string; ticks: { at: number; text: string }[]; marks?: { from: number; to: number }[]; dots?: boolean; low?: number; high?: number; usual?: number; /** Farbe nach Höhe des Werts, von unten nach oben. */ scale?: [number, string][];
 }) {
-  const [ref, width] = useWidth(), [at, setAt] = useState<number | null>(null);
+  const [ref, width] = useWidth(), [at, setAt] = useState<number | null>(null), id = useId();
   const ys = points.flatMap((p) => p.y ?? []);
   if (!ys.length) return null;
   const lowest = ys.reduce((a, b) => Math.min(a, b), usual ?? Infinity), highest = ys.reduce((a, b) => Math.max(a, b), usual ?? -Infinity), pad = Math.max((highest - lowest) * 0.1, 0.5);
-  const min = low ?? lowest - pad, max = highest + pad;
+  const min = low ?? lowest - pad, max = high ?? highest + pad;
   const plot = Math.max(1, width - RIGHT), h = height - TOP - BOTTOM, slot = plot / points.length;
   const x = (i: number) => (i + 0.5) * slot, y = (v: number) => TOP + h - ((v - min) / (max - min)) * h;
   let d = "", drawing = false;
@@ -59,11 +59,12 @@ export function LineChart({ points, color, height = 170, label, format, idle, ti
         {width > 0 && (
           <svg width={width} height={height} role="img" aria-label={label} tabIndex={0} className="block touch-pan-y select-none"
             onPointerDown={(e) => setAt(pick(e, 0, plot, points.length))} onPointerMove={(e) => setAt(pick(e, 0, plot, points.length))} onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)} onKeyDown={arrows(points.length, at, setAt)}>
+            {scale && <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={y(min)} y2={y(max)}>{scale.map(([v, c]) => <stop key={v} offset={(v - min) / (max - min)} stopColor={c} />)}</linearGradient></defs>}
             {marks.map((m) => <rect key={m.from} x={m.from * slot} width={Math.max(2, (m.to - m.from) * slot)} y={TOP} height={h} fill="var(--color-raised)" rx={3} />)}
             {niceTicks(min, max).map((v) => <g key={v}><line x1={0} x2={plot} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={width} y={y(v) + 4} textAnchor="end" className="fill-soft text-xs tabular-nums">{format(v).replace(/ .*/, "")}</text></g>)}
             {usual !== undefined && <line x1={0} x2={plot} y1={y(usual)} y2={y(usual)} stroke="var(--color-soft)" strokeWidth={1.5} strokeDasharray="6 4" />}
             {ticks.map((t) => <text key={t.at} x={x(t.at) < 20 ? 0 : Math.min(plot, x(t.at))} y={height - 4} textAnchor={x(t.at) < 20 ? "start" : x(t.at) > plot - 20 ? "end" : "middle"} className="fill-soft text-xs tabular-nums">{t.text}</text>)}
-            <path d={d} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+            <path d={d} fill="none" stroke={scale ? `url(#${id})` : color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
             {dots && points.length <= 14 && points.map((p, i) => p.y !== null && <circle key={i} cx={x(i)} cy={y(p.y)} r={4} fill={color} stroke="var(--color-ground)" strokeWidth={2} />)}
             {at !== null && <line x1={x(at)} x2={x(at)} y1={TOP} y2={TOP + h} stroke="var(--color-soft)" />}
             {at !== null && chosen?.y != null && <circle cx={x(at)} cy={y(chosen.y)} r={5} fill={color} stroke="var(--color-ground)" strokeWidth={2} />}

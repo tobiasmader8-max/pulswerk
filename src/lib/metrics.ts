@@ -148,6 +148,79 @@ export function shortfall(nights: NightStats[], goal: number): number | null {
   return n >= NIGHTS_NEEDED ? Math.max(0, Math.round(sum / weights)) : null;
 }
 
+/** Ziel plus die Hälfte dessen, was zuletzt im Schnitt fehlte, höchstens eine Stunde mehr. */
+export const sleepNeed = (earlier: NightStats[], goal: number) => goal + Math.min(60, Math.round((shortfall(earlier, goal) ?? 0) / 2));
+
+/** Wann du ins Bett solltest, gemessen an deiner üblichen Aufstehzeit. Zeiten in Minuten ab Mitternacht. */
+export function tonight(nights: NightStats[], goal: number): { bed: number; wake: number; need: number } | null {
+  const last = nights.slice(-14);
+  if (last.length < 3) return null;
+  const wake = Math.round(median(last.map((n) => { const d = new Date(n.night.end * 1000); return d.getHours() * 60 + d.getMinutes(); })) / 5) * 5;
+  const lying = mean(last.map((n) => n.night.end - n.night.start))! / 60 - mean(last.map((n) => n.asleep))!, need = sleepNeed(nights, goal);
+  return { wake, need, bed: (((Math.round((wake - need - Math.max(0, lying)) / 5) * 5) % 1440) + 1440) % 1440 };
+}
+
+// ---------- Üblicher Bereich ----------
+
+export type VitalId = "hrv" | "rhr" | "breath" | "spo2" | "temperature";
+export type Vital = { id: VitalId; value: number | null; range: readonly [number, number] | null; state: "gut" | "auffällig" | null };
+const FLOOR: Record<VitalId, number> = { hrv: 3, rhr: 2, breath: 0.5, spo2: 0.5, temperature: 0.15 };
+/** Vergleicht die Nacht mit den 60 Tagen davor. Eine höhere HRV, ein niedrigerer Ruhepuls und mehr Sauerstoff sind nie auffällig. */
+export function vitals(night: NightStats | null, earlier: NightStats[]): Vital[] {
+  return (Object.keys(FLOOR) as VitalId[]).map((id) => {
+    const of = (n: NightStats) => (id === "rhr" && !n.rhrMeasured ? null : n[id]);
+    const base = baseline(earlier.flatMap((n) => of(n) ?? []), FLOOR[id]), value = night && night[id], own = night && of(night);
+    if (!base) return { id, value, range: null, state: null };
+    const range = [base.center - 2 * base.spread, base.center + 2 * base.spread] as const;
+    if (own === null) return { id, value, range, state: null };
+    const low = own < range[0] && id !== "rhr", high = own > range[1] && id !== "hrv" && id !== "spo2";
+    return { id, value, range, state: low || high ? "auffällig" : "gut" };
+  });
+}
+
+// ---------- Stress ----------
+
+export type StressBand = "niedrig" | "mittel" | "hoch";
+export const stressBand = (v: number): StressBand => (v < 1 ? "niedrig" : v < 2 ? "mittel" : "hoch");
+export type Stress = { points: (number | null)[]; now: { value: number; time: number } | null; minutes: Record<StressBand, number>; total: number };
+/** Stress eines Tages von 0 bis 3, je zehn Minuten. Training und die 20 Minuten danach zählen nicht, dort sagt der Wert nichts aus. */
+export function stressOf(day: { start: number; end: number }, data: Data): Stress {
+  const busy = data.workouts.filter((w) => w.end + 1200 > day.start && w.start < day.end), minutes = { niedrig: 0, mittel: 0, hoch: 0 };
+  const points: (number | null)[] = [];
+  let now: Stress["now"] = null, total = 0;
+  for (let t = day.start; t < day.end; t += 600) {
+    const v: number[] = [];
+    for (let s = t; s < t + 600; s += 60) {
+      const x = data.minutes.stress(s);
+      if (x === null || busy.some((w) => s >= w.start && s < w.end + 1200)) continue;
+      const scaled = (x * 3) / 100;
+      v.push(scaled); minutes[stressBand(scaled)]++; total++;
+      now = { value: scaled, time: s };
+    }
+    points.push(mean(v));
+  }
+  const latest = points.filter((p) => p !== null).at(-1);
+  return { points, now: now && latest != null ? { value: latest, time: now.time } : null, minutes, total };
+}
+
+// ---------- Wochenplan ----------
+
+/** Montag bis Sonntag der Woche, in der `day` liegt. */
+export function weekOf(day: DayKey): DayKey[] {
+  const monday = (new Date(dayStart(day) * 1000).getDay() + 6) % 7;
+  return Array.from({ length: 7 }, (_, i) => shiftDay(day, i - monday));
+}
+export function planProgress(days: Map<DayKey, Day>, day: DayKey, plan: Profile["plan"]) {
+  const week = weekOf(day).filter((k) => k <= day).flatMap((k) => days.get(k) ?? []);
+  const parts = {
+    steps: { done: week.filter((d) => (d.steps ?? 0) >= plan.steps).length, of: 7 },
+    sleep: { done: week.filter((d) => (d.sleep?.asleep ?? 0) >= plan.sleep).length, of: 7 },
+    zone: { done: Math.round(week.reduce((n, d) => n + d.zones[1] + d.zones[2] + d.zones[3], 0)), of: plan.zone },
+    strength: { done: week.reduce((n, d) => n + d.workouts.filter((w) => w.workout.sport === "strength").length, 0), of: plan.strength },
+  };
+  return { parts, share: mean(Object.values(parts).map((p) => Math.min(1, p.done / p.of)))! };
+}
+
 // ---------- Belastung ----------
 
 export type WorkoutStats = {
@@ -192,7 +265,7 @@ function energy(hr: number, p: Profile): number | null {
 }
 
 export type Day = {
-  key: DayKey; start: number; end: number; sleep: NightStats | null; sleepScore: number | null; shortfall: number | null; recovery: Recovery | null;
+  key: DayKey; start: number; end: number; sleep: NightStats | null; sleepScore: number | null; /** Schlafbedarf in Minuten und wie viel davon erreicht ist. */ need: number; performance: number | null; shortfall: number | null; recovery: Recovery | null;
   load: number; strain: number | null; steps: number | null; zones: number[]; workouts: { workout: Workout; stats: WorkoutStats }[];
 };
 
@@ -253,8 +326,10 @@ export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<
     // Übliche Belastung ohne den Vortag selbst, sonst vergliche er sich mit sich.
     const before = shiftDay(key, -1), yesterday = loads.at(-1)?.key === before ? loads.at(-1)!.load : null;
     const usual = loads.slice(-43, -1).map((l) => l.load);
+    const need = sleepNeed(earlier, p.sleepGoal);
     out.set(key, {
       key, start, end, sleep, sleepScore: sleep && sleepScore(sleep, p.sleepGoal),
+      need, performance: sleep && Math.min(100, Math.round((sleep.asleep / need) * 100)),
       shortfall: sleep && shortfall([...earlier, sleep], p.sleepGoal),
       recovery: sleep && recovery(sleep, earlier.filter((n) => sleep.night.end - n.night.end < 61 * 86400), p.sleepGoal, yesterday !== null && usual.length >= 7 ? { yesterday, usual: mean(usual)! } : null),
       load, strain: measured ? strainOf(load) : null, steps: base.steps, zones: base.zones.map((z, k) => z + workouts.reduce((n, w) => n + w.stats.zones[k], 0)), workouts,

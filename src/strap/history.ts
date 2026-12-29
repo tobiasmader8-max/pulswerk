@@ -4,7 +4,7 @@ import { Emitter } from "./emitter";
 import { Endpoint, type Log, type Session } from "./session";
 
 /** Abruf gespeicherter Werte. Die Steuerung läuft über den Dienst 004b, die Daten kommen auf 0005. */
-export const HistoryType = { MINUTES: 1, SPO2: 38, TEMPERATURE: 46, BREATH: 56, SLEEP: 72, HRV: 73 } as const;
+export const HistoryType = { MINUTES: 1, STRESS: 19, SPO2: 38, TEMPERATURE: 46, BREATH: 56, SLEEP: 72, HRV: 73 } as const;
 const START = 1, TRANSFER = 2, ACK = 3;
 const OK = 1, FAILED = 4, GAP = 6, BAD_CRC = 8, INFLATE_FAILED = 13, BAD_SIZE = 14;
 const TIMEOUT = 20_000, TRAILING = 300;
@@ -216,6 +216,9 @@ export function parseMinutes({ data, time, size }: Block): { records: Minute[]; 
   });
   return { records, minutes: rows.length };
 }
+
+/** Stress, ein Byte je Minute von 0 bis 100. 0xFF heißt keine Messung. */
+export const parseStress = ({ data, time }: Block) => ({ records: Array.from(data).flatMap((v, i) => (v <= 100 ? [{ time: time + i * 60, value: v }] : [])), minutes: data.length });
 
 /** Hauttemperatur je Minute in Grad. Abgelegt misst der Strap die Raumluft, das fällt über die Grenzen heraus. */
 export function parseTemperature({ data, time }: Block) {

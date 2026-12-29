@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoData } from "../lib/demo";
-import { baseline, buildDays, nightStats, recovery, strainOf, workoutStats, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
+import { baseline, buildDays, nightStats, planProgress, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
 import { dayKey, dayStart, DEFAULT_PROFILE, emptyData, Minutes, shiftDay, type Workout } from "../lib/model";
 import type { Night } from "../strap/history";
 
@@ -75,6 +75,38 @@ describe("Belastung", () => {
     expect(load(110, 0, 8)).toBe(0);
     expect(load(110, 100, 30)).toBeGreaterThan(5);
     expect(load(150, 160, 30, [workout()])).toBeCloseTo(workoutStats(workout(), new Minutes(), DEFAULT_PROFILE, 60).load, 5);
+  });
+});
+
+describe("Übliches, Stress und Plan", () => {
+  it("meldet nur ungünstige Abweichungen", () => {
+    const state = (o: Partial<NightStats>) => Object.fromEntries(vitals(stat(14, o), usual).map((v) => [v.id, v.state]));
+    expect(state({})).toEqual({ hrv: "gut", rhr: "gut", breath: "gut", spo2: "gut", temperature: "gut" });
+    expect(state({ hrv: 90, rhr: 40, temperature: 35 })).toMatchObject({ hrv: "gut", rhr: "gut", temperature: "auffällig" });
+    expect(state({ hrv: 30, rhr: 66 })).toMatchObject({ hrv: "auffällig", rhr: "auffällig" });
+    expect(vitals(stat(3), usual.slice(0, 3)).every((v) => v.state === null)).toBe(true);
+  });
+  it("teilt Stress ein und lässt Training samt 20 Minuten danach aus", () => {
+    const d = emptyData();
+    for (let i = 0; i < 100; i++) d.minutes.putStress(T0 + i * 60, i < 60 ? 20 : 80);
+    const day = { start: T0, end: T0 + 86400 };
+    expect(stressOf(day, d)).toMatchObject({ total: 100, minutes: { niedrig: 60, mittel: 0, hoch: 40 }, now: { value: expect.closeTo(2.4, 5), time: T0 + 99 * 60 } });
+    d.workouts = [{ id: "1", sport: "run", start: T0 + 3600, end: T0 + 4800, pauses: [], hr: [], track: [], distance: null }];
+    expect(stressOf(day, d)).toMatchObject({ total: 60, minutes: { hoch: 0 } });
+    expect(stressOf(day, emptyData()).now).toBeNull();
+  });
+  it("rechnet Bettzeit und Bedarf", () => {
+    const nights = Array.from({ length: 10 }, (_, i) => stat(i, { night: night(T0 + i * 86400 - 3600, 480), asleep: 440 }));
+    expect(sleepNeed(nights, 480)).toBe(500);
+    expect(tonight(nights, 480)).toEqual({ wake: 420, need: 500, bed: 1320 });
+    expect(tonight([], 480)).toBeNull();
+  });
+  it("zählt die Woche von Montag bis Sonntag", () => {
+    expect(weekOf("2026-10-25")).toEqual(["2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25"]);
+    expect(weekOf("2026-10-19")[0]).toBe("2026-10-19");
+    const now = T0 + 20 * 3600, p = planProgress(buildDays(demoData(now), DEFAULT_PROFILE, now), dayKey(now), DEFAULT_PROFILE.plan);
+    expect(p.share).toBeGreaterThan(0);
+    expect(p.share).toBeLessThanOrEqual(1);
   });
 });
 
