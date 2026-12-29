@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-field: var(--field);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-bad: var(--bad);
+  --font-sans: system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  color-scheme: light dark;
+  --ground: #f3f5f4;
+  --panel: #ffffff;
+  --ink: #14201d;
+  --soft: #55635f;
+  --line: #dbe1df;
+  --field: #7b8985;
+  --accent: #0b6b57;
+  --on-accent: #ffffff;
+  --bad: #b3261e;
+  --tief: #1d4f91;
+  --rem: #7a4fb5;
+  --leicht: #5f9bd1;
+  --wach: #c77a1a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #101514;
+    --panel: #19201e;
+    --ink: #e8eeec;
+    --soft: #a2b0ac;
+    --line: #2c3633;
+    --field: #71807b;
+    --accent: #5cc9ae;
+    --on-accent: #06221b;
+    --bad: #ff9a90;
+    --tief: #4f86d1;
+    --rem: #a583dd;
+    --leicht: #8fbde6;
+    --wach: #e0a04c;
+  }
+}
+
+body { @apply bg-ground text-ink antialiased; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.stage-tief { fill: var(--tief); background: var(--tief); }
+.stage-rem { fill: var(--rem); background: var(--rem); }
+.stage-leicht { fill: var(--leicht); background: var(--leicht); }
+.stage-wach { fill: var(--wach); background: var(--wach); }

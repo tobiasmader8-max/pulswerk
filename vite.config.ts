@@ -1,0 +1,27 @@
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import type { Plugin } from "vite";
+import { defineConfig } from "vitest/config";
+
+/** Nur im Build: Die Seite darf mit keinem Server sprechen. So können Schlüssel und Messwerte sie nicht verlassen. */
+const csp: Plugin = {
+  name: "csp",
+  apply: "build",
+  transformIndexHtml: () => [
+    {
+      tag: "meta",
+      injectTo: "head-prepend",
+      attrs: {
+        "http-equiv": "Content-Security-Policy",
+        content: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'",
+      },
+    },
+  ],
+};
+
+export default defineConfig({
+  base: "/pulswerk/",
+  plugins: [react(), tailwindcss(), csp],
+  build: { target: "safari16" },
+  test: { include: ["src/**/*.test.ts"] },
+});
