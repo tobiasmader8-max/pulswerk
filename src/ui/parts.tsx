@@ -1,4 +1,4 @@
-import { Activity, Bike, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleDot, Dumbbell, Flower2, Footprints, Moon, Mountain, PersonStanding, Shapes, Ship, Timer, Waves, type LucideIcon } from "lucide-react";
+import { Activity, Bike, ChevronLeft, ChevronRight, CircleDot, Dumbbell, Flower2, Footprints, Moon, Mountain, PersonStanding, Shapes, Ship, Timer, Waves, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { clock, dayName, hours, shortDay, timer } from "../lib/format";
 import { bandOf, strainTarget, type Band, type Day } from "../lib/metrics";
@@ -97,8 +97,8 @@ export function Events({ day, go, sleep = true, workouts = true }: { day: Day; g
 export function Arrow({ value, usual, good, least }: { value: number; usual: number; good: 1 | -1 | 0; least: number }) {
   const d = value - usual;
   if (Math.abs(d) < least) return null;
-  const Icon = d > 0 ? ChevronUp : ChevronDown, color = !good ? "text-soft" : Math.sign(d) === good ? "text-gut" : "text-warm";
-  return <Icon className={`size-4 ${color}`} strokeWidth={4} aria-label={d > 0 ? "über dem Üblichen" : "unter dem Üblichen"} />;
+  const color = !good ? "text-soft" : Math.sign(d) === good ? "text-gut" : "text-warm";
+  return <svg viewBox="0 0 12 7" className={`h-[7px] w-3 ${color} ${d > 0 ? "" : "rotate-180"}`} role="img" aria-label={d > 0 ? "über dem Üblichen" : "unter dem Üblichen"}><path d="M6 0l6 7H0z" fill="currentColor" /></svg>;
 }
 
 /** Kennzahl als Karte: Name links, rechts der Wert und darunter das Übliche. */

@@ -122,7 +122,7 @@ export function App() {
           <>
             {DETAILS.some(([to]) => to === name) && name !== "" && <nav className="mt-4 flex justify-between" aria-label="Kennzahlen">{DETAILS.map(([to, label]) => <a key={to} href={`#/${to}`} aria-current={to === name ? "page" : undefined} className={`grid min-h-11 place-items-center border-b-2 text-xs caps ${to === name ? "border-ink" : "border-transparent text-soft"}`}>{label}</a>)}</nav>}
             {name === "" && <Home day={current} days={days} data={shown!} profile={profile} today={current.key === today} go={go} />}
-            {name === "schlaf" && <SleepView day={current} days={days} data={shown!} go={go} />}
+            {name === "schlaf" && <SleepView day={current} days={days} data={shown!} today={current.key === today} />}
             {name === "erholung" && <RecoveryView day={current} days={days} />}
             {name === "belastung" && <StrainView day={current} days={days} data={shown!} profile={profile} go={go} />}
             {name === "gesundheit" && <Health day={current} days={days} go={go} />}

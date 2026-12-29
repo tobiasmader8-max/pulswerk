@@ -1,5 +1,7 @@
 import { useCallback, useId, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { clock } from "../lib/format";
 import type { Line } from "../lib/geo";
+import type { Stage, StageKind } from "../strap/history";
 
 /** Breite des Rahmens, damit Schrift und Linien nicht verzerrt werden. */
 function useWidth() {
@@ -120,5 +122,51 @@ export function Route({ lines, width, height, live = false }: { lines: Line[]; w
       {first && <circle cx={first.x} cy={first.y} r={6} fill="var(--color-ground)" stroke="var(--color-ink)" strokeWidth={3} />}
       {last && <circle cx={last.x} cy={last.y} r={live ? 8 : 6} fill="var(--color-ink)" stroke="var(--color-panel)" strokeWidth={3} />}
     </svg>
+  );
+}
+
+/** Puls je Minute um die Nacht herum. `chosen` hebt eine Schlafphase in ihrer Farbe hervor. */
+export function NightChart({ from, start, end, hr, stages, chosen }: { from: number; start: number; end: number; hr: (number | null)[]; stages: Stage[]; chosen: StageKind | null }) {
+  const [ref, width] = useWidth(), [at, setAt] = useState<number | null>(null), id = useId();
+  const height = 250, top = 8, h = height - top - 28, left = 34, plot = Math.max(1, width - left);
+  const max = hr.reduce<number>((m, v) => Math.max(m, v ?? 0), 0) > 108 ? 150 : 110, ticks = max === 150 ? [30, 60, 90, 120, 150] : [30, 50, 70, 90, 110];
+  const x = (t: number) => left + ((t - from) / 60 / Math.max(1, hr.length - 1)) * plot, y = (v: number) => top + h - ((Math.max(30, v) - 30) / (max - 30)) * h;
+  /** Linie zwischen zwei Zeiten, mit Lücken, wo der Strap nichts gemessen hat. */
+  const line = (a: number, b: number, area = false) => {
+    let d = "", first = 0, last = 0;
+    const close = () => { if (d && area && last) { d += `L${last.toFixed(1)} ${top + h}L${first.toFixed(1)} ${top + h}Z`; last = 0; } };
+    let open = false;
+    for (let i = Math.max(0, Math.round((a - from) / 60)); i <= Math.min(hr.length - 1, Math.round((b - from) / 60)); i++) {
+      const v = hr[i];
+      if (v === null) { close(); open = false; continue; }
+      last = x(from + i * 60);
+      if (!open) first = last;
+      d += `${open ? "L" : "M"}${last.toFixed(1)} ${y(v).toFixed(1)}`;
+      open = true;
+    }
+    close();
+    return d;
+  };
+  const picked = stages.filter((s) => s.kind === chosen), v = at === null ? null : hr[at], color = "var(--color-sleep)";
+  return (
+    <div>
+      <Readout>{at === null ? "Puls in der Nacht" : <><b className="font-semibold text-ink">{v === null ? "keine Messung" : `${v} bpm`}</b> {clock(from + at * 60)}</>}</Readout>
+      <div ref={ref}>
+        {width > 0 && (
+          <svg width={width} height={height} role="img" aria-label={`Puls in der Nacht von ${clock(start)} bis ${clock(end)}`} tabIndex={0} className="block touch-pan-y select-none"
+            onPointerDown={(e) => setAt(pick(e, left, plot, hr.length))} onPointerMove={(e) => setAt(pick(e, left, plot, hr.length))} onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)} onKeyDown={arrows(hr.length, at, setAt)}>
+            <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={color} stopOpacity={0.32} /><stop offset="1" stopColor={color} stopOpacity={0} /></linearGradient></defs>
+            {ticks.map((t) => <text key={t} x={26} y={y(t) + 5} textAnchor="end" className="figure fill-soft text-sm">{t}</text>)}
+            <path d={line(start, end, true)} fill={`url(#${id})`} />
+            {picked.map((s) => <rect key={s.start} x={x(s.start)} width={Math.max(1.5, x(s.end) - x(s.start))} y={top} height={h} fill={`var(--color-${s.kind})`} opacity={0.16} />)}
+            <g fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round"><path d={line(from, start)} opacity={0.4} /><path d={line(end, from + hr.length * 60)} opacity={0.4} /><path d={line(start, end)} opacity={chosen ? 0.45 : 1} /></g>
+            {picked.map((s) => <path key={s.start} d={line(s.start, s.end)} fill="none" stroke={`var(--color-${s.kind})`} strokeWidth={2} strokeLinejoin="round" />)}
+            {[start, end].map((t, i) => <g key={t}><line x1={x(t)} x2={x(t)} y1={top} y2={top + h} stroke="#fff" strokeOpacity={0.8} strokeWidth={1.5} strokeDasharray="5 4" /><circle cx={x(t)} cy={top + h} r={4} fill="#fff" /><text x={x(t) + (i ? 4 : -4)} y={height - 4} textAnchor={i ? "end" : "start"} className="figure fill-ink text-base">{clock(t)}</text></g>)}
+            {at !== null && <line x1={x(from + at * 60)} x2={x(from + at * 60)} y1={top} y2={top + h} stroke="var(--color-soft)" />}
+            {at !== null && v !== null && <circle cx={x(from + at * 60)} cy={y(v)} r={5} fill={color} stroke="var(--color-ground)" strokeWidth={2} />}
+          </svg>
+        )}
+      </div>
+    </div>
   );
 }
