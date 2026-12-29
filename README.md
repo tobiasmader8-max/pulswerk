@@ -1,14 +1,30 @@
 # Pulswerk
 
-Liest den Amazfit Helio Strap direkt per Bluetooth im Browser aus. Zurzeit eine Testseite: Sie prüft Verbindung, Anmeldung, Akku, Live-Puls und den Abruf der letzten Nacht.
+Liest den Amazfit Helio Strap direkt per Bluetooth aus, im Browser oder als iPhone-App. Zurzeit eine Testversion: Sie prüft Verbindung, Anmeldung, Akku, Live-Puls und den Abruf der letzten Nacht.
 
-## Benutzen
+## Im Browser
 
 1. Auf dem iPhone [Bluefy](https://apps.apple.com/de/app/id1492822055) laden, Safari kann kein Web Bluetooth.
 2. Den Schlüssel des Straps am Computer auslesen, siehe [Gadgetbridge](https://gadgetbridge.org/basics/pairing/huami-xiaomi-server/#on-a-computer). Den Strap in Zepp nicht entkoppeln, sonst wird der Schlüssel ungültig.
 3. Zepp ganz beenden, <https://tobiasmader8-max.github.io/pulswerk/> in Bluefy öffnen, Schlüssel eintragen, verbinden.
 
-Der Schlüssel bleibt im Browser. Die veröffentlichte Seite darf per Content-Security-Policy mit keinem Server sprechen. Am Strap wird nichts verstellt oder gelöscht.
+## Als iPhone-App
+
+Noch nicht veröffentlicht. Entwickelt und getestet wird zuerst die Website, die App übernimmt später denselben Stand.
+
+Die App ist nicht signiert. Das übernimmt ein Programm wie SideStore mit deiner Apple-ID. Mit einer kostenlosen Apple-ID gilt sie 7 Tage und muss davor erneuert werden, höchstens 3 solche Apps gleichzeitig.
+
+1. Am Computer [SideStore](https://docs.sidestore.io) nach dessen Anleitung auf dem iPhone einrichten.
+2. Auf dem iPhone in Safari [Pulswerk.ipa](https://github.com/tobiasmader8-max/pulswerk/releases/latest/download/Pulswerk.ipa) laden.
+3. In SideStore unter „My Apps“ auf das Plus tippen und die Datei wählen.
+4. Pulswerk öffnen, Bluetooth erlauben, Schlüssel eintragen, verbinden. Danach verbindet sich die App bei jedem Öffnen selbst.
+5. Zum Erneuern in der Kurzbefehle-App eine tägliche Automation mit der SideStore-Aktion zum Erneuern anlegen.
+
+Die App nicht löschen, sonst sind auch ihre Daten weg. Neue Versionen einfach darüber installieren.
+
+## Datenschutz
+
+Der Schlüssel bleibt im Browser oder in der App. Beide dürfen per Content-Security-Policy mit keinem Server sprechen. Am Strap wird nichts verstellt oder gelöscht.
 
 ## Entwickeln
 
@@ -17,6 +33,8 @@ npm ci
 npm run dev
 npm run lint && npm run typecheck && npm test && npm run build
 ```
+
+Die App ist dieselbe Oberfläche in einer Capacitor-Hülle (`ios/`). `npm run build:app` baut ihren Inhalt, `.github/workflows/ios.yml` daraus die `Pulswerk.ipa`. Der Ablauf startet nur von Hand und veröffentlicht nur, wenn `release` gewählt ist. Das Capacitor-Programm braucht Node 24.
 
 `src/strap/` enthält das Protokoll, `src/test/sim-strap.ts` einen nachgebauten Strap für die Tests. Kein medizinisches Produkt, keine Verbindung zu Zepp Health oder Amazfit.
 

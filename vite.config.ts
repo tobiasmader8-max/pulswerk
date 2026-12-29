@@ -19,9 +19,10 @@ const csp: Plugin = {
   ],
 };
 
-export default defineConfig({
-  base: "/pulswerk/",
+export default defineConfig(({ mode }) => ({
+  // "app" baut den Inhalt der iPhone-App, sonst entsteht die Website.
+  base: mode === "app" ? "./" : "/pulswerk/",
   plugins: [react(), tailwindcss(), csp],
-  build: { target: "safari16" },
+  build: { target: "safari16", outDir: mode === "app" ? "dist-app" : "dist" },
   test: { include: ["src/**/*.test.ts"] },
-});
+}));

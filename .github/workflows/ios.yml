@@ -1,0 +1,82 @@
+name: iPhone-App bauen
+
+# Nur von Hand: Entwickelt wird an der Website, die App entsteht erst bei Bedarf.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Als Release veröffentlichen
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:app
+      - run: npx cap sync ios
+      - name: App ohne Signatur bauen
+        run: |
+          set -o pipefail
+          version=$(node -p "require('./package.json').version")
+          xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO -quiet
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          plutil -p Payload/App.app/Info.plist
+          lipo -info Payload/App.app/App
+          ls Payload/App.app/public/assets
+          zip -qry Pulswerk.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: Pulswerk.ipa
+      - name: Im Simulator starten
+        run: |
+          xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath sim CODE_SIGNING_ALLOWED=NO -quiet
+          id=$(xcrun simctl list devices available -j | node -e "const d=JSON.parse(require('fs').readFileSync(0)).devices;console.log(Object.entries(d).filter(([k])=>k.includes('iOS')).flatMap(([,v])=>v).filter(x=>x.name.startsWith('iPhone')).at(-1).udid)")
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" sim/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$id" de.pulswerk.app
+          sleep 20
+          xcrun simctl io "$id" screenshot simulator.png
+          xcrun simctl spawn "$id" launchctl list | grep de.pulswerk.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulator
+          path: simulator.png
+
+  release:
+    needs: build
+    if: inputs.release && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ipa
+      - run: |
+          gh release create "app-$GITHUB_RUN_NUMBER" Pulswerk.ipa --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Pulswerk für iPhone, Bau $GITHUB_RUN_NUMBER" \
+            --notes "Nicht signiert. Installation mit SideStore, siehe README."
+        env:
+          GH_TOKEN: ${{ github.token }}

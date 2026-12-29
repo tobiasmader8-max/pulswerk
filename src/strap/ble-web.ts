@@ -1,0 +1,95 @@
+import { channel, CHANNELS, describeChannel, DisconnectedError, FIRMWARE, HEART, INFO, MAIN, NAMES, parsePulse, parseText, PULSE, type Chosen, type StrapRadio } from "./ble";
+import { Emitter } from "./emitter";
+import type { Log } from "./session";
+
+/** Muss direkt aus einem Fingertipp kommen, sonst verweigert der Browser die Auswahl. */
+export async function chooseInBrowser(all: boolean): Promise<Chosen> {
+  const optionalServices = [MAIN, HEART, INFO];
+  const device = await navigator.bluetooth.requestDevice(
+    all ? { acceptAllDevices: true, optionalServices } : { filters: NAMES.map((namePrefix) => ({ namePrefix })), optionalServices });
+  return { open: (log, onLost) => WebLink.open(device, log, onLost) };
+}
+
+const withTimeout = <T,>(p: Promise<T>, ms: number, what: string) => {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([p, new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error(`Zeit abgelaufen: ${what}`)), ms); })])
+    .finally(() => clearTimeout(timer));
+};
+
+class WebLink implements StrapRadio {
+  readonly control = new Emitter<Uint8Array>();
+  readonly data = new Emitter<Uint8Array>();
+  readonly history = new Emitter<Uint8Array>();
+  private queue: Promise<unknown> = Promise.resolve();
+  private chars = new Map<string, BluetoothRemoteGATTCharacteristic>();
+
+  private constructor(private readonly server: BluetoothRemoteGATTServer, private readonly log: Log) {}
+
+  static async open(device: BluetoothDevice, log: Log, onLost: () => void): Promise<WebLink> {
+    if (!device.gatt) throw new Error("Dieses Gerät lässt sich nicht verbinden");
+    const server = await withTimeout(device.gatt.connect(), 30_000, "Verbinden");
+    log("Funkverbindung steht");
+    const link = new WebLink(server, log);
+    device.addEventListener("gattserverdisconnected", () => {
+      const e = new DisconnectedError();
+      for (const x of [link.control, link.data, link.history]) x.close(e);
+      onLost();
+    }, { once: true });
+    try {
+      const main = await withTimeout(server.getPrimaryService(MAIN), 15_000, "Hauptdienst");
+      for (const [id, to] of CHANNELS) {
+        const c = await main.getCharacteristic(channel(id));
+        link.chars.set(id, c);
+        log(describeChannel(id, c.properties));
+        await link.subscribe(c, (v) => link[to].emit(v));
+      }
+      log("Kanäle offen");
+      return link;
+    } catch (e) {
+      server.disconnect();
+      throw e;
+    }
+  }
+
+  close() { this.server.disconnect(); }
+
+  /** Der Browser verträgt nur einen Funkbefehl gleichzeitig. */
+  private lane<T>(job: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(job);
+    this.queue = run.catch(() => {});
+    return run;
+  }
+
+  private subscribe(c: BluetoothRemoteGATTCharacteristic, fn: (v: Uint8Array) => void) {
+    c.addEventListener("characteristicvaluechanged", () => {
+      const v = c.value;
+      // Kopieren: Manche Browser verwenden denselben Speicher für die nächste Meldung.
+      if (v) fn(new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice());
+    });
+    return this.lane(() => withTimeout(c.startNotifications(), 15_000, "Meldungen einschalten"));
+  }
+
+  private write(id: string, data: Uint8Array) {
+    const c = this.chars.get(id)!, value = data as Uint8Array<ArrayBuffer>;
+    return this.lane(() => withTimeout(
+      c.properties?.writeWithoutResponse && typeof c.writeValueWithoutResponse === "function" ? c.writeValueWithoutResponse(value)
+        : typeof c.writeValueWithResponse === "function" ? c.writeValueWithResponse(value) : c.writeValue(value),
+      10_000, "Schreiben"));
+  }
+  writeControl(data: Uint8Array) { return this.write("0016", data); }
+  writeData(data: Uint8Array) { return this.write("0017", data); }
+
+  async firmware(): Promise<string> {
+    const c = await (await this.server.getPrimaryService(INFO)).getCharacteristic(FIRMWARE);
+    return parseText(await this.lane(() => c.readValue()));
+  }
+
+  async standardHeartRate(fn: (bpm: number) => void) {
+    const c = await (await this.server.getPrimaryService(HEART)).getCharacteristic(PULSE);
+    await this.subscribe(c, (v) => {
+      const bpm = parsePulse(v);
+      if (bpm !== null) fn(bpm);
+    });
+    this.log("Puls über den Standarddienst");
+  }
+}

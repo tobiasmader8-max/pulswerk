@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorDetail, errorText } from "./errors";
-import { BleLink, chooseStrap, DisconnectedError, liveHeartRate, readBattery } from "./strap/ble";
+import { chooseStrap, rememberStrap } from "./platform";
+import { DisconnectedError, liveHeartRate, readBattery, type StrapRadio } from "./strap/ble";
 import { History, HistoryType, lastNight, nightHrv, parseHrv, parseSleep, type Night } from "./strap/history";
 import { Session } from "./strap/session";
 
@@ -10,7 +11,7 @@ type Steps = Record<StepId, Step>;
 const IDLE: Steps = { radio: { state: "idle" }, login: { state: "idle" }, battery: { state: "idle" }, pulse: { state: "idle" }, night: { state: "idle" } };
 
 export type Phase = "off" | "choosing" | "connecting" | "on";
-type Connection = { link: BleLink; session: Session; history: History; stopPulse: () => void; lost: boolean };
+type Connection = { link: StrapRadio; session: Session; history: History; stopPulse: () => void; lost: boolean };
 
 export function useStrap() {
   const [phase, setPhase] = useState<Phase>("off");
@@ -20,6 +21,7 @@ export function useStrap() {
   const [night, setNight] = useState<{ night: Night; hrv: number | null } | null>(null);
   const [log, setLog] = useState<string[]>([]);
   const current = useRef<Connection | null>(null);
+  const attempt = useRef(0);
 
   const write = useCallback((line: string) => {
     const t = new Date().toTimeString().slice(0, 8);
@@ -71,19 +73,22 @@ export function useStrap() {
   useEffect(() => disconnect, [disconnect]);
 
   const connect = useCallback(async (key: Uint8Array, all: boolean, accepted: () => void) => {
+    const mine = ++attempt.current;
     setError(null);
     setSteps(IDLE);
     setBpm(null);
     setPhase("choosing");
-    let link: BleLink | null = null;
+    let link: StrapRadio | null = null;
     try {
-      const device = await chooseStrap(all);
+      const chosen = await chooseStrap(all);
       setPhase("connecting");
       let c: Connection | null = null, lost = false;
-      link = await step("radio", () => BleLink.open(device, write, () => {
+      link = await step("radio", () => chosen.open(write, () => {
         lost = true;
         write("Verbindung getrennt");
         if (c) { c.lost = true; c.stopPulse(); c.session.close(new DisconnectedError()); }
+        // Die Abmeldung eines alten Versuchs darf den neuen nicht stören.
+        if (attempt.current !== mine) return;
         current.current = null;
         setBpm(null);
         setPhase("off");
@@ -94,6 +99,7 @@ export function useStrap() {
       const open = c, radio = link;
       await step("login", () => session.handshake(key), () => undefined);
       accepted();
+      rememberStrap(chosen.id);
       current.current = open;
       setPhase("on");
       await radio.firmware().then((v) => write(`Firmware ${v}`), () => write("Firmware nicht lesbar"));
@@ -105,8 +111,9 @@ export function useStrap() {
       if (!open.lost) await loadNight();
     } catch (e) {
       write(`Abbruch: ${errorDetail(e)}`);
-      setError(errorText(e));
       link?.close();
+      if (attempt.current !== mine) return;
+      setError(errorText(e));
       setPhase("off");
     }
   }, [loadNight, step, write]);

@@ -1,7 +1,15 @@
-import { DisconnectedError } from "./strap/ble";
+import { DisconnectedError, RadioError } from "./strap/ble";
 import { TimeoutError } from "./strap/emitter";
 import { HistoryError } from "./strap/history";
 import { AuthError, ProtocolError } from "./strap/session";
+
+const RADIO: Record<RadioError["reason"], string> = {
+  aus: "Bluetooth ist aus. Schalte es in den iPhone-Einstellungen ein.",
+  verboten: "Pulswerk darf Bluetooth nicht verwenden. Erlaube es in den iPhone-Einstellungen unter Apps, Pulswerk.",
+  fehlt: "Dieses Gerät hat kein Bluetooth.",
+  "nichts gefunden": "Kein Strap gefunden. Beende Zepp ganz, halte den Strap ans iPhone und versuche es noch einmal.",
+  abgebrochen: "Kein Strap ausgewählt.",
+};
 
 /** Was schiefging und was jetzt hilft. */
 export function errorText(e: unknown): string {
@@ -11,6 +19,7 @@ export function errorText(e: unknown): string {
     if (e.status === 5) return "Auf dem Strap läuft gerade ein Training. Beende es und versuche es noch einmal.";
     return `Der Strap lehnt die Anmeldung ab (Status 0x${e.status.toString(16)}).`;
   }
+  if (e instanceof RadioError) return RADIO[e.reason];
   if (e instanceof DisconnectedError) return "Die Verbindung ist abgebrochen. Halte den Strap ans iPhone, beende Zepp ganz und verbinde neu.";
   if (e instanceof TimeoutError) return "Der Strap antwortet nicht. Beende Zepp ganz und verbinde neu.";
   if (e instanceof HistoryError) return `Der Abruf hat nicht geklappt: ${e.message}.`;

@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { forgetKey, loadKey, parseKey, saveKey } from "./key";
+import { forgetStrap, hasBluetooth, IN_APP, knownStrap } from "./platform";
 import type { Night, StageKind } from "./strap/history";
 import { useStrap, type Step, type StepId } from "./use-strap";
 
@@ -22,7 +23,16 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 async function copy(text: string) {
-  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* älterer Weg */ }
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.readOnly = true;
+  area.className = "fixed top-0 opacity-0";
+  document.body.append(area);
+  area.select();
+  const ok = document.execCommand("copy");
+  area.remove();
+  return ok;
 }
 
 function CopyButton({ text, label }: { text: string; label: string }) {
@@ -110,20 +120,38 @@ export function App() {
   const [saved, setSaved] = useState(() => loadKey() !== "");
   const [visible, setVisible] = useState(false);
   const [keyError, setKeyError] = useState("");
-  const supported = !!navigator.bluetooth;
+  const supported = hasBluetooth();
   const off = strap.phase === "off";
 
   const connect = (all: boolean) => {
     const key = parseKey(text);
     if (!key) return setKeyError("Der Schlüssel besteht aus 32 Zeichen, nur 0 bis 9 und a bis f. Ein 0x davor stört nicht.");
     setKeyError("");
+    paused.current = false;
     void strap.connect(key, all, () => setSaved(saveKey(key)));
   };
+
+  // In der App braucht ein bekannter Strap keinen Fingertipp, beim Start und bei jeder Rückkehr.
+  const { phase, connect: open } = strap;
+  const paused = useRef(false);
+  useEffect(() => {
+    if (!IN_APP || phase !== "off") return;
+    const resume = () => {
+      const key = parseKey(loadKey());
+      if (document.visibilityState === "visible" && !paused.current && key && knownStrap()) void open(key, false, () => {});
+    };
+    document.addEventListener("visibilitychange", resume);
+    return () => document.removeEventListener("visibilitychange", resume);
+  }, [phase, open]);
+  useEffect(() => {
+    const key = parseKey(loadKey());
+    if (IN_APP && key && knownStrap()) void open(key, false, () => {});
+  }, [open]);
 
   return (
     <main className="mx-auto max-w-lg px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(3rem,env(safe-area-inset-bottom))]">
       <h1 className="text-2xl font-bold">Pulswerk</h1>
-      <p className="mt-1 text-soft">Testseite: Lässt sich dein Helio Strap in diesem Browser auslesen?</p>
+      <p className="mt-1 text-soft">{IN_APP ? "Testversion: Lässt sich dein Helio Strap auslesen?" : "Testseite: Lässt sich dein Helio Strap in diesem Browser auslesen?"}</p>
 
       {!supported && <NoBluetooth />}
 
@@ -138,9 +166,9 @@ export function App() {
               <button type="button" className={secondary} aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? "Verbergen" : "Zeigen"}</button>
             </div>
             <p id="key-help" className={`mt-2 text-sm ${keyError ? "text-bad" : "text-soft"}`} role={keyError ? "alert" : undefined}>
-              {keyError || <>Er bleibt in diesem Browser. <a className={link} href={KEY_GUIDE}>So liest du ihn aus</a></>}
+              {keyError || <>{IN_APP ? "Er bleibt auf diesem iPhone." : "Er bleibt in diesem Browser."} <a className={link} href={KEY_GUIDE}>So liest du ihn aus</a></>}
             </p>
-            {saved && <button type="button" className="mt-1 min-h-11 text-sm text-soft underline underline-offset-4" onClick={() => { forgetKey(); setText(""); setSaved(false); }}>Gespeicherten Schlüssel löschen</button>}
+            {saved && <button type="button" className="mt-1 min-h-11 text-sm text-soft underline underline-offset-4" onClick={() => { forgetKey(); forgetStrap(); setText(""); setSaved(false); }}>Gespeicherten Schlüssel löschen</button>}
             <p className="mt-4 text-soft">Beende Zepp vorher ganz und trage den Strap oder halte ihn ans iPhone.</p>
             {strap.error && <p role="alert" className="mt-4 text-bad">{strap.error}</p>}
             <div className="mt-5 flex flex-wrap gap-3">
@@ -160,11 +188,12 @@ export function App() {
 
       {supported && (!off || strap.steps.radio.state !== "idle") && (
         <Section title="Prüfung">
+          {strap.phase === "choosing" && <p className="mb-3 text-soft" role="status">Suche den Strap …</p>}
           <StepList steps={strap.steps} />
           {strap.phase === "on" && (
             <div className="mt-4 flex flex-wrap gap-3">
               <button type="button" className={secondary} disabled={strap.steps.night.state === "busy" || strap.steps.night.state === "idle"} onClick={() => void strap.loadNight()}>Nacht neu abrufen</button>
-              <button type="button" className={secondary} onClick={strap.disconnect}>Trennen</button>
+              <button type="button" className={secondary} onClick={() => { paused.current = true; strap.disconnect(); }}>Trennen</button>
             </div>
           )}
         </Section>

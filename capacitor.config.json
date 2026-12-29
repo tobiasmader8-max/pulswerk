@@ -1,0 +1,6 @@
+{
+  "appId": "de.pulswerk.app",
+  "appName": "Pulswerk",
+  "webDir": "dist-app",
+  "ios": { "contentInset": "never" }
+}
