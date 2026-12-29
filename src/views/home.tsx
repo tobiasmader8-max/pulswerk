@@ -4,9 +4,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { clock, hours, num, shortDay, span } from "../lib/format";
 import { bandOf, goalsOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, tonight, vitals, weekOf, type Day, type StressBand } from "../lib/metrics";
 import { shiftDay, type Data, type DayKey, type Profile } from "../lib/model";
-import { Arrow, Card, Events, Ring, scores, secondary, Section, Stat } from "../ui/parts";
+import { Arrow, Card, Events, Ring, button, scores, Section, Stat } from "../ui/parts";
 import { RangeKey, Track, vitalLook } from "../ui/sheet";
 import { average } from "../ui/trend";
+import { MorningCard } from "./morning";
 
 export const STRESS_COLOR: Record<StressBand, string> = { niedrig: "var(--color-sleep)", mittel: "var(--color-gut)", hoch: "var(--color-warm)" };
 export const before = (days: Map<DayKey, Day>, key: DayKey, count: number) => Array.from({ length: count }, (_, i) => days.get(shiftDay(key, i - count))).filter((d) => d !== undefined);
@@ -47,13 +48,15 @@ function insights(d: Day, days: Map<DayKey, Day>, today: boolean): { title: stri
   return out;
 }
 
+/** Ruhiger Knopf in einer Karte, damit sie nicht heller wirkt als die anderen. */
+const soft = `${button} border border-line px-2 text-xs`;
 const READ = "pulswerk.gelesen";
 type Read = Record<DayKey, string[]>;
 /** Gelesene Hinweise je Tag. Gemerkt wird der Titel, damit ein neuer Hinweis nach dem Abruf trotzdem erscheint. */
 const loadRead = (): Read => { try { return JSON.parse(localStorage.getItem(READ) ?? "{}"); } catch { return {}; } };
 const saveRead = (r: Read) => { try { localStorage.setItem(READ, JSON.stringify(Object.fromEntries(Object.entries(r).sort().slice(-30)))); } catch { /* gilt nur jetzt */ } };
 
-export function Home({ day, days, data, profile, today, go }: { day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean; go: (to: string) => void }) {
+export function Home({ day, days, data, profile, today, demo, go }: { demo: boolean; day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean; go: (to: string) => void }) {
   const [seen, setSeen] = useState(loadRead), [stuck, setStuck] = useState(false), rings = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = rings.current;
@@ -96,11 +99,13 @@ export function Home({ day, days, data, profile, today, go }: { day: Day; days: 
       </div>
 
       <Card className="mt-3" title={today ? "Heutige Aktivitäten" : "Aktivitäten"}>
-        {day.sleep || day.workouts.length ? <Events day={day} go={go} /> : <p className="text-soft">Noch nichts aufgezeichnet.</p>}
-        <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" className={`${secondary} px-2 text-xs`} onClick={() => go("nachtragen")}><Plus className="size-4" aria-hidden />Nachtragen</button><button type="button" className={`${secondary} px-2 text-xs`} onClick={() => go("start")}><Timer className="size-4" aria-hidden />Starten</button></div>
+        {day.sleep || day.workouts.length ? <Events day={day} go={go} flat /> : <p className="text-soft">Noch nichts aufgezeichnet.</p>}
+        <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" className={soft} onClick={() => go("nachtragen")}><Plus className="size-4" aria-hidden />Nachtragen</button><button type="button" className={soft} onClick={() => go("start")}><Timer className="size-4" aria-hidden />Starten</button></div>
       </Card>
 
-      {today && <button type="button" className="mt-3 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-panel px-4 text-left active:opacity-80" onClick={() => go("coach")}><MessageCircle className="size-6 text-soft" aria-hidden /><span className="flex-1"><span className="block text-sm caps">Coach</span><span className="block text-soft">Frag etwas zu deinen Werten</span></span><ChevronRight className="size-5 text-soft" aria-hidden /></button>}
+      {today && <MorningCard day={day} days={days} data={data} profile={profile} demo={demo} go={go} />}
+
+      {today && <button type="button" className="mt-3 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-panel px-4 py-2 text-left active:opacity-80" onClick={() => go("coach")}><MessageCircle className="size-6 text-soft" aria-hidden /><span className="flex-1"><span className="block text-sm caps">Coach</span><span className="block text-soft">Frag etwas zu deinen Werten</span></span><ChevronRight className="size-5 text-soft" aria-hidden /></button>}
 
       <Section title={today ? "Mein Tag" : "Der Tag"} aside={<button type="button" className="grid size-11 place-items-center rounded-xl bg-ink text-ground" aria-label="Aktivität starten" onClick={() => go("start")}><Plus /></button>}>
         <div className="space-y-3">

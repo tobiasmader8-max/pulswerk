@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { demoData } from "../lib/demo";
+import { buildDays, tonight, type Day } from "../lib/metrics";
+import { dayKey, dayStart, DEFAULT_PROFILE } from "../lib/model";
+import { parseMorning } from "../lib/morning";
+import { KINDS, notices, type Kind, type Seen } from "../lib/notices";
+
+const all = Object.fromEntries(KINDS.map(([k]) => [k, true])) as Record<Kind, boolean>, today = dayKey(Date.now() / 1000), noon = dayStart(today) + 12 * 3600;
+const days = buildDays(demoData(), DEFAULT_PROFILE, noon), day = days.get(today)!;
+const run = (o: Partial<Parameters<typeof notices>[0]> = {}) => notices({ days, profile: DEFAULT_PROFILE, now: noon, stand: noon, battery: 80, hidden: true, kinds: all, seen: { night: null, workout: Infinity, battery: false }, ...o });
+const at = (t: number) => { const d = new Date(t * 1000); return d.getHours() * 60 + d.getMinutes(); };
+
+describe("Mitteilungen", () => {
+  it("meldet die Nacht einmal und nur, wenn die App zu ist", () => {
+    const first = run();
+    expect(first.list.find((n) => n.at === null)).toMatchObject({ title: `Erholung ${day.recovery!.score} %`, to: "erholung" });
+    expect(run({ seen: first.seen }).list.filter((n) => n.at === null)).toEqual([]);
+    expect(run({ hidden: false }).list.filter((n) => n.at === null)).toEqual([]);
+    // Beim ersten Start gilt alles als bekannt.
+    expect(run({ seen: null }).list.filter((n) => n.at === null)).toEqual([]);
+    // Kurz nach dem letzten Schlafabschnitt kann die Nacht noch weitergehen.
+    expect(run({ now: day.sleep!.night.end + 300 }).seen.night).toBeNull();
+  });
+  it("meldet Aktivitäten vom Strap und den Akku, nachts erst am Morgen", () => {
+    const w = { workout: { id: "s-1", sport: "climb", name: "Klettern", start: noon - 7200, end: noon - 3600, pauses: [], hr: [], track: [], distance: null, strap: { active: null, kcal: null } }, stats: { active: 3600, strain: 8.14 } } as unknown as Day["workouts"][number];
+    const more = new Map(days).set(today, { ...day, workouts: [w] }), seen: Seen = { night: today, workout: 1, battery: false }, r = run({ days: more, seen, battery: 12 });
+    expect(r.list.filter((n) => n.at === null).map((n) => [n.title, n.body, n.to])).toEqual([["Klettern", "1:00 h, Belastung 8,1", "training/s-1"], ["Strap-Akku bei 12 %", expect.any(String), "mehr"]]);
+    expect(run({ days: more, seen: r.seen, battery: 11 }).list.filter((n) => n.at === null)).toEqual([]);
+    expect(run({ days: more, seen: r.seen, battery: 60 }).seen.battery).toBe(false);
+    const late = run({ days: more, seen, battery: 12, now: noon + 11 * 3600 });
+    expect([late.list.filter((n) => n.at === null), late.seen]).toEqual([[], seen]);
+  });
+  it("plant Bettzeit, Abruf und Ablauf zu erträglichen Zeiten", () => {
+    const { list } = run({ expires: noon + 3 * 86400 + 15 * 3600 }), plan = tonight([...days.values()].flatMap((d) => d.sleep ?? []), DEFAULT_PROFILE.sleepGoal, day.strain ?? 0, null)!, timed = list.filter((n) => n.at !== null);
+    expect(timed.map((n) => n.id)).toEqual([1, 2, 3, 4]);
+    expect(at(timed[0].at!)).toBe((plan.bed - 30 + 1440) % 1440);
+    expect(timed[1].at! - timed[0].at!).toBeGreaterThan(20 * 3600);
+    // 30 Stunden nach dem Abruf um 12 Uhr ist 18 Uhr, der Ablauf fiele auf 3 Uhr nachts.
+    expect([at(timed[2].at!), at(timed[3].at!)]).toEqual([18 * 60, 9 * 60]);
+    expect(run({ kinds: { ...all, bed: false, fetch: false } }).list.filter((n) => n.at !== null)).toEqual([]);
+  });
+});
+
+it("nimmt nur vollständige Morgenanalysen an", () => {
+  const good = { fazit: " Gut erholt. ", schlaf: "Lang.", erholung: "Hoch.", tipps: ["a", "b", "c"] };
+  expect(parseMorning(JSON.stringify(good))).toEqual({ fazit: "Gut erholt.", schlaf: "Lang.", erholung: "Hoch.", tipps: ["a", "b"] });
+  for (const bad of ["", "{", "null", JSON.stringify({ ...good, schlaf: "" }), JSON.stringify({ ...good, tipps: [] })]) expect(parseMorning(bad)).toBeNull();
+});

@@ -88,15 +88,25 @@ export async function* pieces(body: ReadableStream<Uint8Array>): AsyncGenerator<
   }
 }
 class Failure extends Error { constructor(readonly status: number, message: string) { super(message); } }
-const reasonOf = (e: unknown) => {
+export const reasonOf = (e: unknown) => {
   if (!(e instanceof Failure)) return e instanceof TypeError ? "Keine Verbindung zu Groq. Bist du online?" : "Das hat nicht geklappt. Versuche es noch einmal.";
   const wait = waitOf(e.message);
-  if (e.status === 401) return "Der Schlüssel wird nicht angenommen. Lösche ihn unten und trag ihn neu ein.";
+  if (e.status === 401) return "Der Schlüssel wird nicht angenommen. Lösche ihn im Coach ganz unten und trag ihn neu ein.";
   if (e.status === 403 || e.status === 404) return "Dieser Schlüssel darf das Modell nicht nutzen.";
   if (e.status === 413) return "Das ist zu viel auf einmal für dein Groq-Konto. Beginne ein neues Gespräch oder frag kürzer.";
   if (e.status === 429) return `Dein Limit bei Groq ist erreicht.${wait ? ` In etwa ${wait > 5400 ? `${Math.round(wait / 3600)} Stunden` : wait > 90 ? `${Math.round(wait / 60)} Minuten` : `${wait} Sekunden`} geht es weiter.` : " Versuche es später wieder."}`;
   return `Groq meldet einen Fehler (${e.status}). Versuche es gleich noch einmal.`;
 };
+
+/** Eine einzelne Antwort als JSON, außerhalb des Gesprächs. Mit Schema kann Groq nicht stückweise antworten. */
+export async function complete(facts: string, task: string, schema: object): Promise<string> {
+  const r = await fetch(URL, { method: "POST", signal: AbortSignal.timeout(45_000), headers: { Authorization: `Bearer ${loadCoachKey()}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ model: MODEL, max_completion_tokens: ANSWER, reasoning_effort: "low", include_reasoning: false, response_format: { type: "json_schema", json_schema: { name: "analyse", strict: true, schema } }, messages: [{ role: "system", content: system(facts) }, { role: "user", content: task }] }) });
+  const body = (await r.json().catch(() => null)) as { choices?: { message?: { content?: string | null } }[]; error?: { message?: string; code?: string } } | null;
+  if (r.status === 400 && body?.error?.code === "json_validate_failed") return "";
+  if (!r.ok) throw new Failure(r.status, body?.error?.message ?? "");
+  return body?.choices?.[0]?.message?.content ?? "";
+}
 
 /** `facts` wird nur zu Beginn eines Gesprächs gelesen, damit alle Antworten auf demselben Stand beruhen. */
 export async function ask(question: string, facts: () => string) {

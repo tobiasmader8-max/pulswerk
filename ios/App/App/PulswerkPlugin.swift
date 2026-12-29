@@ -1,0 +1,197 @@
+import BackgroundTasks
+import Capacitor
+import CoreLocation
+import UIKit
+
+/// Was die Website nicht kann: GPS bei gesperrtem iPhone, Abruf im Hintergrund, Ablaufdatum der Installation.
+@objc(PulswerkPlugin)
+public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
+    public let identifier = "PulswerkPlugin"
+    public let jsName = "Pulswerk"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "gpsStart", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "gpsStop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "gpsPoints", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setRefresh", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "refreshDone", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "info", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise)
+    ]
+
+    static let taskId = "de.pulswerk.abruf"
+    private static let refreshKey = "pulswerk.abruf"
+    private static weak var current: PulswerkPlugin?
+
+    // Alles Folgende nur auf dem Hauptthread.
+    private var manager: CLLocationManager?
+    private var points: [CLLocation] = []
+    private var startedAt = Date.distantPast
+    private var task: BGTask?
+    private var grace: UIBackgroundTaskIdentifier = .invalid
+
+    override public func load() {
+        PulswerkPlugin.current = self
+        NotificationCenter.default.addObserver(self, selector: #selector(hidden), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(shown), name: UIApplication.willEnterForegroundNotification, object: nil)
+    }
+
+    // MARK: GPS
+
+    @objc func gpsStart(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            // Nach einem Neuladen der Oberfläche läuft die Messung einfach weiter.
+            if self.manager == nil {
+                let m = CLLocationManager()
+                m.delegate = self
+                m.desiredAccuracy = kCLLocationAccuracyBest
+                m.distanceFilter = kCLDistanceFilterNone
+                m.activityType = .fitness
+                m.pausesLocationUpdatesAutomatically = false
+                m.allowsBackgroundLocationUpdates = true
+                m.showsBackgroundLocationIndicator = true
+                self.points = []
+                self.startedAt = Date()
+                self.manager = m
+                if m.authorizationStatus == .notDetermined { m.requestWhenInUseAuthorization() } else { m.startUpdatingLocation() }
+            }
+            call.resolve(["state": self.gpsState()])
+        }
+    }
+
+    @objc func gpsStop(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.manager?.stopUpdatingLocation()
+            self.manager = nil
+            self.points = []
+            call.resolve()
+        }
+    }
+
+    /// Alle Punkte nach `after`, auch die, bei denen die Oberfläche gerade schlief.
+    @objc func gpsPoints(_ call: CAPPluginCall) {
+        let after = call.getDouble("after") ?? 0
+        DispatchQueue.main.async {
+            let fresh = self.points.filter { $0.timestamp.timeIntervalSince1970 > after + 0.001 }.map { p -> [String: Any] in
+                var out: [String: Any] = ["time": p.timestamp.timeIntervalSince1970, "lat": p.coordinate.latitude, "lon": p.coordinate.longitude, "accuracy": p.horizontalAccuracy]
+                if p.verticalAccuracy > 0 { out["alt"] = p.altitude }
+                return out
+            }
+            call.resolve(["running": self.manager != nil, "state": self.gpsState(), "points": fresh])
+        }
+    }
+
+    private func gpsState() -> String {
+        switch manager?.authorizationStatus {
+        case .denied, .restricted: return "verboten"
+        default: return "sucht"
+        }
+    }
+
+    public func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        if manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways { manager.startUpdatingLocation() }
+        notifyListeners("gps", data: [:])
+    }
+
+    public func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        points += locations.filter { $0.horizontalAccuracy >= 0 && $0.timestamp >= startedAt }
+        notifyListeners("gps", data: [:])
+    }
+
+    public func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        notifyListeners("gps", data: [:])
+    }
+
+    // MARK: Abruf im Hintergrund
+
+    /// Muss vor dem Ende des App-Starts geschehen, sonst lehnt iOS die Aufgabe ab.
+    static func register() {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: taskId, using: .main) { task in
+            plan()
+            guard let plugin = current else { return task.setTaskCompleted(success: false) }
+            plugin.run(task)
+        }
+    }
+
+    /// iOS entscheidet selbst, wann es so weit ist. Eine Stunde ist der früheste Zeitpunkt.
+    private static func plan() {
+        guard UserDefaults.standard.object(forKey: refreshKey) as? Bool ?? true else { return }
+        let request = BGAppRefreshTaskRequest(identifier: taskId)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 3600)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    private func run(_ task: BGTask) {
+        self.task?.setTaskCompleted(success: false)
+        self.task = task
+        task.expirationHandler = { [weak self] in
+            DispatchQueue.main.async { self?.finish(false) }
+        }
+        notifyListeners("refresh", data: [:])
+    }
+
+    private func finish(_ success: Bool) {
+        task?.setTaskCompleted(success: success)
+        task = nil
+    }
+
+    @objc func setRefresh(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? true
+        UserDefaults.standard.set(on, forKey: PulswerkPlugin.refreshKey)
+        if !on { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: PulswerkPlugin.taskId) }
+        call.resolve()
+    }
+
+    @objc func refreshDone(_ call: CAPPluginCall) {
+        let ok = call.getBool("ok") ?? true
+        DispatchQueue.main.async {
+            self.finish(ok)
+            call.resolve()
+        }
+    }
+
+    @objc private func hidden() {
+        PulswerkPlugin.plan()
+        // Ein Abruf, der gerade läuft, darf noch fertig werden.
+        endGrace()
+        grace = UIApplication.shared.beginBackgroundTask { [weak self] in self?.endGrace() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.endGrace() }
+    }
+
+    @objc private func shown() { endGrace() }
+
+    private func endGrace() {
+        guard grace != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(grace)
+        grace = .invalid
+    }
+
+    // MARK: Sonstiges
+
+    @objc func info(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            var out: [String: Any] = ["refresh": UIApplication.shared.backgroundRefreshStatus == .available]
+            if let end = PulswerkPlugin.expires() { out["expires"] = end.timeIntervalSince1970 }
+            call.resolve(out)
+        }
+    }
+
+    /// Steht im Profil, mit dem Sideloadly oder SideStore die App signiert hat.
+    private static func expires() -> Date? {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"), let data = try? Data(contentsOf: url),
+              let from = data.range(of: Data("<?xml".utf8)), let to = data.range(of: Data("</plist>".utf8), in: from.lowerBound..<data.endIndex),
+              let plist = try? PropertyListSerialization.propertyList(from: data.subdata(in: from.lowerBound..<to.upperBound), format: nil) as? [String: Any]
+        else { return nil }
+        return plist["ExpirationDate"] as? Date
+    }
+
+    @objc func openSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            call.resolve()
+        }
+    }
+}
+
+class PulswerkViewController: CAPBridgeViewController {
+    override func capacitorDidLoad() { bridge?.registerPluginInstance(PulswerkPlugin()) }
+}

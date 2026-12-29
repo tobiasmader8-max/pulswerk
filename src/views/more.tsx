@@ -8,6 +8,8 @@ import { forgetKey, loadKey, parseKey, saveKey } from "../key";
 import { forgetStrap, hasBluetooth, IN_APP } from "../platform";
 import { Confirm, primary, quiet, secondary, Section } from "../ui/parts";
 import type { Step, StepId, useStrap } from "../use-strap";
+import type { AppSettings } from "../lib/notices";
+import { AppSection } from "./app-settings";
 import { ZoneSettings } from "./zones";
 
 const BLUEFY = "https://apps.apple.com/de/app/id1492822055";
@@ -34,8 +36,8 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   return <button type="button" className={secondary} onClick={async () => { setState((await copy(text)) ? "Kopiert" : "Kopieren geht hier nicht"); setTimeout(() => setState(""), 2000); }}><span aria-live="polite">{state || label}</span></button>;
 }
 
-type Props = { days: Map<DayKey, Day>; strap: ReturnType<typeof useStrap>; syncing: string | null; sync: () => void; profile: Profile; setProfile: (p: Profile) => void; demo: boolean; setDemo: (v: boolean) => void; reload: () => Promise<void>; onConnect: () => void; onDisconnect: () => void };
-export function More({ days, strap, syncing, sync, profile, setProfile, demo, setDemo, reload, onConnect, onDisconnect }: Props) {
+type Props = { app: AppSettings; setApp: (a: AppSettings) => void; days: Map<DayKey, Day>; strap: ReturnType<typeof useStrap>; syncing: string | null; sync: () => void; profile: Profile; setProfile: (p: Profile) => void; demo: boolean; setDemo: (v: boolean) => void; reload: () => Promise<void>; onConnect: () => void; onDisconnect: () => void };
+export function More({ app, setApp, days, strap, syncing, sync, profile, setProfile, demo, setDemo, reload, onConnect, onDisconnect }: Props) {
   const [text, setText] = useState(loadKey), [saved, setSaved] = useState(() => loadKey() !== ""), [visible, setVisible] = useState(false), [keyError, setKeyError] = useState(""), [loaded, setLoaded] = useState(0);
   const off = strap.phase === "off", supported = hasBluetooth();
   const connect = (all: boolean) => {
@@ -97,6 +99,7 @@ export function More({ days, strap, syncing, sync, profile, setProfile, demo, se
         </Section>
       )}
 
+      {IN_APP && <AppSection app={app} setApp={setApp} />}
       <ProfileForm key={loaded} profile={profile} setProfile={setProfile} />
       <ZoneSettings profile={profile} setProfile={setProfile} />
       <DataTools demo={demo} setDemo={setDemo} reload={reload} profile={profile} setProfile={(p) => { setProfile(p); setLoaded(loaded + 1); }} />

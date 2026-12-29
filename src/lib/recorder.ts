@@ -3,6 +3,8 @@ import { getMeta, setMeta } from "./db";
 import { accepts, GAP, pausedSeconds, trackDistance } from "./geo";
 import type { TrackPoint, Workout } from "./model";
 import { sportOf } from "./sports";
+import { IN_APP } from "../platform";
+import { feel } from "./haptics";
 
 export type GpsState = "aus" | "sucht" | "gut" | "schwach" | "verboten" | "fehlt";
 export type Draft = Omit<Workout, "end" | "distance"> & { pausedSince: number | null; saved: number };
@@ -15,7 +17,7 @@ const seconds = () => Date.now() / 1000;
 class Recorder {
   private state: Recording | null = null;
   private listeners = new Set<() => void>();
-  private watch: number | null = null;
+  private unwatch: (() => void) | null = null;
   private lock: WakeLockSentinel | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
 
@@ -31,6 +33,8 @@ class Recorder {
     const start = seconds();
     this.run({ id: String(Math.round(start * 1000)), sport, start, pauses: [], hr: [], track: [], pausedSince: null, saved: start });
   }
+  /** Nur in der App: Die Oberfläche wurde neu geladen, während das iPhone weiter gemessen hat. */
+  adopt(draft: Draft) { this.run(draft); }
   /** Setzt eine unterbrochene Aufzeichnung fort. Die Zeit dazwischen gilt als Pause. */
   continue(draft: Draft) {
     const from = draft.pausedSince ?? draft.saved;
@@ -41,19 +45,26 @@ class Recorder {
     this.state = { draft, distance: trackDistance(draft.track, draft.pauses), gps: sportOf(draft.sport).gps ? "sucht" : "aus", awake: false, gaps: 0 };
     this.listeners.forEach((fn) => fn());
     if (sportOf(draft.sport).gps) this.locate();
-    void this.stayAwake();
+    if (!IN_APP) void this.stayAwake();
     document.addEventListener("visibilitychange", this.visible);
     this.timer = setInterval(() => void this.save(), 5000);
     void this.save();
   }
 
   private locate() {
+    if (IN_APP) {
+      const { id, track, start } = this.state!.draft, mine = () => this.state?.draft.id === id;
+      void import("../native").then((n) => n.watchGps(track.at(-1)?.[0] ?? start, (p) => { if (mine()) this.point(p); }, (gps) => { if (mine() && !(gps === "sucht" && this.state!.gps !== "verboten")) this.set({ gps }); }))
+        .then((end) => { if (mine()) this.unwatch = end; else end(); }, () => { if (mine()) this.set({ gps: "fehlt" }); });
+      return;
+    }
     if (!navigator.geolocation) return this.set({ gps: "fehlt" });
-    this.watch = navigator.geolocation.watchPosition(
+    const watch = navigator.geolocation.watchPosition(
       ({ coords: c, timestamp }) => this.point([timestamp / 1000, c.latitude, c.longitude, c.altitude, c.accuracy]),
       (e) => this.set({ gps: e.code === e.PERMISSION_DENIED ? "verboten" : "sucht" }),
       { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 },
     );
+    this.unwatch = () => navigator.geolocation.clearWatch(watch);
   }
 
   private point(p: TrackPoint) {
@@ -61,14 +72,18 @@ class Recorder {
     if (!s || s.draft.pausedSince !== null || p[0] < s.draft.start - 5) return;
     const gps = p[4] <= 20 ? "gut" : "schwach", { track, pauses } = s.draft, last = track.at(-1);
     if (!accepts(last, p, sportOf(s.draft.sport).maxSpeed)) { if (gps !== s.gps) this.set({ gps }); return; }
-    const next = [...track, p];
-    this.set({ gps, draft: { ...s.draft, track: next }, distance: trackDistance(next, pauses), gaps: s.gaps + (last && p[0] - last[0] > GAP && !pausedSeconds(last[0], p[0], pauses) ? 1 : 0) });
+    const next = [...track, p], distance = trackDistance(next, pauses);
+    if (Math.floor(distance / 1000) > Math.floor(s.distance / 1000)) feel("erfolg");
+    this.set({ gps, draft: { ...s.draft, track: next }, distance, gaps: s.gaps + (last && p[0] - last[0] > GAP && !pausedSeconds(last[0], p[0], pauses) ? 1 : 0) });
+    // Im Hintergrund ruht der Zeitgeber, die Punkte kommen trotzdem.
+    if (seconds() - s.draft.saved > 5) void this.save();
   }
 
   pulse(bpm: number) {
     const s = this.state;
     if (!s || s.draft.pausedSince !== null) return;
     s.draft.hr.push([seconds(), bpm]);
+    if (seconds() - s.draft.saved > 5) void this.save();
   }
 
   pause() { if (this.state && this.state.draft.pausedSince === null) { this.set({ draft: { ...this.state.draft, pausedSince: seconds() } }); void this.save(); } }
@@ -90,8 +105,8 @@ class Recorder {
   discard() { this.stop(); return setMeta(DRAFT, undefined); }
 
   private stop() {
-    if (this.watch !== null) navigator.geolocation.clearWatch(this.watch);
-    this.watch = null;
+    this.unwatch?.();
+    this.unwatch = null;
     clearInterval(this.timer);
     document.removeEventListener("visibilitychange", this.visible);
     void this.lock?.release().catch(() => {});
@@ -107,7 +122,7 @@ class Recorder {
     return setMeta(DRAFT, d).catch(() => {});
   }
 
-  private readonly visible = () => { if (document.visibilityState === "visible") void this.stayAwake(); else void this.save(); };
+  private readonly visible = () => { if (document.visibilityState === "visible") { if (!IN_APP) void this.stayAwake(); } else void this.save(); };
   /** GPS läuft im Browser nur, solange die Seite sichtbar ist. Darum bleibt der Bildschirm an. */
   private async stayAwake() {
     try {

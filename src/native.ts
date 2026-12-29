@@ -1,0 +1,72 @@
+import { LocalNotifications } from "@capacitor/local-notifications";
+import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
+import type { TrackPoint } from "./lib/model";
+import { SCHEDULED, type Notice } from "./lib/notices";
+
+/** Nur in der App. Gegenstück zu `ios/App/App/PulswerkPlugin.swift`. */
+type Point = { time: number; lat: number; lon: number; alt?: number; accuracy: number };
+type Points = { running: boolean; state: "sucht" | "verboten"; points: Point[] };
+interface Plugin {
+  gpsStart(): Promise<{ state: Points["state"] }>;
+  gpsStop(): Promise<void>;
+  gpsPoints(o: { after: number }): Promise<Points>;
+  setRefresh(o: { on: boolean }): Promise<void>;
+  refreshDone(o: { ok: boolean }): Promise<void>;
+  info(): Promise<{ refresh: boolean; expires?: number }>;
+  openSettings(): Promise<void>;
+  addListener(name: "gps" | "refresh", fn: () => void): Promise<PluginListenerHandle>;
+}
+const plugin = registerPlugin<Plugin>("Pulswerk");
+
+export const gpsRunning = () => plugin.gpsPoints({ after: Date.now() / 1000 }).then((p) => p.running, () => false);
+
+/** Misst auch bei gesperrtem iPhone. Das iPhone hebt die Punkte auf, hier werden sie abgeholt, sobald die Oberfläche wach ist. */
+export async function watchGps(after: number, onPoint: (p: TrackPoint) => void, onState: (s: Points["state"]) => void): Promise<() => void> {
+  let last = after, busy = false, more = false, stopped = false;
+  const pull = async () => {
+    if (busy) { more = true; return; }
+    busy = true;
+    try {
+      do {
+        more = false;
+        const { state, points } = await plugin.gpsPoints({ after: last });
+        if (stopped) return;
+        if (state === "verboten") onState(state);
+        for (const p of points) { last = Math.max(last, p.time); onPoint([p.time, p.lat, p.lon, p.alt ?? null, p.accuracy]); }
+      } while (more);
+    } catch { /* der nächste Punkt meldet sich wieder */ } finally { busy = false; }
+  };
+  const listener = await plugin.addListener("gps", () => void pull()), wake = () => void pull();
+  document.addEventListener("visibilitychange", wake);
+  onState((await plugin.gpsStart()).state);
+  void pull();
+  return () => {
+    stopped = true;
+    document.removeEventListener("visibilitychange", wake);
+    void listener.remove();
+    void plugin.gpsStop();
+  };
+}
+
+/** iOS weckt die App ab und zu für etwa 30 Sekunden. Ohne Rückmeldung bekäme sie seltener Gelegenheit. */
+export async function onRefresh(job: () => Promise<unknown>): Promise<() => void> {
+  const l = await plugin.addListener("refresh", () => {
+    void Promise.race([job().then(() => true, () => false), new Promise<boolean>((r) => setTimeout(r, 25_000, false))]).then((ok) => plugin.refreshDone({ ok })).catch(() => {});
+  });
+  return () => void l.remove();
+}
+export const setRefresh = (on: boolean) => plugin.setRefresh({ on });
+export const appInfo = () => plugin.info().catch(() => ({ refresh: true, expires: undefined }));
+export const openSettings = () => plugin.openSettings();
+
+export const mayNotify = async () => (await LocalNotifications.checkPermissions()).display === "granted";
+export const askNotify = async () => (await LocalNotifications.requestPermissions()).display === "granted";
+/** Geplante werden jedes Mal ersetzt, sofortige kommen dazu. */
+export async function deliver(list: Notice[]) {
+  await LocalNotifications.cancel({ notifications: SCHEDULED.map((id) => ({ id })) });
+  if (list.length && (await mayNotify())) await LocalNotifications.schedule({ notifications: list.map(({ id, title, body, to, at }) => ({ id, title, body, extra: { to }, ...(at === null ? {} : { schedule: { at: new Date(at * 1000) } }) })) });
+}
+export async function onNoticeTap(go: (to: string) => void): Promise<() => void> {
+  const l = await LocalNotifications.addListener("localNotificationActionPerformed", ({ notification }) => { const to: unknown = notification.extra?.to; if (typeof to === "string") go(to); });
+  return () => void l.remove();
+}

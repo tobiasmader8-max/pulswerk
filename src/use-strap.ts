@@ -33,6 +33,8 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
   const again = useRef<{ key: Uint8Array; chosen: Chosen; tries: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const connectRef = useRef<(key: Uint8Array, all: boolean, accepted: () => void, known?: Chosen) => Promise<void>>(async () => {});
+  /** Im Hintergrund kein Live-Puls, das schont die Akkus. */
+  const resting = useRef(false);
   const ready = useRef(onReady), pulse = useRef(onPulse);
   useEffect(() => { ready.current = onReady; pulse.current = onPulse; });
 
@@ -75,6 +77,19 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
       return found;
     }, (n) => (n ? "Abgerufen" : "Abruf klappt, aber keine Nacht in den letzten drei Tagen")).catch(() => {});
   }, [step, write]);
+
+  const startPulse = useCallback((c: Connection) => step("pulse", async () => {
+    const stop = await liveHeartRate(c.session, c.link, (v) => { if (!resting.current) setBpm(v); pulse.current(v); }, write);
+    if (c.lost || resting.current) stop(); else c.stopPulse = stop;
+  }, () => undefined).catch(() => {}), [step, write]);
+  /** Nur in der App: Live-Puls aus, solange sie im Hintergrund ist. */
+  const rest = useCallback((on: boolean) => {
+    if (resting.current === on) return;
+    resting.current = on;
+    const c = current.current;
+    if (!c) return;
+    if (on) { c.stopPulse(); c.stopPulse = () => {}; setBpm(null); } else void startPulse(c);
+  }, [startPulse]);
 
   /** Der Strap ist schon gewählt, darum braucht ein neuer Versuch keinen Fingertipp. */
   const retry = useCallback(() => {
@@ -148,10 +163,7 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
       setPhase("on");
       await radio.firmware().then((v) => write(`Firmware ${v}`), () => write("Firmware nicht lesbar"));
       await step("battery", () => readBattery(session), (v) => `${v} %`).catch(() => {});
-      await step("pulse", async () => {
-        const stop = await liveHeartRate(session, radio, (v) => { setBpm(v); pulse.current(v); }, write);
-        if (open.lost) stop(); else open.stopPulse = stop;
-      }, () => undefined).catch(() => {});
+      if (!resting.current) await startPulse(open);
       if (!open.lost) await loadNight();
       if (!open.lost) await ready.current(open.history, write);
     } catch (e) {
@@ -163,7 +175,7 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
       // Status 5: Auf dem Strap läuft gerade ein Training. Der Schlüssel stimmt also.
       if (e instanceof AuthError) { again.current = null; if (e.status === 5) setNeedsTap(true); else setRejected(true); } else if (known) retry(); else setNeedsTap(true);
     }
-  }, [loadNight, retry, step, write]);
+  }, [loadNight, retry, startPulse, step, write]);
   useEffect(() => { connectRef.current = connect; }, [connect]);
 
   /** Verbindet beim Öffnen der Seite mit dem zuletzt benutzten Strap. */
@@ -176,5 +188,5 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
     await connect(key, false, () => {}, found);
   }, [connect, write]);
 
-  return { auto, needsTap, rejected, retryAt, phase, steps, error, bpm, night, log, connect, disconnect, resume, loadNight, write, history: () => current.current?.history ?? null };
+  return { auto, needsTap, rejected, retryAt, phase, steps, error, bpm, night, log, connect, disconnect, resume, rest, loadNight, write, history: () => current.current?.history ?? null };
 }

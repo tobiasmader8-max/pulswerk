@@ -12,6 +12,8 @@ Liest den Amazfit Helio Strap direkt per Bluetooth aus, im Browser oder als iPho
 - **Körperalter:** Schätzung aus Schlaf, Bewegung und Fitness
 - **Bedienung wie eine App:** Wischen vom Rand und zwischen Tagen, Ziehen zum Aktualisieren, Start ohne Netz
 - **Coach:** Fragen zu den eigenen Werten an eine KI bei Groq, freiwillig und mit eigenem API-Schlüssel
+- **Analyse am Morgen:** kurze Einordnung von Schlaf und Erholung durch dieselbe KI, einmal am Tag
+- **Nur in der App:** Mitteilungen, Vibration, GPS bei gesperrtem iPhone, Abruf im Hintergrund, wenn iOS es zulässt
 - **Aktivitäten:** starten, pausieren, Strecke, Tempo, Puls, später ansehen. Trainings, die der Strap selbst aufgezeichnet hat, kommen beim Abruf dazu
 
 GPS läuft im Browser nur, solange die Seite sichtbar und der Bildschirm an ist. Der Strap hält Minutenwerte nur etwa 43 Stunden, darum täglich abrufen.
@@ -37,7 +39,7 @@ Zum Erneuern muss der Hintergrunddienst von Sideloadly mit Windows starten. Die 
 
 ## Datenschutz
 
-Schlüssel, Messwerte und Strecken bleiben im Browser oder in der App. Für gespeicherte Strecken lädt die Seite Satellitenbilder von Esri. Dabei erfährt Esri den gezeigten Kartenausschnitt und die IP-Adresse, nicht die Strecke selbst. Der Coach ist aus, bis du einen API-Schlüssel einträgst. Dann gehen mit jeder Frage Profil und Tageswerte der letzten 14 Tage an Groq, ohne Orte und Strecken. Mit anderen Servern dürfen Website und App per Content-Security-Policy nicht sprechen. Am Strap wird nichts verstellt oder gelöscht.
+Schlüssel, Messwerte und Strecken bleiben im Browser oder in der App. Für gespeicherte Strecken lädt die Seite Satellitenbilder von Esri. Dabei erfährt Esri den gezeigten Kartenausschnitt und die IP-Adresse, nicht die Strecke selbst. Der Coach ist aus, bis du einen API-Schlüssel einträgst. Dann gehen mit jeder Frage und einmal am Morgen Profil und Tageswerte der letzten 14 Tage an Groq, ohne Orte und Strecken. Mit anderen Servern dürfen Website und App per Content-Security-Policy nicht sprechen. Am Strap wird nichts verstellt oder gelöscht.
 
 ## Entwickeln
 

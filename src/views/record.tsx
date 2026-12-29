@@ -6,10 +6,12 @@ import { zoneBounds, zoneOf } from "../lib/metrics";
 import type { Profile } from "../lib/model";
 import { activeSeconds, recorder, type GpsState, type Recording } from "../lib/recorder";
 import { sportOf } from "../lib/sports";
+import { feel } from "../lib/haptics";
+import { IN_APP } from "../platform";
 import { Route } from "../ui/charts";
 import { Confirm, primary, quiet, secondary, SportIcon } from "../ui/parts";
 
-const GPS: Record<GpsState, string> = { aus: "", sucht: "GPS wird gesucht", gut: "GPS gut", schwach: "GPS ungenau", verboten: "GPS ist nicht erlaubt. Erlaube den Standort in den iPhone-Einstellungen für diesen Browser.", fehlt: "Dieser Browser hat kein GPS" };
+const GPS: Record<GpsState, string> = { aus: "", sucht: "GPS wird gesucht", gut: "GPS gut", schwach: "GPS ungenau", verboten: `GPS ist nicht erlaubt. Erlaube den Standort in den iPhone-Einstellungen für ${IN_APP ? "Pulswerk" : "diesen Browser"}.`, fehlt: "Dieser Browser hat kein GPS" };
 
 export function useClock() {
   const [now, setNow] = useState(() => Date.now() / 1000);
@@ -56,18 +58,19 @@ export function Record({ rec, bpm, connected, profile, finish, discard, connect,
           {lines.length > 0 && <div className="mt-4"><Route lines={lines} width={340} height={200} live /></div>}
         </>
       )}
-      {!rec.awake && <p className="mt-4 text-sm text-soft">Der Bildschirm lässt sich hier nicht automatisch anlassen. Stell die automatische Sperre für die Aktivität aus, sonst stoppen GPS und Puls.</p>}
+      {IN_APP && sport.gps && rec.gps !== "verboten" && <p className="mt-4 text-sm text-soft">Du kannst das iPhone sperren, die Strecke läuft weiter. Schließ Pulswerk nur nicht ganz.</p>}
+      {!IN_APP && !rec.awake && <p className="mt-4 text-sm text-soft">Der Bildschirm lässt sich hier nicht automatisch anlassen. Stell die automatische Sperre für die Aktivität aus, sonst stoppen GPS und Puls.</p>}
 
       <div className="mt-auto pt-8">
         {paused ? (
           <>
             <div className="grid grid-cols-2 gap-3">
-              <button type="button" className={`${secondary} min-h-16 text-base`} onClick={() => recorder.resume()}><Play className="size-5 fill-current" aria-hidden />Weiter</button>
+              <button type="button" className={`${secondary} min-h-16 text-base`} onClick={() => { feel("mittel"); recorder.resume(); }}><Play className="size-5 fill-current" aria-hidden />Weiter</button>
               <button type="button" className={`${primary} min-h-16 text-base`} onClick={finish}><Square className="size-4 fill-current" aria-hidden />Speichern</button>
             </div>
             <div className="mt-2 text-center"><Confirm label="Verwerfen" question="Diese Aufzeichnung endgültig verwerfen?" yes="Verwerfen" run={discard} /></div>
           </>
-        ) : <button type="button" className={`${primary} min-h-16 w-full text-base`} onClick={() => recorder.pause()}><Pause className="size-5 fill-current" aria-hidden />Pause</button>}
+        ) : <button type="button" className={`${primary} min-h-16 w-full text-base`} onClick={() => { feel("mittel"); recorder.pause(); }}><Pause className="size-5 fill-current" aria-hidden />Pause</button>}
       </div>
     </div>
   );

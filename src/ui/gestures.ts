@@ -1,3 +1,4 @@
+import { feel } from "../lib/haptics";
 import { useEffect, useRef, type RefObject } from "react";
 import { calm } from "../lib/nav";
 
@@ -55,7 +56,7 @@ export function useGestures(page: RefObject<HTMLElement | null>, sign: RefObject
         html.classList.add("swiping");
       }
       e.preventDefault();
-      if (kind === "pull") { moved = Math.max(0, dy) ** 0.88 * 0.75; show(Math.min(moved, 110)); return; }
+      if (kind === "pull") { const y = Math.max(0, dy) ** 0.88 * 0.75; if (y >= PULL && moved < PULL) feel("leicht"); moved = y; show(Math.min(moved, 110)); return; }
       moved = kind === "back" ? Math.max(0, dx) : dx;
       // Gibt es in dieser Richtung keinen Tag mehr, federt die Seite nur.
       place(kind === "day" && !now.current.day?.(moved > 0 ? -1 : 1) ? moved * 0.2 : moved);
@@ -76,6 +77,7 @@ export function useGestures(page: RefObject<HTMLElement | null>, sign: RefObject
       const act = k === "back" ? now.current.back : now.current.day?.(x > 0 ? -1 : 1);
       // Hat der Browser selbst schon zurückgeblättert, darf die Geste nicht noch einmal blättern.
       if (!act || !far(Math.abs(x), speed, innerWidth) || location.href !== href) { place(0); locked = true; await slide(act ? x : x * 0.2, 0, 220); return settle(); }
+      feel("auswahl");
       locked = true;
       await slide(x, way * innerWidth, 160);
       // Unsichtbar, aber an ihrem Platz: Eine hinausgeschobene Seite verfälscht sonst die Scrollstelle.

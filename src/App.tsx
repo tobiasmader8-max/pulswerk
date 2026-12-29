@@ -14,7 +14,10 @@ import { loadProfile, saveProfile } from "./lib/profile";
 import { activeSeconds, clearDraft, loadDraft, recorder, toWorkout, useRecording, type Draft, type Recording } from "./lib/recorder";
 import { sportOf } from "./lib/sports";
 import { syncAll } from "./lib/sync";
-import { hasBluetooth } from "./platform";
+import { feel } from "./lib/haptics";
+import { resetMorning } from "./lib/morning";
+import { loadApp, loadSeen, notices, saveApp, saveSeen } from "./lib/notices";
+import { hasBluetooth, IN_APP } from "./platform";
 import type { History } from "./strap/history";
 import { Calendar } from "./ui/calendar";
 import { Drawer } from "./ui/drawer";
@@ -23,6 +26,7 @@ import { Confirm, DayNav, Mark, primary, secondary } from "./ui/parts";
 import { loadStand, saveStand, StrapStatus } from "./ui/status";
 import { useStrap } from "./use-strap";
 import { Activities, AddPast, Detail, Start } from "./views/activities";
+import { NoticeOffer } from "./views/app-settings";
 import { AgeView } from "./views/age";
 import { CoachView } from "./views/coach";
 import { Health, JournalView, Metric, PlanView, StressView, type JournalChange } from "./views/health";
@@ -49,6 +53,7 @@ export function App() {
   const [syncing, setSyncing] = useState<string | null>(null), [failed, setFailed] = useState<string[]>([]), [draft, setDraft] = useState<Draft | null>(null), [saveError, setSaveError] = useState(false);
   const [today, setToday] = useState(() => dayKey(Date.now() / 1000)), [day, setDay] = useState<DayKey>(today);
   const [filter, setFilter] = useState(NO_FILTER);
+  const [app, setAppState] = useState(loadApp), changeApp = (a: typeof app) => { saveApp(a); setAppState(a); };
   const [stand, setStand] = useState(loadStand), [note, setNote] = useState(""), [picking, setPicking] = useState<string | null>(null), [notes, setNotes] = useState<Record<DayKey, string[] | null>>({});
   const [hint, setHint] = useState(() => { try { return matchMedia("(pointer: coarse)").matches && !localStorage.getItem(HINT); } catch { return false; } });
   const learned = () => { setHint(false); try { localStorage.setItem(HINT, "1"); } catch { /* erscheint dann noch einmal */ } };
@@ -64,19 +69,45 @@ export function App() {
       setData(stored.current); setDbError(false);
     } catch { setData((d) => d ?? emptyData()); setDbError(true); }
   }, []);
-  useEffect(() => { void reload(); void loadDraft().then((d) => d && !recorder.get() && setDraft(d)).catch(() => {}); }, [reload]);
+  useEffect(() => { void reload(); void loadDraft().then(async (d) => {
+    if (!d || recorder.get()) return;
+    // iOS kann die Oberfläche beenden und neu laden, während das GPS weiterläuft.
+    if (IN_APP && d.pausedSince === null && (await import("./native").then((n) => n.gpsRunning()))) recorder.adopt(d); else setDraft(d);
+  }).catch(() => {}); }, [reload]);
+
+  const charge = useRef<number | null>(null), known = useRef(profile);
+  /** Plant Mitteilungen neu und meldet, was der letzte Abruf gebracht hat. */
+  const announce = useCallback(async () => {
+    const settings = loadApp();
+    if (!IN_APP) return;
+    const n = await import("./native");
+    if (!settings.notify) return n.deliver([]);
+    const { expires } = await n.appInfo();
+    const { list, seen } = notices({ days: buildDays(stored.current, known.current), profile: known.current, now: Date.now() / 1000, stand: loadStand(), expires, battery: charge.current, hidden: document.visibilityState === "hidden", kinds: settings.kinds, seen: loadSeen() });
+    saveSeen(seen);
+    await n.deliver(list);
+  }, []);
 
   const sync = useCallback(async (history: History, log: (l: string) => void) => {
     if (busy.current) return;
     busy.current = true;
-    try { setFailed(await syncAll(history, stored.current, log, setSyncing)); const t = Date.now() / 1000; setStand(t); saveStand(t); } finally { busy.current = false; setSyncing(null); await reload(); }
-  }, [reload]);
+    try { setFailed(await syncAll(history, stored.current, log, setSyncing)); const t = Date.now() / 1000; setStand(t); saveStand(t); } finally { busy.current = false; setSyncing(null); await reload(); await announce().catch((e) => log(`Mitteilungen nicht geplant: ${String(e)}`)); }
+  }, [reload, announce]);
   const strap = useStrap(sync, (v) => recorder.pulse(v));
 
+  const level = strap.steps.battery.note ? parseInt(strap.steps.battery.note) : null;
+  useEffect(() => { charge.current = level ?? charge.current; known.current = profile; });
+  useEffect(() => { if (data) void announce().catch(() => {}); }, [data, app, profile, announce]);
+
   // Rückkehr zur Seite: neuer Tag, und der Strap verbindet sich ohne Fingertipp neu, wo das geht.
-  const { phase, connect: open, auto, resume, history, write } = strap, paused = useRef(false);
+  const { phase, connect: open, auto, resume, rest, disconnect, history, write } = strap, paused = useRef(false);
   useEffect(() => {
     const back = () => {
+      if (IN_APP && !recorder.get()) {
+        const hidden = document.visibilityState === "hidden";
+        rest(hidden);
+        if (hidden && !loadApp().refresh) disconnect();
+      }
       if (document.visibilityState !== "visible") return;
       const now = dayKey(Date.now() / 1000);
       setDay((d) => (d === today ? now : d));
@@ -88,7 +119,24 @@ export function App() {
     };
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
-  }, [phase, auto, resume, history, write, sync, today]);
+  }, [phase, auto, resume, rest, disconnect, history, write, sync, today]);
+  // iOS weckt die App zum Abruf.
+  const woken = useRef<() => Promise<void>>(async () => {});
+  useEffect(() => {
+    woken.current = async () => {
+      write("Abruf im Hintergrund");
+      const h = phase === "on" ? history() : null, key = parseKey(loadKey());
+      if (h) await sync(h, write); else if (phase === "off" && key && !paused.current) await auto(key);
+    };
+  }, [phase, auto, history, write, sync]);
+  useEffect(() => {
+    if (!IN_APP) return;
+    const ends: (() => void)[] = [];
+    let gone = false;
+    const keep = (end: () => void) => { if (gone) end(); else ends.push(end); };
+    void import("./native").then((n) => Promise.all([n.onRefresh(() => woken.current()).then(keep), n.onNoticeTap((to) => { setDay(dayKey(Date.now() / 1000)); go(to); }).then(keep)])).catch(() => {});
+    return () => { gone = true; ends.forEach((end) => end()); };
+  }, []);
   // Beim Öffnen und Neuladen. Der Schlüssel liegt erst nach der ersten Anmeldung vor.
   useEffect(() => { const key = parseKey(loadKey()); if (key && hasBluetooth()) void auto(key); }, [auto]);
   const tapToConnect = () => { const key = parseKey(loadKey()); paused.current = false; if (key) void open(key, false, () => {}); else go("mehr"); };
@@ -107,10 +155,10 @@ export function App() {
   const days = useMemo(() => (measured && today ? buildDays(measured, profile) : new Map<DayKey, Day>()), [measured, profile, today]);
   const empty = !!shown && !shown.nights.length && !shown.workouts.length && !shown.minutes.chunks.size;
   const changeProfile = (p: typeof profile) => { setProfile(p); saveProfile(p); };
-  const setDemo = (v: boolean) => { newChat(); setNotes({}); setDemoState(v); setDay(today); try { localStorage.setItem(DEMO, v ? "1" : "0"); } catch { /* gilt nur jetzt */ } };
+  const setDemo = (v: boolean) => { newChat(); resetMorning(); setNotes({}); setDemoState(v); setDay(today); try { localStorage.setItem(DEMO, v ? "1" : "0"); } catch { /* gilt nur jetzt */ } };
 
   const keep = async (w: Parameters<typeof saveWorkout>[0]) => {
-    try { await saveWorkout(w); await clearDraft(); setSaveError(false); await reload(); setDay(dayKey(w.start)); replace(`training/${w.id}`); }
+    try { await saveWorkout(w); await clearDraft(); feel("erfolg"); setSaveError(false); await reload(); setDay(dayKey(w.start)); replace(`training/${w.id}`); }
     catch { setSaveError(true); setDraft({ ...w, pausedSince: w.end, saved: w.end }); replace("aktivitaeten"); }
   };
 
@@ -118,7 +166,7 @@ export function App() {
   /** Eine unterbrochene Aktivität geht nicht verloren, wenn die nächste beginnt. */
   const begin = async (sport: string) => {
     if (draft) try { await saveWorkout(toWorkout(draft, draft.pausedSince ?? draft.saved)); setDraft(null); setSaveError(false); void reload(); } catch { setSaveError(true); return goBack(); }
-    recorder.start(sport); replace("aufnahme");
+    feel("mittel"); recorder.start(sport); replace("aufnahme");
   };
   /** Zeigt den Eintrag sofort und schreibt ihn danach. Mit Beispieldaten bleibt er nur im Arbeitsspeicher. */
   const writeJournal: JournalChange = async (key, change) => {
@@ -179,6 +227,7 @@ export function App() {
         {dbError && <p role="alert" className="mt-2 text-bad">Dieser Browser speichert nichts. Im privaten Modus gehen Werte beim Schließen verloren.</p>}
         {saveError && <p role="alert" className="mt-2 text-bad">Die Aktivität ließ sich nicht speichern. Sie liegt noch als Entwurf vor, versuche es gleich noch einmal.</p>}
         {failed.length > 0 && !syncing && dayView && <p className="mt-2 text-sm text-soft">Nicht abrufbar: {failed.join(", ")}. Beim nächsten Abruf versucht Pulswerk es wieder.</p>}
+        {IN_APP && !app.asked && !app.notify && stand && !demo && name === "" && <NoticeOffer app={app} setApp={changeApp} />}
         {draft && !rec && (
           <div className="mt-3 rounded-xl bg-panel p-4"><p className="font-semibold">Unterbrochene Aktivität: {sportOf(draft.sport).name}, {timer(activeSeconds({ ...draft, pausedSince: draft.pausedSince ?? draft.saved }, draft.saved))}</p>
             <div className="mt-3 flex flex-wrap gap-2"><button type="button" className={primary} onClick={() => { recorder.continue(draft); setDraft(null); go("aufnahme"); }}>Fortsetzen</button><button type="button" className={secondary} onClick={() => { setDraft(null); void keep(toWorkout(draft, draft.pausedSince ?? draft.saved)); }}>Speichern</button><Confirm className={secondary} label="Verwerfen" question="Diese Aktivität endgültig verwerfen?" yes="Verwerfen" run={() => { setDraft(null); void clearDraft(); }} /></div>
@@ -188,7 +237,7 @@ export function App() {
         {dayView && (
           <>
             {DETAILS.some(([to]) => to === name) && name !== "" && <nav className="mt-4 flex justify-between" aria-label="Kennzahlen">{DETAILS.map(([to, label]) => <a key={to} href={`#/${to}`} aria-current={to === name ? "page" : undefined} className={`grid min-h-11 place-items-center border-b-2 text-xs caps ${to === name ? "border-ink" : "border-transparent text-soft"}`}>{label}</a>)}</nav>}
-            {name === "" && <Home day={current} days={days} data={shown!} profile={profile} today={current.key === today} go={go} />}
+            {name === "" && <Home day={current} days={days} data={shown!} profile={profile} today={current.key === today} demo={demo} go={go} />}
             {name === "schlaf" && <SleepView day={current} days={days} data={shown!} today={current.key === today} />}
             {name === "erholung" && <RecoveryView day={current} days={days} data={shown!} today={current.key === today} go={go} />}
             {name === "belastung" && <StrainView day={current} days={days} data={shown!} profile={profile} go={go} today={current.key === today} />}
@@ -205,7 +254,7 @@ export function App() {
         {name === "nachtragen" && <AddPast back={back("")} recent={recentSports(days, 1)} save={async (w) => { await store(w); setDay(dayKey(w.start)); replace(`training/${w.id}`); }} />}
         {name === "aktivitaeten" && <Activities days={days} go={go} recording={!!rec} today={today} filter={filter} setFilter={setFilter} />}
         {name === "training" && shown && (item ? <Detail key={id} item={item} days={days} profile={profile} change={id.startsWith("demo-") ? undefined : store} back={back("aktivitaeten")} remove={id.startsWith("demo-") ? undefined : async () => { await deleteWorkout(id); back("aktivitaeten")(); await reload(); }} /> : <p className="mt-6 text-soft">Diese Aktivität gibt es nicht mehr.</p>)}
-        {name === "mehr" && <More days={days} strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={changeProfile} demo={demo} setDemo={setDemo} reload={reload} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
+        {name === "mehr" && <More app={app} setApp={changeApp} days={days} strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={changeProfile} demo={demo} setDemo={setDemo} reload={reload} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
       </main>
       {place.path === SHEET && !rec && <Drawer title="Was machst du?" close={back("")}><Start recent={recentSports(days, 4)} unsaved={!!draft} begin={(sport) => void begin(sport)} /></Drawer>}
       {picking === path && dayView && <Drawer title="Tag wählen" close={() => setPicking(null)}><Calendar day={current.key} first={list[0]} today={today} days={days} pick={(d) => { setDay(d); setPicking(null); }} /></Drawer>}
@@ -214,7 +263,7 @@ export function App() {
           {rec && <RecordingBar rec={rec} />}
           <div className="flex gap-2">
             <nav className="grid flex-1 grid-cols-4 rounded-3xl bg-[#323c43] px-1" aria-label="Bereiche">
-              {TABS.map(([to, label, Icon]) => <a key={to} href={`#/${to}`} aria-current={tab === to ? "page" : undefined} onClick={() => { if (path === to) scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); }} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-medium max-[350px]:text-[0.625rem] ${tab === to ? "text-ink" : "text-soft"}`}><Icon className="size-6" strokeWidth={tab === to ? 2.4 : 1.8} aria-hidden />{label}</a>)}
+              {TABS.map(([to, label, Icon]) => <a key={to} href={`#/${to}`} aria-current={tab === to ? "page" : undefined} onClick={() => { feel("auswahl"); if (path === to) scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); }} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-medium max-[350px]:text-[0.625rem] ${tab === to ? "text-ink" : "text-soft"}`}><Icon className="size-6" strokeWidth={tab === to ? 2.4 : 1.8} aria-hidden />{label}</a>)}
             </nav>
             <button type="button" className="grid size-16 shrink-0 place-items-center rounded-3xl bg-[#323c43]" aria-label={rec ? "Zur laufenden Aktivität" : "Aktivität starten"} onClick={() => go(rec ? "aufnahme" : SHEET)}><span className="grid size-10 place-items-center rounded-full border-2 border-strain">{rec ? <Square className="size-4 fill-current" /> : <Plus className="size-5" />}</span></button>
           </div>

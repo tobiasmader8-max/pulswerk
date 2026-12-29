@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { clock, dayName, shortDay, span } from "../lib/format";
 import { bandOf, strainTarget, type Band, type Day } from "../lib/metrics";
 import { dayKey, shiftDay, type DayKey } from "../lib/model";
+import { feel } from "../lib/haptics";
 import { nameOf } from "../lib/sports";
 
 export const button = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 text-sm caps active:opacity-80";
@@ -28,10 +29,20 @@ export function Section({ title, aside, children }: { title: string; aside?: Rea
 /** Was sich nicht zurückholen lässt, fragt an Ort und Stelle nach. Ja und Nein liegen woanders als der erste Knopf, damit ein Doppeltipp nichts löscht. */
 export function Confirm({ label, question, yes, no = "Behalten", run, className = quiet }: { label: string; question: string; yes: string; no?: string; run: () => void; className?: string }) {
   const [asking, setAsking] = useState(false);
-  if (!asking) return <button type="button" className={className} onClick={() => setAsking(true)}>{label}</button>;
+  if (!asking) return <button type="button" className={className} onClick={() => { feel("warnung"); setAsking(true); }}>{label}</button>;
   return (
     <div className="basis-full rounded-2xl bg-raised p-4 text-left" role="group" aria-label={question}><p>{question}</p>
       <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" autoFocus className={`${button} bg-ink text-ground`} onClick={() => setAsking(false)}>{no}</button><button type="button" className={`${secondary} text-bad`} onClick={() => { setAsking(false); run(); }}>{yes}</button></div></div>
+  );
+}
+
+/** Zeile mit Schalter. */
+export function Toggle({ label, note, on, change }: { label: string; note?: string; on: boolean; change: (on: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} className="flex min-h-15 w-full items-center justify-between gap-4 py-2 text-left" onClick={() => { feel("leicht"); change(!on); }}>
+      <span>{label}{note && <span className="block text-sm text-soft">{note}</span>}</span>
+      <span className={`relative h-8 w-13 shrink-0 rounded-full transition-colors ${on ? "bg-gut" : "bg-field"}`} aria-hidden><span className={`absolute top-1 left-1 size-6 rounded-full bg-ink transition-transform ${on ? "translate-x-5" : ""}`} /></span>
+    </button>
   );
 }
 
@@ -92,9 +103,10 @@ export function Card({ title, onClick, children, className = "" }: { title?: str
 }
 
 /** Schlaf und Aktivitäten als Zeilen mit farbigem Wertfeld. */
-export function Events({ day, go, sleep = true, workouts = true }: { day: Day; go: (to: string) => void; sleep?: boolean; workouts?: boolean }) {
+/** `flat` ohne eigene Fläche, für Zeilen, die schon in einer Karte stehen. */
+export function Events({ day, go, sleep = true, workouts = true, flat = false }: { flat?: boolean; day: Day; go: (to: string) => void; sleep?: boolean; workouts?: boolean }) {
   const row = (key: string, to: string, color: string, value: ReactNode, name: string, start: number, end: number) => (
-    <li key={key}><button type="button" onClick={() => go(to)} className="flex w-full items-center gap-3 rounded-xl bg-raised p-2 pr-3 text-left active:opacity-80">
+    <li key={key}><button type="button" onClick={() => go(to)} className={`flex w-full items-center gap-3 rounded-xl text-left active:opacity-80 ${flat ? "py-0.5" : "bg-raised p-2 pr-3"}`}>
       <span className="figure flex min-w-24 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xl text-ground" style={{ background: color }}>{value}</span>
       <span className="min-w-0 flex-1 truncate text-sm caps">{name}</span>
       <span className="border-r-2 pr-2 text-right text-xs leading-relaxed font-medium text-soft tabular-nums" style={{ borderColor: color }}>{dayKey(start) !== day.key && `[${shortDay(dayKey(start))}] `}{clock(start)}<br />{clock(end)}</span>
