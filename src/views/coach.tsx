@@ -2,6 +2,7 @@ import { ArrowUp, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ask, askAgain, describe, loadCoachKey, newChat, saveCoachKey, stopCoach, useCoach, validCoachKey } from "../lib/coach";
 import type { Day } from "../lib/metrics";
+import { IN_APP } from "../platform";
 import { forgetReadings } from "../lib/readings";
 import type { Data, DayKey, Profile } from "../lib/model";
 import { primary, quiet, secondary } from "../ui/parts";
@@ -63,7 +64,7 @@ function Setup({ back, facts, done }: { back: () => void; facts: () => string; d
       <p className="mt-1 text-soft">Den legst du in der <a className="text-ink underline underline-offset-4" href="https://console.groq.com/keys" target="_blank" rel="noreferrer">Groq Console</a> an. Das kostenlose Konto reicht für einige Fragen am Tag.</p>
       <form className="mt-4" onSubmit={(e) => { e.preventDefault(); const k = text.trim(); if (validCoachKey(k)) done(k); else setError("Der Schlüssel beginnt mit gsk_ und ist länger."); }}>
         <label className="block font-medium">API-Schlüssel<input type="password" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={text} aria-invalid={!!error} onChange={(e) => { setText(e.target.value); setError(""); }} className="mt-1.5 block min-h-12 w-full min-w-0 rounded-xl border border-field bg-ground px-3 font-mono" /></label>
-        <p className={`mt-2 text-sm ${error ? "text-bad" : "text-soft"}`} role={error ? "alert" : undefined}>{error || "Er bleibt in diesem Browser und geht nur an Groq."}</p>
+        <p className={`mt-2 text-sm ${error ? "text-bad" : "text-soft"}`} role={error ? "alert" : undefined}>{error || `Er bleibt ${IN_APP ? "auf diesem iPhone" : "in diesem Browser"} und geht nur an Groq.`}</p>
         <button type="submit" className={`${primary} mt-5 w-full`}>Einverstanden und einschalten</button>
       </form>
     </>

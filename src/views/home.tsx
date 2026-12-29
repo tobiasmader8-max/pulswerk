@@ -75,8 +75,8 @@ export function Home({ day, days, data, profile, today, demo, go }: { demo: bool
   return (
     <>
       <h1 className="sr-only">Übersicht</h1>
-      <div className={`glass fixed inset-x-0 top-0 z-20 bg-[#2b373e] pt-[env(safe-area-inset-top)] shadow-lg transition-transform motion-reduce:transition-none ${stuck ? "" : "invisible -translate-y-full"}`}>
-        <div className="mx-auto grid max-w-lg grid-cols-3 px-3">{three.map((s) => <button key={s.to} type="button" className="flex min-h-13 items-center justify-center gap-2 text-xs caps" onClick={() => go(s.to)}><span className="shrink-0"><Ring share={s.share} color={s.color} size={26} width={3.5} label={s.value ?? "ohne Wert"} /></span>{s.name}</button>)}</div>
+      <div className={`rings-bar fixed inset-x-0 top-0 z-20 bg-[#2b373e] pt-[env(safe-area-inset-top)] shadow-lg transition-transform motion-reduce:transition-none ${stuck ? "" : "invisible -translate-y-full"}`}>
+        <div className="glass mx-auto grid max-w-lg grid-cols-3 px-3">{three.map((s) => <button key={s.to} type="button" className="flex min-h-13 items-center justify-center gap-2 text-xs caps" onClick={() => go(s.to)}><span className="shrink-0"><Ring share={s.share} color={s.color} size={26} width={3.5} label={s.value ?? "ohne Wert"} /></span>{s.name}</button>)}</div>
       </div>
 
       <div ref={rings} className="mt-7 grid grid-cols-3">

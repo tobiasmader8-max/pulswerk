@@ -5,7 +5,7 @@ import { far } from "./gestures";
 
 /** Ein Fenster von unten. Es schließt über das Kreuz, einen Tipp daneben oder Herunterziehen. */
 export function Drawer({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null), scroller = useRef<HTMLDivElement>(null), closing = useRef(false), done = useRef(close);
+  const ref = useRef<HTMLDialogElement>(null), scroller = useRef<HTMLDivElement>(null), heading = useRef<HTMLHeadingElement>(null), closing = useRef(false), done = useRef(close);
   useEffect(() => { done.current = close; });
   const leave = async (from = 0) => {
     const d = ref.current;
@@ -18,6 +18,8 @@ export function Drawer({ title, close, children }: { title: string; close: () =>
   useEffect(() => {
     const d = ref.current!, list = scroller.current!;
     if (!d.open) d.showModal();
+    // Sonst bekäme das Kreuz den Fokus und trüge einen Rahmen.
+    heading.current!.focus();
     let start: { y: number; x: number; t: number } | null = null, moved = 0, dragging = false;
     const down = (e: TouchEvent) => { start = e.touches.length === 1 && (!list.contains(e.target as Node) || list.scrollTop <= 0) ? { y: e.touches[0].clientY, x: e.touches[0].clientX, t: e.timeStamp } : null; moved = 0; dragging = false; };
     const move = (e: TouchEvent) => {
@@ -40,7 +42,7 @@ export function Drawer({ title, close, children }: { title: string; close: () =>
     <dialog ref={ref} className="drawer glass mx-auto mt-auto mb-0 max-h-[88dvh] w-full max-w-lg flex-col rounded-t-3xl bg-[#1d2529] text-ink open:flex" aria-label={title} onCancel={(e) => { e.preventDefault(); void leave(); }} onClick={(e) => { if (e.target === e.currentTarget) void leave(); }}>
       <div className="shrink-0 px-4 pt-2.5">
         <span className="mx-auto block h-1.5 w-10 rounded-full bg-field" aria-hidden />
-        <div className="mt-2 flex items-center justify-between gap-3"><h1 className="text-2xl font-medium">{title}</h1><button type="button" className="-mr-2 grid size-11 shrink-0 place-items-center text-soft" aria-label="Schließen" onClick={() => void leave()}><X className="size-6" aria-hidden /></button></div>
+        <div className="mt-2 flex items-center justify-between gap-3"><h1 ref={heading} tabIndex={-1} className="text-2xl font-medium">{title}</h1><button type="button" className="-mr-2 grid size-11 shrink-0 place-items-center text-soft" aria-label="Schließen" onClick={() => void leave()}><X className="size-6" aria-hidden /></button></div>
       </div>
       <div ref={scroller} className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">{children}</div>
     </dialog>

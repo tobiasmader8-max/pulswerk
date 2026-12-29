@@ -88,6 +88,13 @@ html:not(.swiping) .pull { transition: transform 220ms ease-out, opacity 220ms e
 
 /* Nur in der App ab iOS 26: Bedienelemente aus dem Glas des iPhones, Karten bleiben ruhig. Der Wert gilt nur dort, wo die App ihn freischaltet. */
 html.glass-ui .bar { background: none; }
+/* Die Ringe schweben als eigene Kapsel unter der Uhrzeit. Verschobenes Glas zeichnet iOS an der falschen Stelle, darum blendet sie nur ein. */
+html.glass-ui .rings-bar { background: none; box-shadow: none; translate: none; transform: none; transition: opacity 180ms, visibility 180ms; pointer-events: none; }
+html.glass-ui .rings-bar.invisible { opacity: 0; }
+html.glass-ui .rings-bar > div { margin: 0.25rem 0.75rem 0; border-radius: 999px; pointer-events: auto; }
+/* Damit die Uhrzeit lesbar bleibt, wenn Inhalte dahinter durchlaufen. Im Browser ist der Bereich null hoch. */
+body::after { content: ""; position: fixed; inset: 0 0 auto; z-index: 15; height: calc(env(safe-area-inset-top) * 1.25); pointer-events: none; background: linear-gradient(#101518 40%, transparent); opacity: 0; animation: veil linear both; animation-timeline: scroll(root); animation-range: 0 5rem; }
+@keyframes veil { to { opacity: 0.92; } }
 @supports (-apple-visual-effect: -apple-system-glass-material) {
   html.glass-ui :is(.glass, .pull) { -apple-visual-effect: -apple-system-glass-material; background: none; box-shadow: none; }
   html.glass-ui header .glass:not(.day-nav) { padding-inline: 0.75rem; }

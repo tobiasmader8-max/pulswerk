@@ -10,6 +10,7 @@ import { nameOf, SPORTS, sportOf } from "../lib/sports";
 import { BarChart, LineChart, pulseScale, SignalChart, zoneSteps } from "../ui/charts";
 import { Confirm, Empty, primary, secondary, Section, SportIcon, Value } from "../ui/parts";
 import { TrackMap } from "../ui/map";
+import { IN_APP } from "../platform";
 import { RangeKey, Track, typical } from "../ui/sheet";
 import { Zones } from "./strain";
 import { MuscleSection } from "./strength";
@@ -134,7 +135,7 @@ export function Start({ begin, recent, unsaved }: { begin: (sport: string) => vo
     <>
       <p className="text-soft">Ein Tipp startet die Aufzeichnung.{unsaved && " Deine unterbrochene Aktivität wird dabei gespeichert."}</p>
       {recent.length > 0 && <Section title="Zuletzt"><div className="grid grid-cols-2 gap-2">{recent.map((id) => <SportButton key={id} id={id} begin={begin} />)}</div></Section>}
-      <Section title="Mit GPS vom iPhone">{group(true)}<p className="mt-3 text-sm text-soft">Lass die Seite offen und den Bildschirm an. Im Hintergrund stoppt der Browser das GPS.</p></Section>
+      <Section title="Mit GPS vom iPhone">{group(true)}<p className="mt-3 text-sm text-soft">{IN_APP ? "Du kannst das iPhone dabei sperren. Schließ Pulswerk nur nicht ganz." : "Lass die Seite offen und den Bildschirm an. Im Hintergrund stoppt der Browser das GPS."}</p></Section>
       <Section title="Ohne Strecke">{group(false)}</Section>
     </>
   );
