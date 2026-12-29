@@ -1,5 +1,5 @@
 import { MessageCircle } from "lucide-react";
-import { Activity, BedDouble, Check, ChevronRight, Droplets, Footprints, HeartPulse, Plus, Settings, Sunrise, Sunset, Thermometer, Timer, Wind, type LucideIcon } from "lucide-react";
+import { Activity, BedDouble, Check, ChevronRight, Droplets, Footprints, HeartPulse, Plus, Sunrise, Sunset, Thermometer, Timer, Wind, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { clock, hours, num, shortDay, span } from "../lib/format";
 import { bandOf, goalsOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, tonight, vitals, weekOf, type Day, type StressBand } from "../lib/metrics";
@@ -30,7 +30,7 @@ export function MetricRow({ id, day, days, go }: { id: MetricId; day: Day; days:
   const m = METRICS[id], v = m.pick(day), usual = average(before(days, day.key, 30).map(m.pick)), vital = vitalsOf(day, days).find((x) => x.id === id);
   // Ob ein Nachtwert günstig ist, entscheidet die normale Spanne. Der Pfeil zeigt nur die Richtung zum Schnitt.
   const tone = !vital?.state ? undefined : vital.state !== "gut" ? vitalLook(vital)[1] : v !== null && usual !== null && Math.sign(v - usual) === m.good ? undefined : "var(--color-soft)";
-  return <Stat icon={m.icon} name={m.name} value={v === null ? "–" : m.format(v)} usual={usual === null ? undefined : m.format(usual)} onClick={() => go(`wert/${id}`)}
+  return <Stat icon={m.icon} name={m.name} value={v === null ? "–" : m.format(v)} usual={usual === null ? undefined : m.format(usual)} onClick={() => go(id === "asleep" ? "schlaf" : `wert/${id}`)}
     arrow={v !== null && usual !== null && <Arrow value={v} usual={usual} good={m.good} least={m.least} tone={tone} />} />;
 }
 
@@ -57,7 +57,10 @@ type Read = Record<DayKey, string[]>;
 const loadRead = (): Read => { try { return JSON.parse(localStorage.getItem(READ) ?? "{}"); } catch { return {}; } };
 const saveRead = (r: Read) => { try { localStorage.setItem(READ, JSON.stringify(Object.fromEntries(Object.entries(r).sort().slice(-30)))); } catch { /* gilt nur jetzt */ } };
 
-export function Home({ day, days, data, profile, today, demo, go }: { demo: boolean; day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean; go: (to: string) => void }) {
+/** Teile der Übersicht, die sich in den Einstellungen abwählen lassen. */
+export const HOME_PARTS: [string, string][] = [["hinweise", "Hinweise des Tages"], ["monitore", "Gesundheits- und Stressmonitor"], ["aktivitaeten", "Aktivitäten"], ["einblicke", "Einblicke der KI"], ["coach", "Coach"], ["tag", "Mein Tag"], ["plan", "Mein Plan"], ["werte", "Meine Werte"]];
+
+export function Home({ day, days, data, profile, today, demo, hidden, go }: { demo: boolean; /** Abgewählte Teile. */ hidden: string[]; day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean; go: (to: string) => void }) {
   const [seen, setSeen] = useState(loadRead), [stuck, setStuck] = useState(false), rings = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = rings.current;
@@ -66,7 +69,8 @@ export function Home({ day, days, data, profile, today, demo, go }: { demo: bool
     o.observe(el);
     return () => o.disconnect();
   }, []);
-  const three = scores(day), read = seen[day.key] ?? [], cards = insights(day, days, today).filter((c) => !read.includes(c.title));
+  const show = (id: string) => !hidden.includes(id);
+  const three = scores(day), read = seen[day.key] ?? [], cards = !show("hinweise") ? [] : insights(day, days, today).filter((c) => !read.includes(c.title));
   const checks = vitalsOf(day, days), known = checks.filter((v) => v.state), fine = known.filter((v) => v.state !== "auffällig").length;
   const stress = stressOf(day, data), stressValue = today ? stress.now?.value ?? null : average(stress.points), band = stressValue === null ? null : stressBand(stressValue);
   const plan = planProgress(days, day.key, goalsOf(profile)), r = day.recovery?.score ?? null;
@@ -95,21 +99,21 @@ export function Home({ day, days, data, profile, today, demo, go }: { demo: bool
         </div>
       ) }))} />
 
-      <div className={`${cards.length ? "mt-3" : "mt-7"} grid grid-cols-2 gap-3`}>
+      {show("monitore") && <div className={`${cards.length ? "mt-3" : "mt-7"} grid grid-cols-2 gap-3`}>
         <Tile title="Gesundheits&shy;monitor" onClick={() => go("gesundheit")} badge={known.length ? (fine === known.length ? <Check className="size-5" strokeWidth={3} /> : known.length - fine) : "–"} color={!known.length ? "var(--color-soft)" : fine === known.length ? "var(--color-gut)" : "var(--color-warm)"} head={!known.length ? "Lernt noch" : fine === known.length ? "Im Bereich" : "Auffällig"} note={known.length ? `${fine}/${known.length} Werte` : "Ab 7 Nächten"} />
         <Tile title="Stress&shy;monitor" onClick={() => go("stress")} badge={stressValue === null ? "–" : num(stressValue, 1)} color={band ? STRESS_COLOR[band] : "var(--color-soft)"} head={band ?? "Kein Wert"} note={today && stress.now ? clock(stress.now.time) : band ? "Schnitt" : "Nicht gemessen"} />
-      </div>
+      </div>}
 
-      <Card className="mt-3" title={today ? "Heutige Aktivitäten" : "Aktivitäten"}>
+      {show("aktivitaeten") && <Card className="mt-3" title={today ? "Heutige Aktivitäten" : "Aktivitäten"}>
         {day.sleep || day.workouts.length ? <Events day={day} go={go} flat /> : <p className="text-soft">Noch nichts aufgezeichnet.</p>}
         <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" className={soft} onClick={() => go("nachtragen")}><Plus className="size-4" aria-hidden />Nachtragen</button><button type="button" className={soft} onClick={() => go("start")}><Timer className="size-4" aria-hidden />Starten</button></div>
-      </Card>
+      </Card>}
 
-      {today && <ReadingStack day={day} latest={latest} days={days} data={data} profile={profile} demo={demo} go={go} />}
+      {today && show("einblicke") && <ReadingStack day={day} latest={latest} days={days} data={data} profile={profile} demo={demo} go={go} />}
 
-      {today && <button type="button" className="mt-3 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-panel px-4 py-2 text-left active:opacity-80" onClick={() => go("coach")}><MessageCircle className="size-6 text-soft" aria-hidden /><span className="flex-1"><span className="block text-sm caps">Coach</span><span className="block text-soft">Frag etwas zu deinen Werten</span></span><ChevronRight className="size-5 text-soft" aria-hidden /></button>}
+      {today && show("coach") && <button type="button" className="mt-3 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-panel px-4 py-2 text-left active:opacity-80" onClick={() => go("coach")}><MessageCircle className="size-6 text-soft" aria-hidden /><span className="flex-1"><span className="block text-sm caps">Coach</span><span className="block text-soft">Frag etwas zu deinen Werten</span></span><ChevronRight className="size-5 text-soft" aria-hidden /></button>}
 
-      <Section title={today ? "Mein Tag" : "Der Tag"} aside={<button type="button" className="grid size-11 place-items-center rounded-xl bg-ink text-ground" aria-label="Aktivität starten" onClick={() => go("start")}><Plus /></button>}>
+      {show("tag") && <Section title={today ? "Mein Tag" : "Der Tag"} aside={<button type="button" className="grid size-11 place-items-center rounded-xl bg-ink text-ground" aria-label="Aktivität starten" onClick={() => go("start")}><Plus /></button>}>
         <Stack key={day.key} named items={[
           ...(today ? [{ id: "Tagesziel Belastung", node: (
             <Card title="Tagesziel Belastung" onClick={() => go("belastung")}>
@@ -131,20 +135,18 @@ export function Home({ day, days, data, profile, today, demo, go }: { demo: bool
           ) }] : []),
           { id: "Mein Tagebuch", node: <Card title="Mein Tagebuch" onClick={() => go("tagebuch")}><JournalWeek day={day.key} journal={data.journal} /></Card> },
         ]} />
-      </Section>
+      </Section>}
 
-      <Section title="Mein Plan">
+      {show("plan") && <Section title="Mein Plan">
         <Card title="Wochenziele" onClick={() => go("plan")}>
           <p className="text-sm text-soft caps"><span className="figure mr-1 text-xl text-ink">{Math.round(plan.share * 100)}%</span>geschafft</p>
           <Track className="mt-2" share={plan.share} range={[weekOf(day.key).indexOf(day.key) / 7, (weekOf(day.key).indexOf(day.key) + 1) / 7]} color="var(--color-gut)" />
           <p className="mt-2 text-sm text-soft"><RangeKey>{today ? "Hier solltest du heute stehen" : "Soll an diesem Tag"}</RangeKey></p>
           <PlanList plan={plan.parts} goals={goalsOf(profile)} />
         </Card>
-      </Section>
+      </Section>}
 
-      <Section title="Meine Werte"><div className="space-y-2">{(Object.keys(METRICS) as MetricId[]).map((id) => <MetricRow key={id} id={id} day={day} days={days} go={go} />)}</div><p className="mt-3 text-sm text-soft">Ø ist dein Schnitt der letzten 30 Tage.</p></Section>
-
-      <button type="button" className="mt-8 flex min-h-14 w-full items-center gap-3 rounded-2xl bg-panel px-4 text-left active:opacity-80" onClick={() => go("mehr")}><Settings className="size-5 text-soft" aria-hidden /><span className="flex-1 font-medium">Strap, Profil und Daten</span><ChevronRight className="size-5 text-soft" aria-hidden /></button>
+      {show("werte") && <Section title="Meine Werte"><div className="space-y-2">{(Object.keys(METRICS) as MetricId[]).map((id) => <MetricRow key={id} id={id} day={day} days={days} go={go} />)}</div><p className="mt-3 text-sm text-soft">Ø ist dein Schnitt der letzten 30 Tage.</p></Section>}
     </>
   );
 }

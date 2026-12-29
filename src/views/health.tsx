@@ -53,13 +53,18 @@ export function Metric({ id, day, days, back }: { id: MetricId; day: Day; days: 
       <Back onClick={back} />
       <h1 className="mt-4 text-center caps">{m.name}</h1>
       <p className="figure mt-2 text-center text-7xl">{v === null ? "–" : <Value text={m.format(v)} />}<span className="ml-1 text-2xl text-soft">{v !== null && m.unit}</span></p>
-      <p className="text-center text-soft">{dayName(day.key)}{vital?.state && <>, <span style={{ color: vitalLook(vital)[1] }}>{vitalLook(vital)[0]}</span></>}</p>
-      {vital?.range && <p className="text-center text-sm text-soft tabular-nums">Normal für dich: {m.format(vital.range[0])} bis {m.format(vital.range[1])} {m.unit}</p>}
+      <p className="text-center text-soft">{dayName(day.key)}</p>
+      {vital && (
+        <div className="mt-5 rounded-2xl bg-panel p-4">
+          <p className="flex items-baseline justify-between gap-3"><span className="text-lg font-medium" style={{ color: vitalLook(vital)[1] }}>{vitalLook(vital)[0]}</span>{vital.range && <span className="text-sm text-soft tabular-nums">{m.format(vital.range[0])} bis {m.format(vital.range[1])} {m.unit}</span>}</p>
+          {vital.range ? <><Track className="mt-2" share={vitalShare(vital)} range={NORMAL} color={vitalLook(vital)[1]} /><p className="mt-2 text-sm text-soft"><RangeKey>Deine normale Spanne aus 60 Tagen</RangeKey></p></> : <p className="mt-1 text-soft">Deine normale Spanne erscheint nach {NIGHTS_NEEDED} Nächten.</p>}
+        </div>
+      )}
       <p className="mx-auto mt-5 max-w-prose text-pretty text-soft">{ABOUT[id]}</p>
       <div className="mt-6"><Trend title="Verlauf" days={days} day={day.key}>{(list) => {
         const y = list.map((l) => l.day && m.pick(l.day)), avg = average(y);
         if (avg === null) return <p className="text-soft">In diesem Zeitraum gibt es keine Werte.</p>;
-        if (id === "steps" || id === "asleep") { const top = Math.max(id === "steps" ? 10000 : 600, ...y.map((x) => x ?? 0)); return <BarChart label={m.name} max={top} ticks={id === "steps" ? [0, 5000, 10000] : [0, 240, 480]} format={unit} axis={id === "steps" ? undefined : hours} idle={`Im Schnitt ${unit(avg)}`} bars={list.map((l, i) => ({ ...l, y: y[i], color: id === "steps" ? "var(--color-strain)" : "var(--color-sleep)" }))} />; }
+        if (id === "asleep") return <BarChart label={m.name} max={Math.max(600, ...y.map((x) => x ?? 0))} ticks={[0, 240, 480]} format={unit} axis={hours} idle={`Im Schnitt ${unit(avg)}`} bars={list.map((l, i) => ({ ...l, y: y[i], color: "var(--color-sleep)" }))} />;
         const every = Math.ceil(list.length / 7);
         return <LineChart label={m.name} points={list.map((l, i) => ({ label: l.label, y: y[i] }))} color="var(--color-gut)" dots usual={avg} format={unit} idle={`Im Schnitt ${unit(avg)}, gestrichelt`} ticks={list.flatMap((l, i) => ((list.length - 1 - i) % every ? [] : [{ at: i, text: l.tick }]))} />;
       }}</Trend></div>
@@ -88,8 +93,9 @@ export function StressView({ day, days, data, today, back }: { day: Day; days: M
       </div>
       {s.total > 0 ? (
         <>
-          <div className="mt-4"><LineChart label="Stress über den Tag" height={200} low={0} high={3} points={s.points.map((y, i) => ({ y, label: clock(day.start + i * 600) }))} color="var(--color-gut)" scale={[[0, "#7ba9c9"], [0.9, "#7ba9c9"], [1.2, "#1fe08f"], [1.8, "#1fe08f"], [2.2, "#ffab3d"], [3, "#ffab3d"]]} format={(v) => num(v, 1)} idle="Schlaf ist hinterlegt, Training ausgelassen"
+          <div className="mt-4"><LineChart label="Stress über den Tag" height={200} low={0} high={3} points={s.points.map((y, i) => ({ y, label: clock(day.start + i * 600) }))} bridge={3} color="var(--color-gut)" scale={[[0, "#7ba9c9"], [0.9, "#7ba9c9"], [1.2, "#1fe08f"], [1.8, "#1fe08f"], [2.2, "#ffab3d"], [3, "#ffab3d"]]} format={(v) => num(v, 1)} idle="Schlaf hinterlegt, gestrichelt ohne Messung"
             marks={[...days.values()].flatMap((d) => (d.sleep && d.sleep.night.end > day.start && d.sleep.night.start < day.end ? [{ from: (Math.max(d.sleep.night.start, day.start) - day.start) / 600, to: (Math.min(d.sleep.night.end, day.end) - day.start) / 600 }] : []))} ticks={[0, 6, 12, 18].map((h) => ({ at: h * 6, text: `${h} Uhr` }))} /></div>
+          <p className="text-sm text-soft">Bei Bewegung und beim Training misst der Strap keinen Stress. Diese Zeiten sind gestrichelt verbunden.</p>
           {band && <Insight title={`Stress ${band}`}>{TEXT[band]}</Insight>}
           <Card title="Verteilung" className="mt-6">
             {past.length >= 7 && <p className="mb-3 text-sm text-soft"><RangeKey>Üblicher Bereich der letzten vier Wochen</RangeKey></p>}

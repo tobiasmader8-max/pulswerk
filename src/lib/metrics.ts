@@ -346,6 +346,12 @@ function series(data: Data, kind: Sample["kind"], nights: DayKey[]): Map<DayKey,
   return nights.length && (nights.filter((k) => map.has(k)).length < 3 || !nights.slice(-3).some((k) => map.has(k))) ? undefined : map;
 }
 
+/** Ruhepuls am Tag. Wach liegt er etwas höher als in der ruhigsten halben Stunde der Nacht. */
+export function restingOf(nights: NightStats[]) {
+  const v = nights.slice(-14).flatMap((s) => s.rhr ?? []);
+  return v.length ? Math.round(median(v)) + 3 : 60;
+}
+
 /** Wertet alles aus, vom ersten Tag mit Daten bis heute. */
 export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<DayKey, Day> {
   const out = new Map<DayKey, Day>();
@@ -357,9 +363,7 @@ export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<
   const keys = data.nights.map((n) => dayKey(n.end)), scores = series(data, "strapScore", []), rhr = series(data, "strapRhr", keys) ?? series(data, "dayRhr", keys), hrv = series(data, "strapHrv", keys);
   const stats = data.nights.map((n, i) => nightStats(n, data.minutes, data.samples, { rhr: rhr && (rhr.get(keys[i]) ?? null), hrv: hrv && (hrv.get(keys[i]) ?? null) })).filter((s) => s.asleep > 0 && s.worn);
   const byDay = new Map(stats.map((s, i) => [dayKey(s.night.end), i]));
-  const resting = stats.slice(-14).flatMap((s) => s.rhr ?? []);
-  // Wach liegt der Ruhepuls etwas höher als in der ruhigsten halben Stunde der Nacht.
-  const rest = resting.length ? Math.round(median(resting)) + 3 : 60;
+  const rest = restingOf(stats);
 
   const loads: { key: DayKey; load: number }[] = [];
   for (; key <= today; key = shiftDay(key, 1)) {

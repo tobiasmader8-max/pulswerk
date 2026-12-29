@@ -132,7 +132,7 @@ export function AgeView({ day, days, profile, go }: { day: Day; days: Map<DayKey
       {a.delta !== null
         ? <div className="text-center"><p className="text-2xl font-medium" style={{ color: mood === "jung" ? "var(--color-gut)" : "var(--color-warm)" }}>{difference(a.delta)}</p><p className="mt-1 text-soft">Dein echtes Alter ist {profile.age}.</p></div>
         : profile.age === null
-          ? <div className="text-center"><p className="text-soft">Trag im Profil dein Alter ein, dann rechnet Pulswerk los.</p><button type="button" className={`${primary} mt-4`} onClick={() => go("mehr")}>Alter eintragen</button></div>
+          ? <div className="text-center"><p className="text-soft">Trag im Profil dein Alter ein, dann rechnet Pulswerk los.</p><button type="button" className={`${primary} mt-4`} onClick={() => go("mehr/profil")}>Alter eintragen</button></div>
           : <p className="text-center text-pretty text-soft">Es braucht {AGE_NIGHTS} Nächte aus den letzten 31 Tagen. Trage den Strap nachts, dann erscheint hier dein Körperalter.</p>}
       {a.delta !== null && <Pace pace={a.pace} />}
       {a.delta !== null && <Insight title="Dein größter Hebel">{advice(a, profile)}</Insight>}

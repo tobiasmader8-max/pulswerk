@@ -27,14 +27,13 @@ async function join(bike: ChosenBike, mine: number): Promise<void> {
   link = next;
   set({ phase: "an", error: "" });
 }
-/** Verbindet nach einem Abbruch weiter, solange die Fahrt läuft. */
+/** Verbindet nach einem Abbruch weiter, bis das Rad freigegeben wird. */
 async function again(bike: ChosenBike, mine: number) {
-  while (mine === round && recorder.get()) {
+  while (mine === round) {
     await new Promise((ok) => setTimeout(ok, RETRY));
     if (mine !== round) return;
     try { return await join(bike, mine); } catch { /* gleich noch einmal */ }
   }
-  if (mine === round) set({ phase: "aus" });
 }
 
 /** Aus einem Fingertipp: Auswahl zeigen und verbinden. */
@@ -68,3 +67,5 @@ export async function resumeTrainer() {
   } catch (e) { if (mine === round) set({ phase: "aus", error: reason(e) }); }
 }
 export function releaseTrainer() { round++; link?.close(); link = null; set({ phase: "aus", error: "", now: null }); }
+/** Beim nächsten Mal wird wieder gefragt, welches Rad es sein soll. */
+export function forgetTrainer() { releaseTrainer(); try { localStorage.removeItem(PLACE); } catch { /* war nicht gemerkt */ } set({ name: "" }); }

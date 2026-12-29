@@ -10,13 +10,18 @@ const PLACE = "pulswerk.stand";
 export const loadStand = () => { try { return Number(localStorage.getItem(PLACE)) || null; } catch { return null; } };
 export const saveStand = (t: number) => { try { localStorage.setItem(PLACE, String(t)); } catch { /* gilt nur bis zum Schließen */ } };
 
+/** Der letzte bekannte Akkustand in Prozent, auch wenn der Strap gerade nicht verbunden ist. */
+const CHARGE = "pulswerk.akku";
+export const loadCharge = () => { try { const v = localStorage.getItem(CHARGE); return v === null ? null : Number(v); } catch { return null; } };
+export const saveCharge = (v: number) => { try { localStorage.setItem(CHARGE, String(v)); } catch { /* gilt nur bis zum Schließen */ } };
+
 const line = "mt-2 min-h-6 text-center text-sm text-soft tabular-nums";
 /** Sagt auf jeder Seite, von wann die Werte sind, was die Verbindung gerade tut und was hilft, wenn sie nicht klappt. */
 export function StrapStatus({ strap: { phase, error, rejected, needsTap, retryAt }, syncing, stand, note, connect, now }: { strap: ReturnType<typeof useStrap>; syncing: string | null; stand: number | null; note: string; /** Mit einem Fingertipp verbinden. */ connect: () => void; /** Den nächsten Versuch vorziehen. */ now: () => void }) {
-  if (phase === "off" && rejected) return <div className="mt-3 rounded-2xl bg-panel p-4" role="alert"><p className="font-medium">Der Strap lässt sich nicht verbinden</p><p className="mt-1 text-bad">{error}</p><button type="button" className={`${primary} mt-4 w-full`} onClick={() => go("mehr")}>Schlüssel prüfen</button></div>;
+  if (phase === "off" && rejected) return <div className="mt-3 rounded-2xl bg-panel p-4" role="alert"><p className="font-medium">Der Strap lässt sich nicht verbinden</p><p className="mt-1 text-bad">{error}</p><button type="button" className={`${primary} mt-4 w-full`} onClick={() => go("mehr/strap")}>Schlüssel prüfen</button></div>;
   if (phase === "off" && needsTap) return (
     <div className="mt-3"><button type="button" className={`${primary} w-full`} onClick={connect}><Bluetooth className="size-5" aria-hidden />Strap verbinden</button>
-      {error && <p role="alert" className="mt-2 text-sm text-bad">{error} <button type="button" className="min-h-11 text-ink underline underline-offset-4" onClick={() => go("mehr")}>Einzelheiten</button></p>}
+      {error && <p role="alert" className="mt-2 text-sm text-bad">{error} <button type="button" className="min-h-11 text-ink underline underline-offset-4" onClick={() => go("mehr/strap")}>Einzelheiten</button></p>}
       {!error && <p className={line} role="status">{note || (stand ? standText(stand) : "")}</p>}
     </div>
   );

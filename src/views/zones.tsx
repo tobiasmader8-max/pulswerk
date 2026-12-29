@@ -3,7 +3,7 @@ import { useState } from "react";
 import { zoneBounds, zoneRange } from "../lib/metrics";
 import type { Profile } from "../lib/model";
 import { validZones } from "../lib/profile";
-import { primary, quiet, secondary, Section } from "../ui/parts";
+import { primary, quiet, secondary } from "../ui/parts";
 
 const zoneColor = (z: number) => `var(--color-zone${z})`;
 
@@ -11,14 +11,14 @@ const zoneColor = (z: number) => `var(--color-zone${z})`;
 export function ZoneSettings({ profile, setProfile }: { profile: Profile; setProfile: (p: Profile) => void }) {
   const [editing, setEditing] = useState(false);
   return (
-    <Section title="Pulszonen">
+    <div className="mt-4">
       {editing ? <ZoneForm profile={profile} close={() => setEditing(false)} save={(zones) => { setProfile({ ...profile, zones }); setEditing(false); }} /> : (
         <>
           <ul className="divide-y divide-line rounded-2xl bg-panel px-4 py-1">{[1, 2, 3, 4, 5].map((z) => { const [lo, hi] = zoneRange(z, profile); return <li key={z} className="flex items-center gap-3 py-3"><span className="size-4 rounded-xs" style={{ background: zoneColor(z) }} aria-hidden /><span className="flex-1 font-medium">Zone {z}</span><span className="figure text-lg">{lo}–{hi}</span></li>; })}</ul>
           <button type="button" className={`${secondary} mt-3 w-full`} onClick={() => setEditing(true)}><Pencil className="size-4" aria-hidden />Zonen bearbeiten</button>
         </>
       )}
-    </Section>
+    </div>
   );
 }
 

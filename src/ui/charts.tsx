@@ -63,8 +63,8 @@ const Readout = ({ children }: { children: ReactNode }) => <p className="mb-1 mi
 
 export type Point = { label: string; y: number | null };
 /** Verlaufslinie. `marks` hebt Zeiträume hervor, `ticks` beschriftet die Zeitachse. */
-export function LineChart({ points, color, height = 170, label, format, axis = short(format), idle, ticks, marks = [], dots = false, low, high, usual, scale }: Common & {
-  points: Point[]; color: string; ticks: { at: number; text: string }[]; marks?: { from: number; to: number }[]; dots?: boolean; low?: number; high?: number; usual?: number; /** Farbe nach Höhe des Werts, von unten nach oben. */ scale?: [number, string][];
+export function LineChart({ points, color, height = 170, label, format, axis = short(format), idle, ticks, marks = [], dots = false, low, high, usual, scale, bridge }: Common & {
+  points: Point[]; color: string; ticks: { at: number; text: string }[]; marks?: { from: number; to: number }[]; dots?: boolean; low?: number; high?: number; usual?: number; /** Farbe nach Höhe des Werts, von unten nach oben. */ scale?: [number, string][]; /** So viele fehlende Messungen überbrückt die Linie, längere Lücken sind gestrichelt. */ bridge?: number;
 }) {
   const [ref, width] = useWidth(), id = useId(), plot = Math.max(1, width - RIGHT), [at, touch] = usePick(points.length, 0, plot);
   const ys = points.flatMap((p) => p.y ?? []);
@@ -73,8 +73,15 @@ export function LineChart({ points, color, height = 170, label, format, axis = s
   const min = low ?? lowest - pad, max = high ?? highest + pad;
   const h = height - TOP - BOTTOM, slot = plot / points.length;
   const x = (i: number) => (i + 0.5) * slot, y = (v: number) => TOP + h - ((v - min) / (max - min)) * h;
-  let d = "", drawing = false;
-  points.forEach((p, i) => { if (p.y === null) { drawing = false; return; } d += `${drawing ? "L" : "M"}${x(i).toFixed(1)} ${y(p.y).toFixed(1)}`; drawing = true; });
+  let d = "", holes = "", last = -1;
+  points.forEach((p, i) => {
+    if (p.y === null) return;
+    const here = `${x(i).toFixed(1)} ${y(p.y).toFixed(1)}`, joined = last >= 0 && i - last - 1 <= (bridge ?? 0);
+    // `h0` macht auch eine einzelne Messung als Punkt sichtbar.
+    d += joined ? `L${here}` : `M${here}h0`;
+    if (last >= 0 && !joined && bridge !== undefined) holes += `M${x(last).toFixed(1)} ${y(points[last].y!).toFixed(1)}L${here}`;
+    last = i;
+  });
   const chosen = at === null ? null : points[at];
   return (
     <div>
@@ -87,6 +94,7 @@ export function LineChart({ points, color, height = 170, label, format, axis = s
             {niceTicks(min, max).map((v) => <g key={v}><line x1={0} x2={plot} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={width} y={y(v) + 4} textAnchor="end" className="fill-soft text-xs tabular-nums">{axis(v)}</text></g>)}
             {usual !== undefined && <line x1={0} x2={plot} y1={y(usual)} y2={y(usual)} stroke="var(--color-soft)" strokeWidth={1.5} strokeDasharray="6 4" />}
             {ticks.map((t) => <text key={t.at} x={x(t.at) < 20 ? 0 : Math.min(plot, x(t.at))} y={height - 4} textAnchor={x(t.at) < 20 ? "start" : x(t.at) > plot - 20 ? "end" : "middle"} className="fill-soft text-xs tabular-nums">{t.text}</text>)}
+            {holes && <path d={holes} fill="none" stroke={scale ? `url(#${id})` : color} strokeWidth={1.5} strokeDasharray="3 5" opacity={0.6} />}
             <path d={d} fill="none" stroke={scale ? `url(#${id})` : color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
             {dots && points.length <= 14 && points.map((p, i) => p.y !== null && <circle key={i} cx={x(i)} cy={y(p.y)} r={4} fill={color} stroke="var(--color-ground)" strokeWidth={2} />)}
             {at !== null && <line x1={x(at)} x2={x(at)} y1={TOP} y2={TOP + h} stroke="var(--color-soft)" />}
@@ -125,6 +133,29 @@ export function BarChart({ bars, max, height = 170, label, format, axis = short(
         )}
       </div>
       <Table rows={[...bars].reverse().map((b) => ({ key: b.key, label: b.label, text: b.y === null ? "–" : format(b.y) }))} />
+    </div>
+  );
+}
+
+/** Verlauf seit dem Start, für die laufende Aufzeichnung. */
+export function LiveChart({ points, from, to, color, steps, label, unit, least }: { points: Signal; from: number; to: number; color: string; steps?: [number, string][]; label: string; unit: string; /** So viel zeigt die Achse mindestens. */ least: number }) {
+  const [ref, width] = useWidth(), id = useId(), height = 120, top = 8, h = height - top - 22, plot = Math.max(1, width - 40), span = Math.max(120, to - from), slot = Math.max(5, span / 120);
+  // Je Abschnitt ein Mittel, damit auch lange Aktivitäten ruhig aussehen.
+  const sums = new Map<number, [number, number]>();
+  for (const [t, v] of points) { const i = Math.floor((t - from) / slot), s = sums.get(i) ?? [0, 0]; sums.set(i, [s[0] + v, s[1] + 1]); }
+  const list = [...sums].sort((a, b) => a[0] - b[0]).map(([i, [s, n]]) => [i, s / n] as const), ys = list.map((p) => p[1]), lowest = Math.min(...ys), highest = Math.max(...ys), middle = (lowest + highest) / 2;
+  const min = Math.max(0, Math.min(lowest, middle - least / 2)), max = Math.max(highest, min + least), x = (i: number) => (((i + 0.5) * slot) / span) * plot, y = (v: number) => top + h - ((v - min) / (max - min)) * h;
+  const d = list.map(([i, v], k) => `${k && (i - list[k - 1][0]) * slot <= Math.max(30, slot * 1.5) ? "L" : "M"}${Math.min(plot, x(i)).toFixed(1)} ${y(v).toFixed(1)}${k ? "" : "h0"}`).join("");
+  return (
+    <div ref={ref} className="min-h-[120px]">
+      {width > 0 && (list.length < 2 ? <p className="grid h-[120px] place-content-center text-sm text-soft">Der Verlauf erscheint nach ein paar Messungen.</p> : (
+        <svg width={width} height={height} role="img" aria-label={`${label}, von ${Math.round(lowest)} bis ${Math.round(highest)} ${unit}`}>
+          {steps && <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={y(min)} y2={y(max)}>{steps.map(([v, c], i) => <stop key={i} offset={Math.max(0, Math.min(1, (v - min) / (max - min)))} stopColor={c} />)}</linearGradient></defs>}
+          {[min, max].map((v) => <g key={v}><line x1={0} x2={plot} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={width} y={y(v) + 4} textAnchor="end" className="fill-soft text-xs tabular-nums">{Math.round(v)}</text></g>)}
+          <path d={d} fill="none" stroke={steps ? `url(#${id})` : color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+          <text x={0} y={height - 4} className="fill-soft text-xs">Start</text><text x={plot} y={height - 4} textAnchor="end" className="fill-soft text-xs">Jetzt</text>
+        </svg>
+      ))}
     </div>
   );
 }

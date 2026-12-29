@@ -4,8 +4,8 @@ import { IN_APP } from "../platform";
 type Bar = { items: { title: string; symbol: string }[]; selected: number; action: { symbol: string; label: string } };
 
 /** Ab iOS 26 zeichnet das iPhone die Leiste selbst, aus echtem Liquid Glass. Sonst bleibt die Leiste der Seite. */
-export function useNativeBar(bar: Bar, tap: (index: number) => void): boolean {
-  const [glass, setGlass] = useState(false), [covered, setCovered] = useState(false), run = useRef(tap), text = JSON.stringify({ ...bar, hidden: covered });
+export function useNativeBar(bar: Bar, tap: (index: number) => void, hidden = false): boolean {
+  const [glass, setGlass] = useState(false), [covered, setCovered] = useState(false), run = useRef(tap), text = JSON.stringify({ ...bar, hidden: covered || hidden });
   useEffect(() => { run.current = tap; });
   useEffect(() => {
     if (!IN_APP) return;

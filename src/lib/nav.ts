@@ -20,7 +20,8 @@ export const goBack = (to = "") => { if (at > 0) history.back(); else replace(to
 export const withoutMotion = () => { still = true; };
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function useRoute(tabs: string[]): Place {
+/** `row` sind Ansichten, die nebeneinander liegen. Zwischen ihnen schiebt sich die Seite zur Seite. */
+export function useRoute(tabs: string[], row: string[] = []): Place {
   const [place, setPlace] = useState<Place>(() => next({ path: "", under: "" }, read()));
   useEffect(() => {
     let from = next({ path: "", under: "" }, read());
@@ -35,11 +36,12 @@ export function useRoute(tabs: string[]): Place {
       const to = next(from, read()), sheet = to.path === SHEET || from.path === SHEET, y = back ? scrolls.get(n) ?? 0 : 0;
       if (known === null) { history.replaceState({ n }, ""); scrolls.delete(n); }
       replacing = still = false;
-      const same = to.under === from.under;
+      const same = to.under === from.under, before = from.path;
       from = to; at = n;
       const apply = () => { flushSync(() => setPlace(to)); if (!same) scrollTo(0, y); };
       if (quiet || sheet || calm() || !document.startViewTransition) return apply();
-      document.documentElement.dataset.nav = back ? "back" : tabs.includes(to.path) ? "tab" : "forward";
+      const was = row.indexOf(before), is = row.indexOf(to.path);
+      document.documentElement.dataset.nav = was >= 0 && is >= 0 ? (is > was ? "next" : "prev") : back ? "back" : tabs.includes(to.path) ? "tab" : "forward";
       // Ein schneller zweiter Wechsel bricht den Übergang ab, die Ansicht stimmt trotzdem.
       const t = document.startViewTransition(apply);
       t.ready.catch(() => {}); t.finished.catch(() => {});
@@ -48,6 +50,6 @@ export function useRoute(tabs: string[]): Place {
     addEventListener("popstate", popped);
     addEventListener("hashchange", changed);
     return () => { removeEventListener("scroll", scrolled); removeEventListener("popstate", popped); removeEventListener("hashchange", changed); };
-  }, [tabs]);
+  }, [tabs, row]);
   return place;
 }

@@ -1,12 +1,21 @@
+import { Activity, BellRing, ChevronRight, Database, HeartPulse, House, LifeBuoy, MessageCircle, Moon, Target, UserRound, Watch, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { compareBackup, exportAll, importBackup, readBackup, type Backup } from "../lib/db";
-import { clock, dayName, hours, num, span } from "../lib/format";
+import { clock, dateShort, dayName, hours, num, span } from "../lib/format";
 import { dayKey, type DayKey, type Profile } from "../lib/model";
 import { maxHr, type Day } from "../lib/metrics";
+import { loadCoachKey } from "../lib/coach";
+import { daysCsv, handOver } from "../lib/export";
 import { hasProfile } from "../lib/profile";
+import { SPORTS } from "../lib/sports";
+import { forgetTrainer, useTrainer } from "../bike/trainer";
 import { forgetKey, loadKey, parseKey, saveKey } from "../key";
 import { forgetStrap, hasBluetooth, IN_APP } from "../platform";
-import { Confirm, primary, quiet, secondary, Section } from "../ui/parts";
+import { Confirm, primary, quiet, secondary, Section, Toggle } from "../ui/parts";
+import { standText } from "../ui/status";
+import { Back } from "./activities";
+import { HOME_PARTS } from "./home";
+import { TileEditor } from "./tiles";
 import type { Step, StepId, useStrap } from "../use-strap";
 import type { AppSettings } from "../lib/notices";
 import { AppSection } from "./app-settings";
@@ -36,9 +45,66 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   return <button type="button" className={secondary} onClick={async () => { setState((await copy(text)) ? "Kopiert" : "Kopieren geht hier nicht"); setTimeout(() => setState(""), 2000); }}><span aria-live="polite">{state || label}</span></button>;
 }
 
-type Props = { app: AppSettings; setApp: (a: AppSettings) => void; days: Map<DayKey, Day>; strap: ReturnType<typeof useStrap>; syncing: string | null; sync: () => void; profile: Profile; setProfile: (p: Profile) => void; demo: boolean; setDemo: (v: boolean) => void; reload: () => Promise<void>; onConnect: () => void; onDisconnect: () => void };
-export function More({ app, setApp, days, strap, syncing, sync, profile, setProfile, demo, setDemo, reload, onConnect, onDisconnect }: Props) {
-  const [text, setText] = useState(loadKey), [saved, setSaved] = useState(() => loadKey() !== ""), [visible, setVisible] = useState(false), [keyError, setKeyError] = useState(""), [loaded, setLoaded] = useState(0);
+type Props = {
+  /** Unterseite, leer für die Übersicht. */ page: string; go: (to: string) => void; back: () => void; charge: number | null; stand: number | null;
+  app: AppSettings; setApp: (a: AppSettings) => void; days: Map<DayKey, Day>; strap: ReturnType<typeof useStrap>; syncing: string | null; sync: () => void; profile: Profile; setProfile: (p: Profile) => void; demo: boolean; setDemo: (v: boolean) => void; reload: () => Promise<void>; onConnect: () => void; onDisconnect: () => void;
+};
+const wake = (m: number | null) => (m === null ? "Übliche Zeit" : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} Uhr`);
+
+/** Einstellungen: oben der Strap, darunter Gruppen, jede Zeile zeigt gleich ihren jetzigen Stand. */
+export function More(props: Props) {
+  const { page, back } = props, sub = PAGES[page];
+  if (!sub) return <Menu {...props} />;
+  return <><Back onClick={back} /><h1 className="mt-2 text-2xl font-medium">{sub[0]}</h1>{sub[1](props)}</>;
+}
+
+function Row({ icon: Icon, name, value, onClick }: { icon: LucideIcon; name: string; value?: string; onClick: () => void }) {
+  return <li><button type="button" className="flex min-h-14 w-full items-center gap-3 text-left active:opacity-80" onClick={onClick}><Icon className="size-5 shrink-0 text-soft" aria-hidden /><span className="flex-1">{name}</span>{value && <span className="max-w-[45%] truncate text-soft">{value}</span>}<ChevronRight className="size-5 shrink-0 text-soft" aria-hidden /></button></li>;
+}
+const Group = ({ title, children }: { title: string; children: ReactNode }) => <section className="mt-7"><h2 className="mb-2 px-1 text-sm text-soft caps">{title}</h2><ul className="divide-y divide-line rounded-2xl bg-panel px-4">{children}</ul></section>;
+
+function Menu({ go, app, strap, syncing, sync, charge, stand, profile: p, demo, setDemo }: Props) {
+  const on = strap.phase === "on", ready = on && !syncing && strap.steps.night.state !== "busy" && strap.steps.night.state !== "idle", old = app.backup === null || Date.now() / 1000 - app.backup > 30 * 86400;
+  const about = [p.age && `${p.age} Jahre`, p.weight && `${num(p.weight)} kg`].filter(Boolean).join(", ");
+  return (
+    <>
+      <h1 className="mt-4 text-2xl font-medium">Einstellungen</h1>
+      <section className="mt-4 rounded-2xl bg-panel p-4" aria-label="Strap">
+        <div className="flex items-center gap-4">
+          <span className={`grid size-12 shrink-0 place-items-center rounded-full bg-raised ${on ? "text-gut" : "text-soft"}`}><Watch className="size-6" aria-hidden /></span>
+          <div className="min-w-0 flex-1"><p className="text-lg font-medium">Helio Strap</p><p className="text-soft" role="status">{on ? (syncing ? `Hole ${syncing} …` : strap.bpm ? `Verbunden, Puls ${strap.bpm}` : "Verbunden") : strap.phase === "off" ? "Nicht verbunden" : "Verbindet …"}</p></div>
+          {charge !== null && <p className="text-right"><span className="figure block text-3xl leading-none">{charge}%</span><span className="text-sm text-soft">{on ? "Akku" : "Akku zuletzt"}</span></p>}
+        </div>
+        {charge !== null && <span className="mt-4 block h-2 overflow-hidden rounded-full bg-raised" aria-hidden><span className="block h-full rounded-full" style={{ width: `${charge}%`, background: charge <= 15 ? "var(--color-niedrig)" : charge <= 30 ? "var(--color-warm)" : "var(--color-gut)" }} /></span>}
+        {stand !== null && <p className="mt-3 text-sm text-soft">{standText(stand)}</p>}
+        <div className="mt-3 grid grid-cols-2 gap-2">{on ? <button type="button" className={`${secondary} px-2`} disabled={!ready} onClick={sync}>Jetzt abrufen</button> : <button type="button" className={`${primary} px-2`} onClick={() => go("mehr/strap")}>Verbinden</button>}<button type="button" className={`${secondary} px-2`} onClick={() => go("mehr/strap")}>Einzelheiten</button></div>
+      </section>
+
+      <Group title="Du">
+        <Row icon={UserRound} name="Profil" value={about || "Nicht ausgefüllt"} onClick={() => go("mehr/profil")} />
+        <Row icon={HeartPulse} name="Pulszonen" value={p.zones ? "Eigene" : "Berechnet"} onClick={() => go("mehr/zonen")} />
+        <Row icon={Target} name="Wochenziele" value={`${num(p.plan.steps)} Schritte`} onClick={() => go("plan")} />
+        <Row icon={Moon} name="Schlafplaner" value={wake(p.wake)} onClick={() => go("schlafplaner")} />
+      </Group>
+      <Group title="App">
+        <Row icon={House} name="Übersicht anpassen" value={app.hidden.length ? `${HOME_PARTS.length - app.hidden.length} von ${HOME_PARTS.length}` : "Alles"} onClick={() => go("mehr/uebersicht")} />
+        <Row icon={Activity} name="Aktivitäten" value={app.countdown ? "Mit Countdown" : "Ohne Countdown"} onClick={() => go("mehr/aktivitaeten")} />
+        {IN_APP && <Row icon={BellRing} name="Mitteilungen und Abruf" value={app.notify ? "An" : "Aus"} onClick={() => go("mehr/mitteilungen")} />}
+        <Row icon={MessageCircle} name="Coach" value={loadCoachKey() ? "An" : "Aus"} onClick={() => go("coach")} />
+      </Group>
+      <Group title="Daten und Hilfe">
+        <Row icon={Database} name="Deine Daten" value={app.backup === null ? "Nie gesichert" : `Gesichert ${dayName(dayKey(app.backup))}`} onClick={() => go("mehr/daten")} />
+        <Row icon={LifeBuoy} name="Hilfe und Protokoll" onClick={() => go("mehr/hilfe")} />
+        <li><Toggle label="Beispieldaten zeigen" on={demo} change={setDemo} /></li>
+      </Group>
+      {old && !demo && stand !== null && <p className="mt-3 text-sm text-soft">Deine Werte liegen nur {IN_APP ? "in dieser App" : "in diesem Browser"}. Sichere sie etwa einmal im Monat als Datei.</p>}
+      <p className="mt-6 text-center text-sm text-soft">Pulswerk ist kein medizinisches Produkt und gehört nicht zu Zepp Health oder Amazfit.</p>
+    </>
+  );
+}
+
+function StrapPage({ strap, syncing, sync, onConnect, onDisconnect }: Props) {
+  const [text, setText] = useState(loadKey), [saved, setSaved] = useState(() => loadKey() !== ""), [visible, setVisible] = useState(false), [keyError, setKeyError] = useState("");
   const off = strap.phase === "off", supported = hasBluetooth();
   const connect = (all: boolean) => {
     const key = parseKey(text);
@@ -49,8 +115,6 @@ export function More({ app, setApp, days, strap, syncing, sync, profile, setProf
   };
   return (
     <>
-      <h1 className="mt-2 text-2xl font-medium">Strap und Einstellungen</h1>
-
       {!supported && (
         <Section title="Dieser Browser kann kein Bluetooth">
           <p className="text-soft">Auf dem iPhone geht es mit der App Bluefy, am Computer mit Chrome. Aktivitäten mit GPS und die Beispieldaten funktionieren auch hier.</p>
@@ -98,27 +162,61 @@ export function More({ app, setApp, days, strap, syncing, sync, profile, setProf
           {strap.phase === "on" && <div className="mt-4 flex flex-wrap gap-3"><button type="button" className={secondary} disabled={!!syncing || strap.steps.night.state === "busy" || strap.steps.night.state === "idle"} onClick={sync}>Jetzt abrufen</button><button type="button" className={secondary} onClick={() => { onDisconnect(); strap.disconnect(); }}>Trennen</button></div>}
         </Section>
       )}
+    </>
+  );
+}
 
-      {IN_APP && <AppSection app={app} setApp={setApp} />}
-      <ProfileForm key={loaded} profile={profile} setProfile={setProfile} />
-      <ZoneSettings profile={profile} setProfile={setProfile} />
-      <DataTools demo={demo} setDemo={setDemo} reload={reload} profile={profile} setProfile={(p) => { setProfile(p); setLoaded(loaded + 1); }} />
+function HomePage({ app, setApp }: Props) {
+  return (
+    <>
+      <p className="mt-2 text-soft">Was du abwählst, verschwindet nur von der Übersicht. Die Ringe bleiben immer.</p>
+      <div className="mt-4 divide-y divide-line rounded-2xl bg-panel px-4">{HOME_PARTS.map(([id, name]) => <Toggle key={id} label={name} on={!app.hidden.includes(id)} change={(on) => setApp({ ...app, hidden: on ? app.hidden.filter((x) => x !== id) : [...app.hidden, id] })} />)}</div>
+    </>
+  );
+}
 
+function ActivityPage({ app, setApp }: Props) {
+  const [sport, setSport] = useState("run"), bike = useTrainer();
+  return (
+    <>
+      <div className="mt-4 rounded-2xl bg-panel px-4"><Toggle label="Countdown vor dem Start" note="Drei Sekunden, um das iPhone einzustecken" on={app.countdown} change={(countdown) => setApp({ ...app, countdown })} /></div>
+      <Section title="Ansicht unterwegs">
+        <label className="block"><span className="sr-only">Sportart</span><select className={`${input} mb-3`} value={sport} onChange={(e) => setSport(e.target.value)}>{SPORTS.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        <TileEditor sport={sport} tiles={app.tiles} setTiles={(tiles) => setApp({ ...app, tiles })} />
+      </Section>
+      <Section title="Rad für drinnen">{bike.name ? <div className="rounded-2xl bg-panel p-4"><p className="font-medium">{bike.name}</p><p className="text-soft">Verbindet sich von selbst, wenn du Radfahren indoor öffnest.</p><Confirm className={`${quiet} text-sm`} label="Dieses Rad vergessen" question={`${bike.name} vergessen? Du kannst es jederzeit neu verbinden.`} yes="Vergessen" run={forgetTrainer} /></div> : <p className="text-soft">Noch keins verbunden. Das geht beim Start von Radfahren indoor.</p>}</Section>
+    </>
+  );
+}
+
+function HelpPage({ days, strap }: Props) {
+  return (
+    <>
       <Section title="Werte vergleichen">
         <p className="mb-3 text-sm text-soft">Stimmt etwas nicht mit Zepp überein? Hier kopierst du die Werte der letzten zehn Tage als Text. Er enthält deine Messwerte, schick ihn nur, wem du willst.</p>
         <CopyButton text={compare(days)} label="Werte kopieren" />
       </Section>
-
-      {strap.log.length > 0 && (
-        <Section title="Protokoll">
+      <Section title="Protokoll">
+        {strap.log.length ? <>
           <p className="mb-3 text-sm text-soft">Enthält weder Schlüssel noch Seriennummer oder Messwerte. Klappt etwas nicht, hilft es bei der Fehlersuche.</p>
           <CopyButton text={strap.log.join("\n")} label="Protokoll kopieren" />
           <pre className="mt-3 max-h-72 overflow-auto rounded-xl bg-panel p-3 text-xs break-words whitespace-pre-wrap select-text">{strap.log.join("\n")}</pre>
-        </Section>
-      )}
+        </> : <p className="text-soft">Sobald sich der Strap verbindet, steht hier, was dabei passiert.</p>}
+      </Section>
     </>
   );
 }
+
+const PAGES: Record<string, [string, (p: Props) => ReactNode]> = {
+  strap: ["Strap", (p) => <StrapPage {...p} />],
+  profil: ["Profil", (p) => <ProfileForm profile={p.profile} setProfile={p.setProfile} />],
+  zonen: ["Pulszonen", (p) => <ZoneSettings profile={p.profile} setProfile={p.setProfile} />],
+  uebersicht: ["Übersicht anpassen", (p) => <HomePage {...p} />],
+  aktivitaeten: ["Aktivitäten", (p) => <ActivityPage {...p} />],
+  mitteilungen: ["Mitteilungen und Abruf", (p) => IN_APP && <AppSection app={p.app} setApp={p.setApp} />],
+  daten: ["Deine Daten", (p) => <DataTools {...p} />],
+  hilfe: ["Hilfe und Protokoll", (p) => <HelpPage {...p} />],
+};
 
 /** Die letzten zehn Tage in Textform, mit dem, was der Strap selbst gemeldet hat. */
 function compare(days: Map<DayKey, Day>) {
@@ -135,8 +233,8 @@ function NumberField({ label, note, value, min, max, onChange }: { label: string
 }
 function ProfileForm({ profile: p, setProfile }: { profile: Profile; setProfile: (p: Profile) => void }) {
   return (
-    <Section title="Dein Profil">
-      <p className="mb-4 text-soft">Damit werden Pulszonen, Belastung und Energie genauer. Alles ist freiwillig.</p>
+    <>
+      <p className="mt-2 mb-5 text-soft">Damit werden Pulszonen, Belastung und Energie genauer. Alles ist freiwillig.</p>
       <div className="grid grid-cols-2 gap-4">
         <NumberField label="Alter" value={p.age} min={12} max={100} onChange={(age) => setProfile({ ...p, age })} />
         <NumberField label="Gewicht in kg" value={p.weight} min={30} max={250} onChange={(weight) => setProfile({ ...p, weight })} />
@@ -144,25 +242,20 @@ function ProfileForm({ profile: p, setProfile }: { profile: Profile; setProfile:
         <Field label="Schlafziel"><select className={input} value={p.sleepGoal} onChange={(e) => setProfile({ ...p, sleepGoal: Number(e.target.value) })}>{[420, 450, 480, 510, 540].map((m) => <option key={m} value={m}>{span(m)}</option>)}</select></Field>
         <div className="col-span-2"><NumberField label="Höchster Puls" value={p.maxHr} min={120} max={230} note={p.maxHr ? "Gemessener Wert" : `Leer lassen, wenn du ihn nicht kennst. Dann gilt ${maxHr({ ...p, maxHr: null })}.`} onChange={(v) => setProfile({ ...p, maxHr: v })} /></div>
       </div>
-    </Section>
+    </>
   );
 }
 
 type Pending = { backup: Backup; fresh: Awaited<ReturnType<typeof compareBackup>>; profile: boolean };
 const many = (n: number, one: string, more: string) => `${num(n)} ${n === 1 ? one : more}`;
-function DataTools({ demo, setDemo, reload, profile, setProfile }: { demo: boolean; setDemo: (v: boolean) => void; reload: () => Promise<void>; profile: Profile; setProfile: (p: Profile) => void }) {
+function DataTools({ app, setApp, days, reload, profile, setProfile }: Props) {
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null), [pending, setPending] = useState<Pending | null>(null);
   const save = async () => {
-    try {
-      const file = new File([await exportAll(profile)], `pulswerk-${dayKey(Date.now() / 1000)}.json`, { type: "application/json" });
-      if (navigator.canShare?.({ files: [file] })) return void (await navigator.share({ files: [file] }));
-      const a = document.createElement("a"), url = URL.createObjectURL(file);
-      a.href = url; a.download = file.name; a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    } catch (e) {
-      if ((e as Error).name !== "AbortError") setNote({ text: "Die Sicherung ließ sich nicht erstellen.", bad: true });
-    }
+    try { if (await handOver(new File([await exportAll(profile)], `pulswerk-${dayKey(Date.now() / 1000)}.json`, { type: "application/json" }))) { setApp({ ...app, backup: Date.now() / 1000 }); setNote({ text: "Sicherung erstellt." }); } }
+    catch { setNote({ text: "Die Sicherung ließ sich nicht erstellen.", bad: true }); }
   };
+  const table = () => handOver(new File([daysCsv(days)], `pulswerk-tage-${dayKey(Date.now() / 1000)}.csv`, { type: "text/csv" })).catch(() => setNote({ text: "Die Tabelle ließ sich nicht erstellen.", bad: true }));
+  const list = [...days.values()], first = list.find((d) => d.sleep || d.workouts.length || d.seen);
   const load = async (file?: File) => {
     if (!file) return;
     setNote(null);
@@ -174,13 +267,13 @@ function DataTools({ demo, setDemo, reload, profile, setProfile }: { demo: boole
     catch { setNote({ text: "Die Sicherung ließ sich nicht speichern. Es wurde nichts übernommen.", bad: true }); }
   };
   return (
-    <Section title="Deine Daten">
+    <>
+      <dl className="mt-4 grid grid-cols-3 gap-3 rounded-2xl bg-panel p-4">{([["Nächte", num(list.filter((d) => d.sleep).length)], ["Aktivitäten", num(list.reduce((n, d) => n + d.workouts.length, 0))], ["Seit", first ? dateShort(first.key) : "–"]] as const).map(([k, v]) => <div key={k}><dt className="text-xs text-soft caps">{k}</dt><dd className="figure mt-0.5 text-2xl">{v}</dd></div>)}</dl>
+      <Section title="Sicherung">
       <p className="text-soft">Deine Werte liegen nur {IN_APP ? "in dieser App" : "in diesem Browser"}. {IN_APP ? "Löschst du die App" : "Löschst du die Browserdaten"}, sind sie weg. Sichere sie darum ab und zu als Datei.</p>
-      <p className="mt-2 text-soft">Zwei Dinge gehen nach außen: Fragen an den Coach schicken Tageswerte an Groq, wenn du ihn einschaltest. Satellitenkarten lädt Esri und sieht dabei, welchen Ausschnitt du ansiehst.</p>
       <div className="mt-4 flex flex-wrap gap-3">
         <button type="button" className={secondary} onClick={() => void save()}>Sicherung speichern</button>
         <label className={`${secondary} cursor-pointer focus-within:outline-2`}>Sicherung laden<input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ""; }} /></label>
-        <button type="button" className={secondary} aria-pressed={demo} onClick={() => setDemo(!demo)}>{demo ? "Beispieldaten ausblenden" : "Beispieldaten ansehen"}</button>
       </div>
       <p className="mt-3 text-sm text-soft">In der Sicherung stecken alle Messwerte, Aktivitäten, das Tagebuch, dein Profil, Zonen und Ziele. Der Schlüssel des Straps und der des Coachs fehlen absichtlich, heb sie getrennt auf.</p>
       {pending && (
@@ -192,6 +285,9 @@ function DataTools({ demo, setDemo, reload, profile, setProfile }: { demo: boole
         </div>
       )}
       {note && <p role={note.bad ? "alert" : "status"} className={`mt-3 ${note.bad ? "text-bad" : "text-soft"}`}>{note.text}</p>}
-    </Section>
+      </Section>
+      <Section title="Tabelle"><p className="mb-3 text-soft">Alle Tageswerte als CSV-Datei für Excel oder Numbers. Sie enthält deine Messwerte im Klartext.</p><button type="button" className={secondary} onClick={() => void table()}>Tabelle erstellen</button></Section>
+      <Section title="Was dein Gerät verlässt"><p className="text-soft">Zwei Dinge gehen nach außen: Fragen an den Coach schicken Tageswerte an Groq, wenn du ihn einschaltest. Satellitenkarten lädt Esri und sieht dabei, welchen Ausschnitt du ansiehst.</p></Section>
+    </>
   );
 }

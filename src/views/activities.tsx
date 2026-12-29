@@ -10,7 +10,6 @@ import { nameOf, SPORTS, sportOf } from "../lib/sports";
 import { BarChart, LineChart, pulseScale, SignalChart, zoneSteps } from "../ui/charts";
 import { Confirm, Empty, primary, secondary, Section, SportIcon, Value } from "../ui/parts";
 import { TrackMap } from "../ui/map";
-import { IN_APP } from "../platform";
 import { RangeKey, Track, typical } from "../ui/sheet";
 import { Zones } from "./strain";
 import { MuscleSection } from "./strength";
@@ -125,7 +124,7 @@ function CooldownSection({ cooldown: c, end, earlier, profile }: { cooldown: Coo
 }
 
 const SportButton = ({ id, begin }: { id: string; begin: (sport: string) => void }) => <button type="button" className="flex min-h-16 items-center gap-3 rounded-2xl bg-panel px-4 text-left font-medium active:bg-raised" onClick={() => begin(id)}><SportIcon sport={id} className="size-6 text-strain" />{sportOf(id).name}</button>;
-export function Start({ begin, recent, unsaved }: { begin: (sport: string) => void; /** Zuletzt gemachte Sportarten. */ recent: string[]; unsaved: boolean }) {
+export function Start({ begin, recent }: { begin: (sport: string) => void; /** Zuletzt gemachte Sportarten. */ recent: string[] }) {
   const group = (gps: boolean) => (
     <div className="grid grid-cols-2 gap-2">
       {SPORTS.filter((s) => s.gps === gps).map((s) => <SportButton key={s.id} id={s.id} begin={begin} />)}
@@ -133,9 +132,9 @@ export function Start({ begin, recent, unsaved }: { begin: (sport: string) => vo
   );
   return (
     <>
-      <p className="text-soft">Ein Tipp startet die Aufzeichnung.{unsaved && " Deine unterbrochene Aktivität wird dabei gespeichert."}</p>
+      <p className="text-soft">Wähle eine Sportart, danach siehst du alles vor dem Start.</p>
       {recent.length > 0 && <Section title="Zuletzt"><div className="grid grid-cols-2 gap-2">{recent.map((id) => <SportButton key={id} id={id} begin={begin} />)}</div></Section>}
-      <Section title="Mit GPS vom iPhone">{group(true)}<p className="mt-3 text-sm text-soft">{IN_APP ? "Du kannst das iPhone dabei sperren. Schließ Pulswerk nur nicht ganz." : "Lass die Seite offen und den Bildschirm an. Im Hintergrund stoppt der Browser das GPS."}</p></Section>
+      <Section title="Mit GPS vom iPhone">{group(true)}</Section>
       <Section title="Ohne Strecke">{group(false)}</Section>
     </>
   );

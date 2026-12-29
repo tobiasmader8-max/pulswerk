@@ -1,4 +1,4 @@
-import { Info } from "lucide-react";
+import { ChevronRight, Info } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { dayName } from "../lib/format";
 import type { Day, Vital } from "../lib/metrics";
@@ -79,13 +79,14 @@ export function Lane({ name, note, word, said, color, share, range, value, on, o
 export const Lines = ({ children }: { children: ReactNode }) => <div className="mt-5 border-t border-line pt-3"><p className="text-right text-sm text-soft">Ø letzte 30 Tage</p><ul>{children}</ul></div>;
 
 /** Wert des Tages, darunter der Schnitt der Tage davor. */
-export function Line({ name, mark, day, past, pick, format, good, least }: { name: string; mark: string; day: Day; past: Day[]; pick: (d: Day) => number | null; format: (v: number) => string; good: 1 | -1 | 0; least: number }) {
+export function Line({ name, mark, day, past, pick, format, good, least, onClick }: { onClick?: () => void; name: string; mark: string; day: Day; past: Day[]; pick: (d: Day) => number | null; format: (v: number) => string; good: 1 | -1 | 0; least: number }) {
   const v = pick(day), usual = average(past.map(pick));
-  return (
-    <li className="flex min-h-18 items-center gap-3">
+  const row = "flex min-h-18 w-full items-center gap-3 text-left", inner = (
+    <>
       <span className="size-4 shrink-0 rounded-xs" style={{ background: mark }} aria-hidden /><span className="flex-1 text-sm caps">{name}</span>
       {v !== null && usual !== null && <Arrow value={v} usual={usual} good={good} least={least} />}
       <span className="figure text-right"><span className="block text-2xl leading-tight">{v === null ? "–" : <Value text={format(v)} />}</span>{usual !== null && <span className="block text-sm text-soft">Ø {format(usual)}</span>}</span>
-    </li>
+    </>
   );
+  return <li>{onClick ? <button type="button" className={`${row} active:opacity-80`} onClick={onClick}>{inner}<ChevronRight className="-ml-1 size-5 shrink-0 text-soft" aria-hidden /></button> : <div className={row}>{inner}</div>}</li>;
 }

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { bodyAge } from "./age";
 import { clock, hours, num } from "./format";
-import { effects, habitName } from "./habits";
+import { effects, habitName, influences } from "./habits";
 import { maxHr, strainTarget, tonight, zoneBounds, type Day } from "./metrics";
 import { shiftDay, type Data, type DayKey, type Profile } from "./model";
 import { GROUPS } from "./muscles";
@@ -32,6 +32,7 @@ export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
     night ? `Schlafplan heute Nacht: ins Bett um ${minuteClock(night.bed)}, aufstehen um ${minuteClock(night.wake)}. Bedarf ${hours(night.need.total)} h = Ziel ${hours(night.need.goal)} + Schlafmangel ${night.need.debt} min + Belastung ${night.need.strain} min.` : "Für einen Schlafplan fehlen Nächte.",
     age.age === null ? "Körperalter: noch zu wenig Daten." : `Körperalter ${v(age.age, 1)} Jahre, Alterungsfaktor ${v(age.pace, 1)}. Einfluss in Jahren (minus ist günstig): ${age.factors.filter((f) => f.years !== null).map((f) => `${{ sleep: "Schlafdauer", rhythm: "Schlafrhythmus", steps: "Schritte", easy: "Zone 1-3", hard: "Zone 4-5", strength: "Krafttraining", rhr: "Ruhepuls", vo2max: "VO2max geschätzt" }[f.id]} ${v(f.years, 1)}`).join(", ")}.`,
     known.length ? `Tagebuch, Unterschied der Erholung am Morgen danach (mit minus ohne): ${known.map((e) => `${habitName(e.id)} ${v(e.diff!.recovery, 1)} Punkte bei ${e.yes} zu ${e.no} Tagen${e.clear ? "" : " (nicht eindeutig)"}`).join("; ")}.` : "Tagebuch: noch zu wenige Einträge für einen Vergleich.",
+    ...((list) => (list.length ? [`Gemessene Einflüsse auf die Erholung am Morgen danach, nur eindeutige: ${list.map((e) => `${e.name} ${v(e.diff!.recovery, 1)} Punkte`).join("; ")}.`] : []))(influences(days, data, today).filter((e) => e.clear)),
     week.length ? `Kraftsätze der letzten 7 Tage je Muskelgruppe: ${GROUPS.map((g) => `${g} ${v(week.reduce((n, m) => n + m.groups[g], 0), 1)}`).join(", ")}.` : "Keine eingetragenen Kraftsätze in den letzten 7 Tagen.",
     `Schnitt der letzten 30 Tage: Erholung ${mean((d) => d.recovery?.score)} %, HRV ${mean((d) => d.sleep?.hrv)} ms, Ruhepuls ${mean((d) => d.sleep?.rhr)} bpm, Schlaf ${mean((d) => d.sleep && d.sleep.asleep / 60, 1)} h als Dezimalzahl, Belastung ${mean((d) => d.strain, 1)}, Schritte ${mean((d) => d.steps)}.`,
     "",

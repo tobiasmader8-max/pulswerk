@@ -51,7 +51,7 @@ export function StrainView({ day, days, data, profile, go, today }: { day: Day; 
           {target && <li className="flex min-h-18 items-center gap-3"><span className="size-4 shrink-0 rounded-xs bg-field" aria-hidden /><span className="flex-1 text-sm caps">Zielbereich</span><span className="figure text-2xl">{target[0]}–{target[1]}</span></li>}
           <Line {...row} name="Trainingszeit" mark={blue} pick={training} format={span} good={0} least={5} />
           <Line {...row} name="Höchster Puls" mark={blue} pick={peak} format={(x) => num(x)} good={0} least={3} />
-          <Line {...row} name="Schritte" mark="var(--color-wach)" pick={(d) => d.steps} format={(x) => num(x)} good={1} least={300} />
+          <Line {...row} onClick={() => go("wert/steps")} name="Schritte" mark="var(--color-wach)" pick={(d) => d.steps} format={(x) => num(x)} good={1} least={300} />
         </Lines>
       </Sheet>
       <Insight title={!target || v === null ? "Noch kein Ziel" : v < target[0] ? "Unter dem Ziel" : v <= target[1] ? "Im Zielbereich" : "Über dem Ziel"}>{target ? `Zu deiner Erholung passt eine Belastung von ${target[0]} bis ${target[1]}.` : "Ein Zielbereich erscheint, sobald es einen Erholungswert gibt."}</Insight>

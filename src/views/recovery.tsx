@@ -1,4 +1,4 @@
-import { HabitCard } from "./habits";
+import { InfluenceCard } from "./habits";
 import { useState } from "react";
 import { clock, num, span } from "../lib/format";
 import { bandOf, NIGHTS_NEEDED, type Day } from "../lib/metrics";
@@ -61,7 +61,7 @@ export function RecoveryView({ day, days, data, today, go }: { day: Day; days: M
       {band && <Insight title={{ gut: "Gut erholt", mittel: "Teilweise erholt", niedrig: "Wenig erholt" }[band]}>{{ gut: "Dein Körper ist bereit für ein hartes Training.", mittel: "Dein Körper arbeitet normal. Ein mittleres Training passt gut.", niedrig: "Dein Körper braucht Ruhe. Halte es locker und schlaf früh." }[band]}</Insight>}
 
       <div className="mt-8" />
-      <HabitCard days={days} journal={data.journal} until={day.key} go={go} />
+      <InfluenceCard days={days} data={data} until={day.key} go={go} />
       <Trend title="Erholung" days={days} day={day.key}>
         {(list) => {
           const avg = average(list.map((l) => l.day?.recovery?.score));
