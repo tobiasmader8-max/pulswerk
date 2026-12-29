@@ -90,15 +90,15 @@ export function Home({ day, days, data, profile, today, go }: { day: Day; days: 
         </div>
       )}
 
-      <Card className={card ? "mt-3" : "mt-7"} title={today ? "Heutige Aktivitäten" : "Aktivitäten"}>
-        {day.sleep || day.workouts.length ? <Events day={day} go={go} /> : <p className="text-soft">Noch nichts aufgezeichnet.</p>}
-        <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" className={`${secondary} px-2 text-xs`} onClick={() => go("nachtragen")}><Plus className="size-4" aria-hidden />Nachtragen</button><button type="button" className={`${secondary} px-2 text-xs`} onClick={() => go("start")}><Timer className="size-4" aria-hidden />Starten</button></div>
-      </Card>
-
-      <div className="mt-3 grid grid-cols-2 gap-3">
+      <div className={`${card ? "mt-3" : "mt-7"} grid grid-cols-2 gap-3`}>
         <Tile title="Gesundheits&shy;monitor" onClick={() => go("gesundheit")} badge={known.length ? (fine === known.length ? <Check className="size-5" strokeWidth={3} /> : known.length - fine) : "–"} color={!known.length ? "var(--color-soft)" : fine === known.length ? "var(--color-gut)" : "var(--color-warm)"} head={!known.length ? "Lernt noch" : fine === known.length ? "Im Bereich" : "Auffällig"} note={known.length ? `${fine}/${known.length} Werte` : "Ab 7 Nächten"} />
         <Tile title="Stress&shy;monitor" onClick={() => go("stress")} badge={stressValue === null ? "–" : num(stressValue, 1)} color={band ? STRESS_COLOR[band] : "var(--color-soft)"} head={band ?? "Kein Wert"} note={today && stress.now ? clock(stress.now.time) : band ? "Schnitt" : "Nicht gemessen"} />
       </div>
+
+      <Card className="mt-3" title={today ? "Heutige Aktivitäten" : "Aktivitäten"}>
+        {day.sleep || day.workouts.length ? <Events day={day} go={go} /> : <p className="text-soft">Noch nichts aufgezeichnet.</p>}
+        <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" className={`${secondary} px-2 text-xs`} onClick={() => go("nachtragen")}><Plus className="size-4" aria-hidden />Nachtragen</button><button type="button" className={`${secondary} px-2 text-xs`} onClick={() => go("start")}><Timer className="size-4" aria-hidden />Starten</button></div>
+      </Card>
 
       {today && <button type="button" className="mt-3 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-panel px-4 text-left active:opacity-80" onClick={() => go("coach")}><MessageCircle className="size-6 text-soft" aria-hidden /><span className="flex-1"><span className="block text-sm caps">Coach</span><span className="block text-soft">Frag etwas zu deinen Werten</span></span><ChevronRight className="size-5 text-soft" aria-hidden /></button>}
 
