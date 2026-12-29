@@ -1,14 +1,14 @@
-import { Activity, Bluetooth, HeartPulse, Hourglass, House, Plus, RefreshCw, Square, type LucideIcon } from "lucide-react";
+import { Activity, HeartPulse, Hourglass, House, Plus, RefreshCw, Square, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { loadKey, parseKey } from "./key";
-import { NO_FILTER } from "./lib/activities";
+import { NO_FILTER, recentSports } from "./lib/activities";
 import { newChat } from "./lib/coach";
 import { deleteWorkout, loadData, saveJournal, saveWorkout } from "./lib/db";
 import { demoData } from "./lib/demo";
 import { timer } from "./lib/format";
 import { buildDays, type Day } from "./lib/metrics";
-import { dayKey, emptyData, type Data, type DayKey } from "./lib/model";
+import { dayKey, emptyData, type Data, type DayKey, type Journal } from "./lib/model";
 import { calm, go, goBack, replace, SHEET, useRoute, withoutMotion } from "./lib/nav";
 import { loadProfile, saveProfile } from "./lib/profile";
 import { activeSeconds, clearDraft, loadDraft, recorder, toWorkout, useRecording, type Draft, type Recording } from "./lib/recorder";
@@ -16,14 +16,16 @@ import { sportOf } from "./lib/sports";
 import { syncAll } from "./lib/sync";
 import { hasBluetooth } from "./platform";
 import type { History } from "./strap/history";
+import { Calendar } from "./ui/calendar";
 import { Drawer } from "./ui/drawer";
 import { useGestures } from "./ui/gestures";
-import { DayNav, Mark, primary, secondary } from "./ui/parts";
+import { Confirm, DayNav, Mark, primary, secondary } from "./ui/parts";
+import { loadStand, saveStand, StrapStatus } from "./ui/status";
 import { useStrap } from "./use-strap";
 import { Activities, AddPast, Detail, Start } from "./views/activities";
 import { AgeView } from "./views/age";
 import { CoachView } from "./views/coach";
-import { Health, JournalView, Metric, PlanView, StressView } from "./views/health";
+import { Health, JournalView, Metric, PlanView, StressView, type JournalChange } from "./views/health";
 import { Home, METRICS, type MetricId } from "./views/home";
 import { PlannerView } from "./views/planner";
 import { More } from "./views/more";
@@ -38,6 +40,7 @@ const DAY_VIEWS = ["", "schlaf", "erholung", "belastung", "gesundheit", "stress"
 /** Zu welchem Bereich der unteren Leiste eine Ansicht gehört. */
 const HOME_OF: Record<string, string> = { schlaf: "", erholung: "", belastung: "", stress: "", tagebuch: "", plan: "", schlafplaner: "", coach: "", wert: "gesundheit", nachtragen: "aktivitaeten", training: "aktivitaeten" };
 const DEMO = "pulswerk.beispiel";
+const HINT = "pulswerk.gesten";
 const ROOTS = TABS.map(([to]) => to);
 
 export function App() {
@@ -46,18 +49,27 @@ export function App() {
   const [syncing, setSyncing] = useState<string | null>(null), [failed, setFailed] = useState<string[]>([]), [draft, setDraft] = useState<Draft | null>(null), [saveError, setSaveError] = useState(false);
   const [today, setToday] = useState(() => dayKey(Date.now() / 1000)), [day, setDay] = useState<DayKey>(today);
   const [filter, setFilter] = useState(NO_FILTER);
+  const [stand, setStand] = useState(loadStand), [note, setNote] = useState(""), [picking, setPicking] = useState<string | null>(null), [notes, setNotes] = useState<Record<DayKey, string[] | null>>({});
+  const [hint, setHint] = useState(() => { try { return matchMedia("(pointer: coarse)").matches && !localStorage.getItem(HINT); } catch { return false; } });
+  const learned = () => { setHint(false); try { localStorage.setItem(HINT, "1"); } catch { /* erscheint dann noch einmal */ } };
+  useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(""), 6000); return () => clearTimeout(t); }, [note]);
   const page = useRef<HTMLElement>(null), sign = useRef<HTMLDivElement>(null);
-  const rec = useRecording(), busy = useRef(false), stored = useRef<Data>(emptyData());
+  const rec = useRecording(), busy = useRef(false), stored = useRef<Data>(emptyData()), edits = useRef(0);
 
   const reload = useCallback(async () => {
-    try { stored.current = await loadData(); setData(stored.current); setDbError(false); } catch { setData((d) => d ?? emptyData()); setDbError(true); }
+    try {
+      const before = edits.current, fresh = await loadData();
+      // Wurde beim Laden im Tagebuch getippt, ist der Stand hier der neuere.
+      stored.current = before === edits.current ? fresh : { ...fresh, journal: stored.current.journal };
+      setData(stored.current); setDbError(false);
+    } catch { setData((d) => d ?? emptyData()); setDbError(true); }
   }, []);
   useEffect(() => { void reload(); void loadDraft().then((d) => d && !recorder.get() && setDraft(d)).catch(() => {}); }, [reload]);
 
   const sync = useCallback(async (history: History, log: (l: string) => void) => {
     if (busy.current) return;
     busy.current = true;
-    try { setFailed(await syncAll(history, stored.current, log, setSyncing)); } finally { busy.current = false; setSyncing(null); await reload(); }
+    try { setFailed(await syncAll(history, stored.current, log, setSyncing)); const t = Date.now() / 1000; setStand(t); saveStand(t); } finally { busy.current = false; setSyncing(null); await reload(); }
   }, [reload]);
   const strap = useStrap(sync, (v) => recorder.pulse(v));
 
@@ -81,20 +93,40 @@ export function App() {
   useEffect(() => { const key = parseKey(loadKey()); if (key && hasBluetooth()) void auto(key); }, [auto]);
   const tapToConnect = () => { const key = parseKey(loadKey()); paused.current = false; if (key) void open(key, false, () => {}); else go("mehr"); };
 
+  const invented = useMemo(() => (demo ? demoData() : null), [demo]), real = data?.workouts;
+  const workouts = useMemo(() => (invented ? [...(real ?? []), ...invented.workouts].sort((a, b) => b.start - a.start) : real ?? []), [invented, real]);
+  const source = invented ?? data, minutes = source?.minutes, nights = source?.nights, samples = source?.samples;
+  // Ohne Tagebuch, damit ein Tipp darin nicht alle Tage neu rechnet.
+  const measured = useMemo(() => (data && minutes && nights && samples ? { minutes, nights, samples, workouts, journal: {} } : null), [data, minutes, nights, samples, workouts]);
   const shown = useMemo<Data | null>(() => {
-    if (!demo || !data) return data;
-    const d = demoData();
-    return { ...d, workouts: [...data.workouts, ...d.workouts].sort((a, b) => b.start - a.start), journal: { ...d.journal, ...data.journal } };
-  }, [demo, data]);
+    if (!measured) return null;
+    const own = Object.entries({ ...invented?.journal, ...notes }).filter((e): e is [string, string[]] => !!e[1]);
+    return { ...measured, journal: invented ? (Object.fromEntries(own) as Journal) : data?.journal ?? {} };
+  }, [measured, invented, notes, data]);
   // `today` gehört dazu: Um Mitternacht beginnt ein neuer Tag.
-  const days = useMemo(() => (shown && today ? buildDays(shown, profile) : new Map<DayKey, Day>()), [shown, profile, today]);
+  const days = useMemo(() => (measured && today ? buildDays(measured, profile) : new Map<DayKey, Day>()), [measured, profile, today]);
   const empty = !!shown && !shown.nights.length && !shown.workouts.length && !shown.minutes.chunks.size;
   const changeProfile = (p: typeof profile) => { setProfile(p); saveProfile(p); };
-  const setDemo = (v: boolean) => { newChat(); setDemoState(v); setDay(today); try { localStorage.setItem(DEMO, v ? "1" : "0"); } catch { /* gilt nur jetzt */ } };
+  const setDemo = (v: boolean) => { newChat(); setNotes({}); setDemoState(v); setDay(today); try { localStorage.setItem(DEMO, v ? "1" : "0"); } catch { /* gilt nur jetzt */ } };
 
   const keep = async (w: Parameters<typeof saveWorkout>[0]) => {
     try { await saveWorkout(w); await clearDraft(); setSaveError(false); await reload(); setDay(dayKey(w.start)); replace(`training/${w.id}`); }
     catch { setSaveError(true); setDraft({ ...w, pausedSince: w.end, saved: w.end }); replace("aktivitaeten"); }
+  };
+
+  const store = async (w: Parameters<typeof saveWorkout>[0]) => { await saveWorkout(w); await reload(); };
+  /** Eine unterbrochene Aktivität geht nicht verloren, wenn die nächste beginnt. */
+  const begin = async (sport: string) => {
+    if (draft) try { await saveWorkout(toWorkout(draft, draft.pausedSince ?? draft.saved)); setDraft(null); setSaveError(false); void reload(); } catch { setSaveError(true); return goBack(); }
+    recorder.start(sport); replace("aufnahme");
+  };
+  /** Zeigt den Eintrag sofort und schreibt ihn danach. Mit Beispieldaten bleibt er nur im Arbeitsspeicher. */
+  const writeJournal: JournalChange = async (key, change) => {
+    if (invented) return setNotes((old) => ({ ...old, [key]: change((key in old ? old[key] : invented.journal[key]) ?? undefined) }));
+    const tags = change(stored.current.journal[key]), journal = { ...stored.current.journal };
+    if (tags) journal[key] = tags; else delete journal[key];
+    edits.current++; stored.current = { ...stored.current, journal }; setData(stored.current);
+    try { await saveJournal(key, tags); } catch (e) { await reload(); throw e; }
   };
 
   const [name, id] = path.split("/"), current = days.get(day) ?? days.get(today);
@@ -103,18 +135,27 @@ export function App() {
   const recording = !!rec && place.path === "aufnahme";
   useGestures(page, sign, {
     back: !recording && !ROOTS.includes(name) ? () => { withoutMotion(); goBack(HOME_OF[name] ?? ""); } : undefined,
-    day: !recording && dayView ? (step) => { const to = list[spot + step]; return to ? () => flushSync(() => setDay(to)) : null; } : undefined,
+    day: !recording && dayView ? (step) => { const to = list[spot + step]; return to ? () => { flushSync(() => setDay(to)); learned(); } : null; } : undefined,
     refresh: !recording && (dayView || name === "aktivitaeten") ? async () => {
       const h = phase === "on" ? history() : null, key = parseKey(loadKey());
       if (h) await sync(h, write);
       else if (phase === "off" && key && hasBluetooth()) { paused.current = false; await auto(key); }
-      else await reload();
+      else { await reload(); setNote(hasBluetooth() ? "Gespeicherte Werte neu geladen, der Strap ist nicht verbunden" : "Gespeicherte Werte neu geladen, dieser Browser kann kein Bluetooth"); }
     } : undefined,
   });
+  // Beim Wechsel der Ansicht sagen Vorleseprogramme die neue Überschrift an, und der Tab trägt ihren Namen.
+  const screen = place.path === SHEET ? null : place.path, last = useRef<string | null>(null), loaded = !!data;
+  useEffect(() => {
+    if (screen === null || !loaded) return;
+    const h = document.querySelector<HTMLElement>("main h1"), title = h?.textContent;
+    document.title = title && screen ? `${title} · Pulswerk` : "Pulswerk";
+    if (last.current !== null && last.current !== screen && h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+    last.current = screen;
+  }, [screen, loaded]);
   if (rec && recording) {
     return (
       <main className="mx-auto max-w-lg px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <Record rec={rec} bpm={strap.bpm} connected={phase === "on"} profile={profile} connect={() => go("mehr")} finish={() => { const w = recorder.finish(); if (w) void keep(w); }} discard={() => { void recorder.discard(); replace("aktivitaeten"); }} />
+        <Record rec={rec} bpm={strap.bpm} connected={phase === "on"} profile={profile} connect={() => go("mehr")} finish={() => { const w = recorder.finish(); if (w) void keep(w); }} discard={() => { void recorder.discard(); replace("aktivitaeten"); }} minimize={back("")} />
       </main>
     );
   }
@@ -124,22 +165,23 @@ export function App() {
     <>
       <header className="mx-auto grid max-w-lg grid-cols-[1fr_auto_1fr] items-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <button type="button" className="grid size-11 place-items-center rounded-full bg-ink text-ground" aria-label="Zur Übersicht" onClick={() => { setDay(today); go(""); }}><Mark className="size-6" /></button>
-        <div>{dayView ? <DayNav day={current.key} first={days.keys().next().value!} onChange={setDay} /> : <p className="font-medium">Pulswerk</p>}</div>
+        <div>{dayView ? <DayNav day={current.key} first={days.keys().next().value!} onChange={setDay} pick={() => setPicking(path)} /> : <p className="font-medium">Pulswerk</p>}</div>
         <button type="button" className="flex min-h-11 items-center gap-1.5 justify-self-end" onClick={() => go("mehr")} aria-label={`Strap ${phase === "on" ? `verbunden${battery ? `, Akku ${battery}` : ""}` : phase === "off" ? "nicht verbunden" : "wird verbunden"}, Einstellungen öffnen`}>
-          <span className="figure text-soft" role="status">{phase === "on" ? (syncing ? "Lädt" : battery) : phase === "off" ? "" : "…"}</span>
+          <span className="figure text-soft">{phase === "on" ? (syncing ? "Lädt" : battery) : phase === "off" ? "" : "…"}</span>
           <span className="relative"><svg viewBox="0 0 24 28" className="h-7 w-6" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden><rect x="5" y="2" width="14" height="24" rx="6" /><rect x="9" y="9" width="6" height="10" rx="1.5" /></svg><span className={`absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-[#2b373e] ${phase === "on" ? "bg-gut" : "bg-field"}`} /></span>
         </button>
       </header>
       <div ref={sign} className="pull" aria-hidden><RefreshCw className="size-5" /></div>
       <main ref={page} className="mx-auto max-w-lg px-4 pb-[calc(10rem+env(safe-area-inset-bottom))]">
         {demo && name !== "mehr" && <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-raised px-4 text-sm">Beispieldaten, nicht deine Werte<button type="button" className="min-h-11 underline underline-offset-4" onClick={() => setDemo(false)}>Beenden</button></p>}
-        {strap.needsTap && phase === "off" && name !== "mehr" && <button type="button" className={`${primary} mt-3 w-full`} onClick={tapToConnect}><Bluetooth className="size-5" aria-hidden />Strap verbinden</button>}
+        {name !== "mehr" && (!demo || strap.phase !== "off") && <StrapStatus strap={strap} syncing={syncing} stand={dayView || name === "aktivitaeten" ? stand : null} note={note} connect={tapToConnect} now={() => { paused.current = false; resume(); }} />}
+        {hint && dayView && path === "" && <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-raised px-4 py-2 text-sm"><span>Wische seitlich für andere Tage, zieh die Seite herunter zum Aktualisieren. Vom linken Rand wischen geht zurück.</span><button type="button" className="min-h-11 shrink-0 underline underline-offset-4" onClick={learned}>Verstanden</button></p>}
         {dbError && <p role="alert" className="mt-2 text-bad">Dieser Browser speichert nichts. Im privaten Modus gehen Werte beim Schließen verloren.</p>}
         {saveError && <p role="alert" className="mt-2 text-bad">Die Aktivität ließ sich nicht speichern. Sie liegt noch als Entwurf vor, versuche es gleich noch einmal.</p>}
         {failed.length > 0 && !syncing && dayView && <p className="mt-2 text-sm text-soft">Nicht abrufbar: {failed.join(", ")}. Beim nächsten Abruf versucht Pulswerk es wieder.</p>}
         {draft && !rec && (
           <div className="mt-3 rounded-xl bg-panel p-4"><p className="font-semibold">Unterbrochene Aktivität: {sportOf(draft.sport).name}, {timer(activeSeconds({ ...draft, pausedSince: draft.pausedSince ?? draft.saved }, draft.saved))}</p>
-            <div className="mt-3 flex flex-wrap gap-2"><button type="button" className={primary} onClick={() => { recorder.continue(draft); setDraft(null); go("aufnahme"); }}>Fortsetzen</button><button type="button" className={secondary} onClick={() => { setDraft(null); void keep(toWorkout(draft, draft.pausedSince ?? draft.saved)); }}>Speichern</button><button type="button" className={secondary} onClick={() => { setDraft(null); void clearDraft(); }}>Verwerfen</button></div>
+            <div className="mt-3 flex flex-wrap gap-2"><button type="button" className={primary} onClick={() => { recorder.continue(draft); setDraft(null); go("aufnahme"); }}>Fortsetzen</button><button type="button" className={secondary} onClick={() => { setDraft(null); void keep(toWorkout(draft, draft.pausedSince ?? draft.saved)); }}>Speichern</button><Confirm className={secondary} label="Verwerfen" question="Diese Aktivität endgültig verwerfen?" yes="Verwerfen" run={() => { setDraft(null); void clearDraft(); }} /></div>
           </div>
         )}
         {[...DAY_VIEWS, "tagebuch", "plan", "schlafplaner", "coach"].includes(name) && empty && <Welcome demo={() => setDemo(true)} />}
@@ -156,16 +198,17 @@ export function App() {
             {name === "wert" && id in METRICS && <Metric key={id} id={id as MetricId} day={current} days={days} back={back("")} />}
           </>
         )}
-        {name === "tagebuch" && !empty && current && <JournalView day={current.key} today={today} days={days} data={shown!} back={back("")} pick={setDay} save={async (tags) => { await saveJournal(current.key, tags); await reload(); }} />}
+        {name === "tagebuch" && !empty && current && <JournalView from={current.key} today={today} days={days} data={shown!} demo={demo} back={back("")} save={writeJournal} />}
         {name === "plan" && !empty && current && <PlanView day={current.key} days={days} profile={profile} setProfile={changeProfile} back={back("")} />}
         {name === "schlafplaner" && !empty && <PlannerView days={days} today={today} profile={profile} setProfile={changeProfile} back={back("")} />}
         {name === "coach" && !empty && shown && <CoachView key={String(demo)} days={days} data={shown} profile={profile} today={today} demo={demo} back={back("")} />}
-        {name === "nachtragen" && <AddPast back={back("")} save={(w) => void keep(w)} />}
+        {name === "nachtragen" && <AddPast back={back("")} recent={recentSports(days, 1)} save={async (w) => { await store(w); setDay(dayKey(w.start)); replace(`training/${w.id}`); }} />}
         {name === "aktivitaeten" && <Activities days={days} go={go} recording={!!rec} today={today} filter={filter} setFilter={setFilter} />}
-        {name === "training" && shown && (item ? <Detail key={id} item={item} days={days} profile={profile} change={(w) => void saveWorkout(w).then(reload)} back={back("aktivitaeten")} remove={id.startsWith("demo-") ? undefined : () => void deleteWorkout(id).then(reload).then(back("aktivitaeten"))} /> : <p className="mt-6 text-soft">Diese Aktivität gibt es nicht mehr.</p>)}
+        {name === "training" && shown && (item ? <Detail key={id} item={item} days={days} profile={profile} change={id.startsWith("demo-") ? undefined : store} back={back("aktivitaeten")} remove={id.startsWith("demo-") ? undefined : async () => { await deleteWorkout(id); back("aktivitaeten")(); await reload(); }} /> : <p className="mt-6 text-soft">Diese Aktivität gibt es nicht mehr.</p>)}
         {name === "mehr" && <More days={days} strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={changeProfile} demo={demo} setDemo={setDemo} reload={reload} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
       </main>
-      {place.path === SHEET && !rec && <Drawer title="Was machst du?" close={back("")}><Start begin={(sport) => { setDraft(null); recorder.start(sport); replace("aufnahme"); }} /></Drawer>}
+      {place.path === SHEET && !rec && <Drawer title="Was machst du?" close={back("")}><Start recent={recentSports(days, 4)} unsaved={!!draft} begin={(sport) => void begin(sport)} /></Drawer>}
+      {picking === path && dayView && <Drawer title="Tag wählen" close={() => setPicking(null)}><Calendar day={current.key} first={list[0]} today={today} days={days} pick={(d) => { setDay(d); setPicking(null); }} /></Drawer>}
       <div className="bar pointer-events-none fixed inset-x-0 bottom-0 z-10 bg-linear-to-t from-ground via-ground/85 to-transparent px-3 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="pointer-events-auto mx-auto max-w-lg">
           {rec && <RecordingBar rec={rec} />}

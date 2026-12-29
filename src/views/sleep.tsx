@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { clock, hours, num } from "../lib/format";
+import { clock, hours, num, span } from "../lib/format";
 import type { Day } from "../lib/metrics";
 import type { Data, DayKey } from "../lib/model";
 import type { StageKind } from "../strap/history";
 import { BarChart, pulseScale, SignalChart } from "../ui/charts";
-import { Empty, Insight } from "../ui/parts";
+import { Empty, Insight, Value } from "../ui/parts";
 import { Head, Lane, Lanes, Line, Lines, Sheet, typical } from "../ui/sheet";
 import { average, Trend } from "../ui/trend";
 import { before } from "./home";
@@ -39,8 +39,8 @@ export function SleepView({ day, days, data, today }: { day: Day; days: Map<DayK
     <Trend title="Schlafdauer" days={days} day={day.key}>
       {(list) => {
         const avg = average(list.map((l) => l.day?.sleep?.asleep));
-        return <BarChart label="Schlafdauer der letzten Nächte" max={600} ticks={[0, 240, 480]} goal={{ value: day.need, name: "Bedarf" }} format={(v) => `${hours(v)} h`}
-          idle={avg === null ? "Noch keine Nächte" : `Im Schnitt ${hours(avg)} h, Bedarf ${hours(day.need)} h gestrichelt`} bars={list.map((l) => ({ ...l, y: l.day?.sleep?.asleep ?? null, color: "var(--color-sleep)" }))} />;
+        return <BarChart label="Schlafdauer der letzten Nächte" max={600} ticks={[0, 240, 480]} goal={{ value: day.need, name: "Bedarf" }} format={span} axis={hours}
+          idle={avg === null ? "Noch keine Nächte" : `Im Schnitt ${span(avg)}, Bedarf ${span(day.need)} gestrichelt`} bars={list.map((l) => ({ ...l, y: l.day?.sleep?.asleep ?? null, color: "var(--color-sleep)" }))} />;
       }}
     </Trend>
   );
@@ -48,29 +48,28 @@ export function SleepView({ day, days, data, today }: { day: Day; days: Map<DayK
   const { night } = s, inBed = (night.end - night.start) / 60, p = day.sleepScore!;
   const past = before(days, day.key, 30).filter((d) => d.sleep), row = { day, past }, picked = night.stages.filter((x) => x.kind === chosen);
   const from = night.start - 1800, to = night.end + 1800, hr = data.minutes.pulse(from, to);
-  const own = "var(--color-sleep)", asleep = average(past.map((d) => d.sleep!.asleep));
+  const own = "var(--color-sleep)", asleep = average(past.map((d) => d.sleep!.asleep)), usual = average(past.map((d) => d.sleepScore));
   return (
     <>
-      <Head title={today ? "Schlaf letzte Nacht" : "Schlaf in dieser Nacht"} day={day} today={today} />
-      <Sheet title="Schlafdauer" value={s.asleep} usual={asleep} format={hours} good={1} least={1} info="Kleine Zahlen sind dein Schnitt der letzten 30 Tage. Der gestrichelte Bereich umfasst die mittlere Hälfte deiner Nächte. Tippe auf einen Kreis, um eine Phase in der Kurve zu sehen.">
+      <Head title={today ? "Schlaf letzte Nacht" : "Schlaf in dieser Nacht"} day={day} today={today} aside={<p className="shrink-0 text-right"><span className="figure block text-4xl leading-none text-sleep">{p}</span><span className="mt-1 block text-sm text-soft">Schlafwert{usual !== null && `, Ø ${num(usual)}`}</span></p>} />
+      <Sheet title="Schlafdauer" value={s.asleep} usual={asleep} format={span} good={1} least={1} info="Ø ist dein Schnitt der letzten 30 Tage. Der gestrichelte Bereich umfasst die mittlere Hälfte deiner Nächte. Tippe auf einen Kreis, um eine Phase in der Kurve zu sehen.">
         <div className="mt-3">{hr.length ? <SignalChart key={night.start} from={from} to={to} points={hr} scale={pulseScale(hr)} color={own} label={`Puls in der Nacht von ${clock(night.start)} bis ${clock(night.end)}`} idle="Puls in der Nacht" format={(v) => `${num(v)} bpm`} solid={[night.start, night.end]} edges={[{ time: night.start, text: clock(night.start) }, { time: night.end, text: clock(night.end) }]}
           spans={picked.map((x) => ({ ...x, color: `var(--color-${x.kind})` }))} chosen={chosen ? { color: `var(--color-${chosen})`, match: (t) => picked.some((x) => t >= x.start && t <= x.end) } : undefined} />
           : <><p className="mb-3 text-sm text-soft">Für diese Nacht liegt kein Puls je Minute vor. Du siehst den Verlauf der Phasen.</p><Hypnogram day={day} chosen={chosen} /></>}</div>
-        <Lanes aside={<>Dauer<span className="figure text-xl text-ink">{hours(inBed)}</span></>}>
-          {LANES.map(([k, name]) => { const min = night.minutes[k]; return <Lane key={k} name={name} color={`var(--color-${k})`} share={min === null ? null : share(day, k)} range={typical(past.map((d) => share(d, k)))} value={min === null ? "–" : hours(min)} on={chosen === k} onClick={() => setChosen(chosen === k ? null : k)} />; })}
+        <Lanes aside={<>Dauer<span className="figure text-xl text-ink normal-case"><Value text={span(inBed)} /></span></>}>
+          {LANES.map(([k, name]) => { const min = night.minutes[k]; return <Lane key={k} name={name} color={`var(--color-${k})`} share={min === null ? null : share(day, k)} range={typical(past.map((d) => share(d, k)))} value={min === null ? "–" : span(min)} on={chosen === k} onClick={() => setChosen(chosen === k ? null : k)} />; })}
         </Lanes>
         <Lines>
-          <Line {...row} name="Schlafwert" mark={own} pick={(d) => d.sleepScore} format={(v) => num(v)} good={1} least={2} />
-          <Line {...row} name="Erholsamer Schlaf" mark="linear-gradient(135deg, var(--color-rem) 50%, var(--color-tief) 50%)" pick={(d) => d.sleep!.night.minutes.tief + (d.sleep!.night.minutes.rem ?? 0)} format={hours} good={1} least={5} />
-          <Line {...row} name="Einschlafdauer" mark="var(--color-wach)" pick={latency} format={hours} good={-1} least={3} />
+          <Line {...row} name="Erholsamer Schlaf" mark="linear-gradient(135deg, var(--color-rem) 50%, var(--color-tief) 50%)" pick={(d) => d.sleep!.night.minutes.tief + (d.sleep!.night.minutes.rem ?? 0)} format={span} good={1} least={5} />
+          <Line {...row} name="Einschlafdauer" mark="var(--color-wach)" pick={latency} format={span} good={-1} least={3} />
           <Line {...row} name="Wachphasen" mark="var(--color-wach)" pick={(d) => d.sleep!.night.stages.filter((x, i) => i > 0 && x.kind === "wach").length} format={(v) => num(v)} good={-1} least={1} />
           <Line {...row} name="Schlafeffizienz" mark={own} pick={(d) => d.sleep!.efficiency} format={(v) => `${num(v)}%`} good={1} least={1} />
           <Line {...row} name="Bedarf gedeckt" mark={own} pick={(d) => d.covered} format={(v) => `${num(v)}%`} good={1} least={2} />
-          <Line {...row} name="Schlafbedarf" mark={own} pick={(d) => d.need} format={hours} good={-1} least={5} />
-          <Line {...row} name="Schlafmangel" mark={own} pick={(d) => d.shortfall} format={hours} good={-1} least={5} />
+          <Line {...row} name={today ? "Bedarf letzte Nacht" : "Bedarf in dieser Nacht"} mark={own} pick={(d) => d.need} format={span} good={-1} least={5} />
+          <Line {...row} name="Schlafmangel" mark={own} pick={(d) => d.shortfall} format={span} good={-1} least={5} />
         </Lines>
       </Sheet>
-      <Insight title={p >= 80 ? "Guter Schlaf" : p >= 60 ? "Mittlerer Schlaf" : "Schlechter Schlaf"}>{s.asleep >= day.need ? "Du hast deinen Schlafbedarf gedeckt." : `Dir fehlen ${hours(day.need - s.asleep)} Stunden zu deinem Bedarf.${today ? " Geh heute etwas früher ins Bett." : ""}`} {night.score !== null ? `Dein Strap bewertet die Nacht mit ${p} von 100 Punkten.` : `Dauer und Unterbrechungen ergeben ${p} von 100 Punkten.`}</Insight>
+      <Insight title={p >= 80 ? "Guter Schlaf" : p >= 60 ? "Mittlerer Schlaf" : "Schlechter Schlaf"}>{s.asleep >= day.need ? "Du hast deinen Schlafbedarf gedeckt." : `Dir fehlen ${span(day.need - s.asleep)} zu deinem Bedarf.${today ? " Geh heute etwas früher ins Bett." : ""}`} {night.score !== null ? `Dein Strap bewertet die Nacht mit ${p} von 100 Punkten.` : `Dauer und Unterbrechungen ergeben ${p} von 100 Punkten.`}</Insight>
       <div className="mt-8">{trend}</div>
     </>
   );

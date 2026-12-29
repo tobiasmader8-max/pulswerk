@@ -1,16 +1,18 @@
 import { MessageCircle } from "lucide-react";
 import { Activity, BedDouble, Check, ChevronRight, Droplets, Footprints, HeartPulse, Plus, Settings, Sunrise, Sunset, Thermometer, Timer, Wind, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { clock, hours, num, shortDay } from "../lib/format";
-import { bandOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, tonight, vitals, weekOf, type Day, type StressBand } from "../lib/metrics";
+import { clock, hours, num, shortDay, span } from "../lib/format";
+import { bandOf, goalsOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, tonight, vitals, weekOf, type Day, type StressBand } from "../lib/metrics";
 import { shiftDay, type Data, type DayKey, type Profile } from "../lib/model";
 import { Arrow, Card, Events, Ring, scores, secondary, Section, Stat } from "../ui/parts";
-import { RangeKey, Track } from "../ui/sheet";
+import { RangeKey, Track, vitalLook } from "../ui/sheet";
 import { average } from "../ui/trend";
 import { AgeCard } from "./age";
 
 export const STRESS_COLOR: Record<StressBand, string> = { niedrig: "var(--color-sleep)", mittel: "var(--color-gut)", hoch: "var(--color-warm)" };
 export const before = (days: Map<DayKey, Day>, key: DayKey, count: number) => Array.from({ length: count }, (_, i) => days.get(shiftDay(key, i - count))).filter((d) => d !== undefined);
+/** Die Nachtwerte eines Tages, verglichen mit den 60 Tagen davor. Alle Seiten urteilen damit. */
+export const vitalsOf = (day: Day, days: Map<DayKey, Day>) => vitals(day.sleep, before(days, day.key, 60).flatMap((d) => d.sleep ?? []));
 const minuteClock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
 
 export type MetricId = "hrv" | "rhr" | "breath" | "spo2" | "temperature" | "asleep" | "steps";
@@ -20,13 +22,15 @@ export const METRICS: Record<MetricId, { name: string; icon: LucideIcon; unit: s
   breath: { name: "Atemfrequenz", icon: Wind, unit: "pro min", good: 0, least: 0.2, format: (v) => num(v, 1), pick: (d) => d.sleep?.breath ?? null },
   spo2: { name: "Blutsauerstoff", icon: Droplets, unit: "%", good: 1, least: 1, format: (v) => num(v), pick: (d) => d.sleep?.spo2 ?? null },
   temperature: { name: "Hauttemperatur", icon: Thermometer, unit: "°C", good: 0, least: 0.2, format: (v) => num(v, 1), pick: (d) => d.sleep?.temperature ?? null },
-  asleep: { name: "Schlafdauer", icon: BedDouble, unit: "h", good: 1, least: 10, format: hours, pick: (d) => d.sleep?.asleep ?? null },
+  asleep: { name: "Schlafdauer", icon: BedDouble, unit: "", good: 1, least: 10, format: span, pick: (d) => d.sleep?.asleep ?? null },
   steps: { name: "Schritte", icon: Footprints, unit: "", good: 1, least: 300, format: (v) => num(v), pick: (d) => d.steps },
 };
 export function MetricRow({ id, day, days, go }: { id: MetricId; day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
-  const m = METRICS[id], v = m.pick(day), usual = average(before(days, day.key, 30).map(m.pick));
+  const m = METRICS[id], v = m.pick(day), usual = average(before(days, day.key, 30).map(m.pick)), vital = vitalsOf(day, days).find((x) => x.id === id);
+  // Ob ein Nachtwert günstig ist, entscheidet die normale Spanne. Der Pfeil zeigt nur die Richtung zum Schnitt.
+  const tone = !vital?.state ? undefined : vital.state !== "gut" ? vitalLook(vital)[1] : v !== null && usual !== null && Math.sign(v - usual) === m.good ? undefined : "var(--color-soft)";
   return <Stat icon={m.icon} name={m.name} value={v === null ? "–" : m.format(v)} usual={usual === null ? undefined : m.format(usual)} onClick={() => go(`wert/${id}`)}
-    arrow={v !== null && usual !== null && <Arrow value={v} usual={usual} good={m.good} least={m.least} />} />;
+    arrow={v !== null && usual !== null && <Arrow value={v} usual={usual} good={m.good} least={m.least} tone={tone} />} />;
 }
 
 function insights(d: Day, days: Map<DayKey, Day>, today: boolean): { title: string; text: string; to: string }[] {
@@ -35,16 +39,23 @@ function insights(d: Day, days: Map<DayKey, Day>, today: boolean): { title: stri
   if (r?.score == null) out.push({ title: "Pulswerk lernt dich kennen", text: r && r.nights < NIGHTS_NEEDED ? `Bisher zählen ${r.nights} von ${NIGHTS_NEEDED} Nächten. Danach siehst du deine Erholung.` : "In dieser Nacht fehlten HRV oder Puls für einen Erholungswert.", to: "erholung" });
   else {
     const color = { gut: "Grün: Dein Körper ist bereit für Belastung.", mittel: "Gelb: Dein Körper arbeitet normal, ist aber nicht voll erholt.", niedrig: "Rot: Dein Körper braucht heute eher Ruhe." }[bandOf(r.score)];
-    const change = usual && s.hrv ? Math.round((s.hrv / usual - 1) * 100) : 0;
-    out.push(Math.abs(change) >= 5 ? { title: change < 0 ? "Niedrigere HRV" : "Höhere HRV", text: `Deine HRV liegt ${Math.abs(change)} % ${change < 0 ? "unter" : "über"} dem Üblichen. ${color}`, to: "erholung" } : { title: "HRV wie üblich", text: `Deine HRV liegt im gewohnten Bereich. ${color}`, to: "erholung" });
+    const hrv = vitalsOf(d, days).find((v) => v.id === "hrv")!, high = hrv.range && s.hrv !== null && s.hrv > (hrv.range[0] + 3 * hrv.range[1]) / 4;
+    const title = hrv.state === "auffällig" ? "Auffällig niedrige HRV" : hrv.state === "rand" ? "HRV am unteren Rand" : high ? "Hohe HRV" : "HRV im normalen Bereich";
+    out.push({ title, text: `${s.hrv === null ? "" : `Sie lag bei ${num(s.hrv)} ms${usual === null ? "" : `, im Schnitt der letzten 30 Tage bei ${num(usual)} ms`}. `}${color}`, to: "erholung" });
   }
   const gap = d.need - s.asleep;
   out.push(gap > 20 ? { title: "Schlaf fehlt", text: `Du hast ${hours(s.asleep)} Stunden geschlafen, gebraucht hättest du ${hours(d.need)}.`, to: "schlaf" } : { title: "Genug geschlafen", text: `Mit ${hours(s.asleep)} Stunden hast du deinen Bedarf von ${hours(d.need)} gedeckt.`, to: "schlaf" });
   return out;
 }
 
+const READ = "pulswerk.gelesen";
+type Read = Record<DayKey, string[]>;
+/** Gelesene Hinweise je Tag. Gemerkt wird der Titel, damit ein neuer Hinweis nach dem Abruf trotzdem erscheint. */
+const loadRead = (): Read => { try { return JSON.parse(localStorage.getItem(READ) ?? "{}"); } catch { return {}; } };
+const saveRead = (r: Read) => { try { localStorage.setItem(READ, JSON.stringify(Object.fromEntries(Object.entries(r).sort().slice(-30)))); } catch { /* gilt nur jetzt */ } };
+
 export function Home({ day, days, data, profile, today, go }: { day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean; go: (to: string) => void }) {
-  const [seen, setSeen] = useState<Record<DayKey, number>>({}), [stuck, setStuck] = useState(false), rings = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(loadRead), [stuck, setStuck] = useState(false), rings = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = rings.current;
     if (!el) return;
@@ -52,13 +63,14 @@ export function Home({ day, days, data, profile, today, go }: { day: Day; days: 
     o.observe(el);
     return () => o.disconnect();
   }, []);
-  const three = scores(day), cards = insights(day, days, today), at = seen[day.key] ?? 0, card = cards[at];
-  const checks = vitals(day.sleep, before(days, day.key, 60).flatMap((d) => d.sleep ?? [])), known = checks.filter((v) => v.state), fine = known.filter((v) => v.state === "gut").length;
+  const three = scores(day), read = seen[day.key] ?? [], cards = insights(day, days, today).filter((c) => !read.includes(c.title)), card = cards[0];
+  const checks = vitalsOf(day, days), known = checks.filter((v) => v.state), fine = known.filter((v) => v.state !== "auffällig").length;
   const stress = stressOf(day, data), stressValue = today ? stress.now?.value ?? null : average(stress.points), band = stressValue === null ? null : stressBand(stressValue);
-  const plan = planProgress(days, day.key, profile.plan), r = day.recovery?.score ?? null;
+  const plan = planProgress(days, day.key, goalsOf(profile)), r = day.recovery?.score ?? null;
   const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), profile.sleepGoal, day.strain ?? 0, profile.wake), target = r === null ? null : strainTarget(r);
   return (
     <>
+      <h1 className="sr-only">Übersicht</h1>
       <div className={`fixed inset-x-0 top-0 z-20 bg-[#2b373e] pt-[env(safe-area-inset-top)] shadow-lg transition-transform motion-reduce:transition-none ${stuck ? "" : "invisible -translate-y-full"}`}>
         <div className="mx-auto grid max-w-lg grid-cols-3 px-3">{three.map((s) => <button key={s.to} type="button" className="flex min-h-13 items-center justify-center gap-2 text-xs caps" onClick={() => go(s.to)}><span className="shrink-0"><Ring share={s.share} color={s.color} size={26} width={3.5} label={s.value ?? "ohne Wert"} /></span>{s.name}</button>)}</div>
       </div>
@@ -75,7 +87,7 @@ export function Home({ day, days, data, profile, today, go }: { day: Day; days: 
       {card && (
         <div className="mt-7 flex items-start gap-3 rounded-2xl bg-panel p-4">
           <button type="button" className="flex-1 text-left" onClick={() => go(card.to)}><span className="block text-lg font-medium">{card.title}</span><span className="block text-lg leading-snug text-pretty text-soft">{card.text}</span></button>
-          <button type="button" className="grid min-h-14 w-11 shrink-0 place-items-center rounded-xl bg-raised py-1.5" aria-label={`Gelesen, noch ${cards.length - at}`} onClick={() => setSeen({ ...seen, [day.key]: at + 1 })}><Check className="size-5" strokeWidth={3} /><span className="figure text-sm text-soft">{cards.length - at}</span></button>
+          <button type="button" className="grid min-h-14 w-11 shrink-0 place-items-center rounded-xl bg-raised py-1.5" aria-label={`Gelesen, noch ${cards.length}`} onClick={() => { const next = { ...seen, [day.key]: [...read, card.title] }; setSeen(next); saveRead(next); }}><Check className="size-5" strokeWidth={3} /><span className="figure text-sm text-soft">{cards.length}</span></button>
         </div>
       )}
 
@@ -121,11 +133,11 @@ export function Home({ day, days, data, profile, today, go }: { day: Day; days: 
           <p className="text-sm text-soft caps"><span className="figure mr-1 text-xl text-ink">{Math.round(plan.share * 100)}%</span>geschafft</p>
           <Track className="mt-2" share={plan.share} range={[weekOf(day.key).indexOf(day.key) / 7, (weekOf(day.key).indexOf(day.key) + 1) / 7]} color="var(--color-gut)" />
           <p className="mt-2 text-sm text-soft"><RangeKey>{today ? "Hier solltest du heute stehen" : "Soll an diesem Tag"}</RangeKey></p>
-          <PlanList plan={plan.parts} goals={profile.plan} />
+          <PlanList plan={plan.parts} goals={goalsOf(profile)} />
         </Card>
       </Section>
 
-      <Section title="Meine Werte"><div className="space-y-2">{(Object.keys(METRICS) as MetricId[]).map((id) => <MetricRow key={id} id={id} day={day} days={days} go={go} />)}</div><p className="mt-3 text-sm text-soft">Darunter steht jeweils dein Schnitt der letzten 30 Tage.</p></Section>
+      <Section title="Meine Werte"><div className="space-y-2">{(Object.keys(METRICS) as MetricId[]).map((id) => <MetricRow key={id} id={id} day={day} days={days} go={go} />)}</div><p className="mt-3 text-sm text-soft">Ø ist dein Schnitt der letzten 30 Tage.</p></Section>
 
       <button type="button" className="mt-8 flex min-h-14 w-full items-center gap-3 rounded-2xl bg-panel px-4 text-left active:opacity-80" onClick={() => go("mehr")}><Settings className="size-5 text-soft" aria-hidden /><span className="flex-1 font-medium">Strap, Profil und Daten</span><ChevronRight className="size-5 text-soft" aria-hidden /></button>
     </>
@@ -146,21 +158,22 @@ function Tile({ title, badge, color, head, note, onClick }: { title: string; bad
   );
 }
 
-export function JournalWeek({ day, journal, onPick }: { day: DayKey; journal: Data["journal"]; onPick?: (d: DayKey) => void }) {
+/** Sieben Tage bis `end`, der gewählte ist hervorgehoben. */
+export function JournalWeek({ day, end = day, journal, onPick }: { day: DayKey; end?: DayKey; journal: Data["journal"]; onPick?: (d: DayKey) => void }) {
   return (
     <div className="grid grid-cols-7 text-center">
-      {Array.from({ length: 7 }, (_, i) => shiftDay(day, i - 6)).map((k) => {
+      {Array.from({ length: 7 }, (_, i) => shiftDay(end, i - 6)).map((k) => {
         const mark = <><span className={`block text-xs caps ${k === day ? "text-ink" : "text-soft"}`}>{shortDay(k)}</span><span className={`mx-auto mt-2 grid size-7 place-items-center rounded-full ${journal[k] ? "bg-gut text-ground" : "border-2 border-field"}`}>{journal[k] && <Check className="size-4" strokeWidth={4} />}</span><span className="sr-only">{journal[k] ? "ausgefüllt" : "offen"}</span></>;
-        return onPick ? <button key={k} type="button" className="min-h-14" onClick={() => onPick(k)}>{mark}</button> : <div key={k}>{mark}</div>;
+        return onPick ? <button key={k} type="button" className="min-h-14" aria-current={k === day ? "date" : undefined} onClick={() => onPick(k)}>{mark}</button> : <div key={k}>{mark}</div>;
       })}
     </div>
   );
 }
 
-export function PlanList({ plan, goals }: { plan: ReturnType<typeof planProgress>["parts"]; goals: Profile["plan"] }) {
+export function PlanList({ plan, goals }: { plan: ReturnType<typeof planProgress>["parts"]; goals: ReturnType<typeof goalsOf> }) {
   const rows = [
     [`Ab ${num(goals.steps)} Schritte`, plan.steps, `${plan.steps.done}/7`], [`Ab ${hours(goals.sleep)} Stunden Schlaf`, plan.sleep, `${plan.sleep.done}/7`],
-    [`${hours(goals.zone)} Stunden in Zone 1 bis 3`, plan.zone, hours(plan.zone.done)], [`${goals.strength}-mal Krafttraining`, plan.strength, `${plan.strength.done}/${goals.strength}`],
+    [`${span(goals.zone)} in Zone 1 bis 3`, plan.zone, span(plan.zone.done)], [`${goals.strength}-mal Krafttraining`, plan.strength, `${plan.strength.done}/${goals.strength}`],
   ] as const;
   return <ul className="mt-4 space-y-2">{rows.map(([name, p, text]) => { const done = p.done >= p.of; return <li key={name} className={`flex items-center justify-between gap-3 text-lg font-medium ${done ? "text-gut" : ""}`}><span>{name}</span><span className="shrink-0"><Ring share={p.done / p.of} color="var(--color-gut)" size={50} width={4} label={text}><span className="figure text-sm">{text}</span></Ring></span></li>; })}</ul>;
 }

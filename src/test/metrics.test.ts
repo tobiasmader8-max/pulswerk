@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoData } from "../lib/demo";
-import { baseline, buildDays, nightStats, planProgress, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
+import { baseline, buildDays, nightStats, planProgress, goalsOf, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
 import { dayKey, dayStart, DEFAULT_PROFILE, emptyData, Minutes, shiftDay, type Workout } from "../lib/model";
 import { smooth } from "../lib/smooth";
 import { validZones } from "../lib/profile";
@@ -128,6 +128,8 @@ describe("Übliches, Stress und Plan", () => {
     expect(state({})).toEqual({ hrv: "gut", rhr: "gut", breath: "gut", spo2: "gut", temperature: "gut" });
     expect(state({ hrv: 90, rhr: 40, temperature: 35 })).toMatchObject({ hrv: "gut", rhr: "gut", temperature: "auffällig" });
     expect(state({ hrv: 30, rhr: 66 })).toMatchObject({ hrv: "auffällig", rhr: "auffällig" });
+    const hrv = vitals(stat(14), usual).find((v) => v.id === "hrv")!.range!, spread = (hrv[1] - hrv[0]) / 4;
+    expect([0.9, 1.5, 2.1].map((z) => state({ hrv: (hrv[0] + hrv[1]) / 2 - z * spread }).hrv)).toEqual(["gut", "rand", "auffällig"]);
     expect(vitals(stat(3), usual.slice(0, 3)).every((v) => v.state === null)).toBe(true);
   });
   it("teilt Stress ein und lässt Training samt 20 Minuten danach aus", () => {
@@ -151,7 +153,8 @@ describe("Übliches, Stress und Plan", () => {
   it("zählt die Woche von Montag bis Sonntag", () => {
     expect(weekOf("2026-10-25")).toEqual(["2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25"]);
     expect(weekOf("2026-10-19")[0]).toBe("2026-10-19");
-    const now = T0 + 20 * 3600, p = planProgress(buildDays(demoData(now), DEFAULT_PROFILE, now), dayKey(now), DEFAULT_PROFILE.plan);
+    const now = T0 + 20 * 3600, p = planProgress(buildDays(demoData(now), DEFAULT_PROFILE, now), dayKey(now), goalsOf(DEFAULT_PROFILE));
+    expect([goalsOf({ ...DEFAULT_PROFILE, sleepGoal: 500 }).sleep, goalsOf({ ...DEFAULT_PROFILE, plan: { ...DEFAULT_PROFILE.plan, sleep: 400 } }).sleep]).toEqual([500, 400]);
     expect(p.share).toBeGreaterThan(0);
     expect(p.share).toBeLessThanOrEqual(1);
   });

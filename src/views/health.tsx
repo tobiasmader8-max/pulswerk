@@ -1,53 +1,65 @@
 import { HABITS } from "../lib/habits";
 import { HabitEffects } from "./habits";
 import { useState } from "react";
-import { clock, dayName, hours, num } from "../lib/format";
-import { NIGHTS_NEEDED, planProgress, stressBand, stressOf, vitals, type Day, type StressBand } from "../lib/metrics";
-import type { Data, DayKey, Profile } from "../lib/model";
+import { clock, dayName, hours, num, span } from "../lib/format";
+import { goalsOf, NIGHTS_NEEDED, planProgress, stressBand, stressOf, type Day, type StressBand } from "../lib/metrics";
+import { shiftDay, type Data, type DayKey, type Journal, type Profile } from "../lib/model";
 import { BarChart, LineChart } from "../ui/charts";
-import { Card, Empty, Insight, Section } from "../ui/parts";
-import { RangeKey, Track, typical } from "../ui/sheet";
+import { Card, Empty, Insight, Section, Value } from "../ui/parts";
+import { NORMAL, RangeKey, Track, typical, vitalLook, vitalShare } from "../ui/sheet";
 import { average, Trend } from "../ui/trend";
 import { Back } from "./activities";
-import { before, JournalWeek, METRICS, MetricRow, PlanList, STRESS_COLOR, type MetricId } from "./home";
+import { before, JournalWeek, METRICS, MetricRow, PlanList, STRESS_COLOR, vitalsOf, type MetricId } from "./home";
 
 export function Health({ day, days, go }: { day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
-  const list = vitals(day.sleep, before(days, day.key, 60).flatMap((d) => d.sleep ?? [])), known = list.filter((v) => v.state), odd = known.filter((v) => v.state === "auffällig");
+  const list = vitalsOf(day, days), known = list.filter((v) => v.state), odd = known.filter((v) => v.state === "auffällig");
   return (
     <>
       <h1 className="mt-6 text-center text-xl caps">Gesundheitsmonitor</h1>
-      <p className="mt-1 text-center text-soft">{known.length ? `${known.length - odd.length} von ${known.length} Werten im üblichen Bereich` : `Braucht ${NIGHTS_NEEDED} Nächte zum Vergleich`}</p>
+      <p className="mt-1 text-center text-soft">{known.length ? `${known.length - odd.length} von ${known.length} Werten in deiner normalen Spanne` : `Braucht ${NIGHTS_NEEDED} Nächte zum Vergleich`}</p>
       <div className="mt-6 space-y-2">
         {list.map((v) => {
-          const m = METRICS[v.id], Icon = m.icon, color = v.state === "gut" ? "var(--color-gut)" : v.state ? "var(--color-warm)" : "var(--color-soft)";
-          const wide = v.range && (v.range[1] - v.range[0]) / 2, pos = v.range && v.value !== null ? Math.max(2, Math.min(98, ((v.value - (v.range[0] - wide!)) / (v.range[1] - v.range[0] + 2 * wide!)) * 100)) : null;
+          const m = METRICS[v.id], Icon = m.icon, [word, color] = vitalLook(v);
           return (
             <button key={v.id} type="button" className="block w-full rounded-2xl bg-panel p-4 text-left active:opacity-80" onClick={() => go(`wert/${v.id}`)}>
               <span className="flex items-center gap-3"><Icon className="size-5 text-soft" aria-hidden /><span className="flex-1 text-sm caps">{m.name}</span><span className="figure text-2xl">{v.value === null ? "–" : m.format(v.value)}<span className="ml-1 text-sm text-soft">{m.unit}</span></span></span>
-              {v.range && <Track className="mt-3" share={pos === null ? null : pos / 100} range={[0.25, 0.75]} color={color} />}
-              <span className="mt-2 flex justify-between text-sm text-soft"><span style={{ color }}>{v.state === "gut" ? "Im Bereich" : v.state ? "Auffällig" : v.value === null ? "Kein Wert" : "Lernt noch"}</span>{v.range && <span className="tabular-nums">üblich {m.format(v.range[0])} bis {m.format(v.range[1])}</span>}</span>
+              {v.range && <Track className="mt-3" share={vitalShare(v)} range={NORMAL} color={color} />}
+              <span className="mt-2 flex justify-between text-sm text-soft"><span style={{ color }}>{word}</span>{v.range && <span className="tabular-nums">normal {m.format(v.range[0])} bis {m.format(v.range[1])}</span>}</span>
             </button>
           );
         })}
       </div>
-      <p className="mt-3 text-sm text-soft">Verglichen mit deinen letzten 60 Tagen. Kein medizinischer Befund.</p>
+      <p className="mt-3 text-sm text-soft">Deine normale Spanne folgt aus den letzten 60 Tagen. „Am Rand“ kommt immer wieder vor, „Auffällig“ nur selten. Kein medizinischer Befund.</p>
       <Section title="Alltag"><div className="space-y-2"><MetricRow id="asleep" day={day} days={days} go={go} /><MetricRow id="steps" day={day} days={days} go={go} /></div></Section>
     </>
   );
 }
 
+/** Was der Wert ist und was ihn meistens bewegt. */
+const ABOUT: Record<MetricId, string> = {
+  hrv: "Die Herzfrequenzvariabilität misst, wie stark der Abstand zwischen deinen Herzschlägen schwankt. Hohe Werte sprechen für Erholung, Alkohol, Stress, harte Einheiten und Infekte drücken sie. Vergleiche nur mit dir selbst, zwischen Menschen sind die Unterschiede groß.",
+  rhr: "Dein niedrigster ruhiger Puls in der Nacht. Mit besserer Ausdauer sinkt er über Wochen, nach Alkohol, spätem Essen, hartem Training oder bei einem Infekt liegt er höher.",
+  breath: "So oft atmest du im Schlaf pro Minute. Der Wert ist von Nacht zu Nacht sehr stabil, ein deutlicher Anstieg passt oft zu einem Infekt oder starker Belastung.",
+  spo2: "Der Anteil des Bluts, der Sauerstoff trägt, im Schnitt der Nacht. Am Arm ist die Messung ungenau, ein locker sitzender Strap oder große Höhe senken sie.",
+  temperature: "Die Temperatur deiner Haut im Schlaf, nicht die des Körpers. Zimmer, Decke, Alkohol, Zyklus und Infekte verschieben sie.",
+  asleep: "Die Zeit, die du wirklich geschlafen hast, ohne Wachphasen. Feste Zeiten und genug Vorlauf bis zum Aufstehen helfen am meisten.",
+  steps: "Alle Schritte des Tages, die der Strap am Arm erkennt. Beim Radfahren oder mit ruhigen Armen zählt er weniger, als du dich bewegst.",
+};
+
 export function Metric({ id, day, days, back }: { id: MetricId; day: Day; days: Map<DayKey, Day>; back: () => void }) {
-  const m = METRICS[id], v = m.pick(day), unit = (x: number) => `${m.format(x)}${m.unit && ` ${m.unit}`}`;
+  const m = METRICS[id], v = m.pick(day), vital = vitalsOf(day, days).find((x) => x.id === id), unit = (x: number) => `${m.format(x)}${m.unit && ` ${m.unit}`}`;
   return (
     <>
       <Back onClick={back} />
       <h1 className="mt-4 text-center caps">{m.name}</h1>
-      <p className="figure mt-2 text-center text-7xl">{v === null ? "–" : m.format(v)}<span className="ml-1 text-2xl text-soft">{v !== null && m.unit}</span></p>
-      <p className="text-center text-soft">{dayName(day.key)}</p>
+      <p className="figure mt-2 text-center text-7xl">{v === null ? "–" : <Value text={m.format(v)} />}<span className="ml-1 text-2xl text-soft">{v !== null && m.unit}</span></p>
+      <p className="text-center text-soft">{dayName(day.key)}{vital?.state && <>, <span style={{ color: vitalLook(vital)[1] }}>{vitalLook(vital)[0]}</span></>}</p>
+      {vital?.range && <p className="text-center text-sm text-soft tabular-nums">Normal für dich: {m.format(vital.range[0])} bis {m.format(vital.range[1])} {m.unit}</p>}
+      <p className="mx-auto mt-5 max-w-prose text-pretty text-soft">{ABOUT[id]}</p>
       <div className="mt-6"><Trend title="Verlauf" days={days} day={day.key}>{(list) => {
         const y = list.map((l) => l.day && m.pick(l.day)), avg = average(y);
         if (avg === null) return <p className="text-soft">In diesem Zeitraum gibt es keine Werte.</p>;
-        if (id === "steps" || id === "asleep") { const top = Math.max(id === "steps" ? 10000 : 600, ...y.map((x) => x ?? 0)); return <BarChart label={m.name} max={top} ticks={id === "steps" ? [0, 5000, 10000] : [0, 240, 480]} format={unit} idle={`Im Schnitt ${unit(avg)}`} bars={list.map((l, i) => ({ ...l, y: y[i], color: id === "steps" ? "var(--color-strain)" : "var(--color-sleep)" }))} />; }
+        if (id === "steps" || id === "asleep") { const top = Math.max(id === "steps" ? 10000 : 600, ...y.map((x) => x ?? 0)); return <BarChart label={m.name} max={top} ticks={id === "steps" ? [0, 5000, 10000] : [0, 240, 480]} format={unit} axis={id === "steps" ? undefined : hours} idle={`Im Schnitt ${unit(avg)}`} bars={list.map((l, i) => ({ ...l, y: y[i], color: id === "steps" ? "var(--color-strain)" : "var(--color-sleep)" }))} />; }
         const every = Math.ceil(list.length / 7);
         return <LineChart label={m.name} points={list.map((l, i) => ({ label: l.label, y: y[i] }))} color="var(--color-gut)" dots usual={avg} format={unit} idle={`Im Schnitt ${unit(avg)}, gestrichelt`} ticks={list.flatMap((l, i) => ((list.length - 1 - i) % every ? [] : [{ at: i, text: l.tick }]))} />;
       }}</Trend></div>
@@ -82,7 +94,7 @@ export function StressView({ day, days, data, today, back }: { day: Day; days: M
           <Card title="Verteilung" className="mt-6">
             {past.length >= 7 && <p className="mb-3 text-sm text-soft"><RangeKey>Üblicher Bereich der letzten vier Wochen</RangeKey></p>}
             <ul className="space-y-3">{BANDS.map((k) => { const range = typical(past.map((x) => x.minutes[k] / x.total)), own = s.minutes[k] / s.total; return (
-              <li key={k}><span className="flex items-baseline gap-2.5 text-sm caps">{k}<span className="figure text-base" style={{ color: STRESS_COLOR[k] }}>{Math.round(own * 100)}%</span><span className="figure ml-auto text-xl">{hours(s.minutes[k])}</span></span>
+              <li key={k}><span className="flex items-baseline gap-2.5 text-sm caps">{k}<span className="figure text-base" style={{ color: STRESS_COLOR[k] }}>{Math.round(own * 100)}%</span><span className="figure ml-auto text-xl"><Value text={span(s.minutes[k])} /></span></span>
                 <Track className="mt-1" share={own} range={range} color={STRESS_COLOR[k]} />{range && <span className="sr-only">üblich {Math.round(range[0] * 100)} bis {Math.round(range[1] * 100)} Prozent</span>}</li>
             ); })}</ul>
           </Card>
@@ -92,17 +104,21 @@ export function StressView({ day, days, data, today, back }: { day: Day; days: M
   );
 }
 
-export function JournalView({ day, today, days, data, back, pick, save }: { day: DayKey; today: DayKey; days: Map<DayKey, Day>; data: Data; back: () => void; pick: (d: DayKey) => void; save: (tags: string[] | null) => Promise<void> }) {
-  const tags = data.journal[day], [failed, setFailed] = useState(false);
-  const put = (t: string[] | null) => void save(t).then(() => setFailed(false), () => setFailed(true));
+/** Vormittags geht es um den Abend davor: Ein Eintrag gilt für die Nacht danach, und die war gerade erst. */
+export const journalDay = (day: DayKey, today: DayKey, journal: Journal, hour: number) => (day === today && hour < 12 && !journal[shiftDay(today, -1)] ? shiftDay(today, -1) : day);
+export type JournalChange = (day: DayKey, change: (tags: string[] | undefined) => string[] | null) => Promise<void>;
+export function JournalView({ from, today, days, data, demo, back, save }: { from: DayKey; today: DayKey; days: Map<DayKey, Day>; data: Data; demo: boolean; back: () => void; save: JournalChange }) {
+  const [day, setDay] = useState(() => journalDay(from, today, data.journal, new Date().getHours())), tags = data.journal[day], [failed, setFailed] = useState(false), name = dayName(day);
+  const put = (change: Parameters<JournalChange>[1]) => void save(day, change).then(() => setFailed(false), () => setFailed(true));
   return (
     <>
       <Back onClick={back} />
       <h1 className="mt-2 text-2xl font-medium">Mein Tagebuch</h1>
-      <p className="mt-1 text-soft">Was traf auf {dayName(day) === "Heute" ? "heute" : dayName(day)} zu?</p>
-      <Card className="mt-5"><JournalWeek day={day} journal={data.journal} onPick={pick} /></Card>
-      <ul className="mt-3 space-y-2">{HABITS.map(([id, name]) => { const on = !!tags?.includes(id); return <li key={id}><button type="button" aria-pressed={on} onClick={() => put(on ? tags!.filter((t) => t !== id) : [...(tags ?? []), id])} className={`flex min-h-14 w-full items-center justify-between rounded-2xl px-4 text-left text-lg font-medium ${on ? "bg-gut text-ground" : "bg-panel"}`}>{name}<span className="text-sm caps">{on ? "Ja" : "Nein"}</span></button></li>; })}</ul>
-      <button type="button" className="mt-3 min-h-14 w-full rounded-2xl bg-raised text-sm caps" onClick={() => put(tags ? null : [])}>{tags ? "Eintrag löschen" : "Nichts davon"}</button>
+      <p className="mt-1 text-soft">Was traf auf {name === "Heute" || name === "Gestern" ? name.toLowerCase() : name} zu? {tags ? "" : "Noch nicht ausgefüllt."}</p>
+      {demo && <p className="mt-1 text-sm text-soft">Mit Beispieldaten wird nichts davon gespeichert.</p>}
+      <Card className="mt-5"><JournalWeek day={day} end={day > shiftDay(today, -7) ? today : shiftDay(day, 3)} journal={data.journal} onPick={setDay} /></Card>
+      <ul className="mt-3 space-y-2">{HABITS.map(([id, name]) => { const on = !!tags?.includes(id); return <li key={id}><button type="button" aria-pressed={on} onClick={() => put((old) => (old?.includes(id) ? old.filter((t) => t !== id) : [...(old ?? []), id]))} className={`flex min-h-14 w-full items-center justify-between rounded-2xl px-4 text-left text-lg font-medium ${on ? "bg-gut text-ground" : "bg-panel"}`}>{name}<span className={`text-sm caps ${tags ? "" : "text-soft"}`}>{on ? "Ja" : tags ? "Nein" : "Offen"}</span></button></li>; })}</ul>
+      <button type="button" className="mt-3 min-h-14 w-full rounded-2xl bg-raised text-sm caps" onClick={() => put(() => (tags ? null : []))}>{tags ? "Eintrag löschen" : "Nichts davon"}</button>
       {failed && <p role="alert" className="mt-3 text-bad">Der Eintrag ließ sich nicht speichern.</p>}
       <HabitEffects days={days} journal={data.journal} until={today} />
     </>
@@ -111,18 +127,18 @@ export function JournalView({ day, today, days, data, back, pick, save }: { day:
 
 const range = (from: number, to: number, step: number) => Array.from({ length: (to - from) / step + 1 }, (_, i) => from + i * step);
 export function PlanView({ day, days, profile, setProfile, back }: { day: DayKey; days: Map<DayKey, Day>; profile: Profile; setProfile: (p: Profile) => void; back: () => void }) {
-  const goals = profile.plan, plan = planProgress(days, day, goals);
-  const field = (id: keyof Profile["plan"], name: string, values: number[], text: (v: number) => string) => <label key={id} className="flex min-h-14 items-center justify-between gap-3"><span>{name}</span><select className="min-h-11 rounded-lg border border-field bg-ground px-3" value={goals[id]} onChange={(e) => setProfile({ ...profile, plan: { ...goals, [id]: Number(e.target.value) } })}>{values.map((v) => <option key={v} value={v}>{text(v)}</option>)}</select></label>;
+  const goals = profile.plan, plan = planProgress(days, day, goalsOf(profile));
+  const field = (id: keyof Profile["plan"], name: string, values: number[], text: (v: number) => string) => <label key={id} className="flex min-h-14 items-center justify-between gap-3"><span>{name}</span><select className="min-h-11 rounded-lg border border-field bg-ground px-3" value={goals[id] ?? ""} onChange={(e) => setProfile({ ...profile, plan: { ...goals, [id]: e.target.value ? Number(e.target.value) : null } })}>{id === "sleep" && <option value="">Wie Schlafziel ({span(profile.sleepGoal)})</option>}{values.map((v) => <option key={v} value={v}>{text(v)}</option>)}</select></label>;
   return (
     <>
       <Back onClick={back} />
       <h1 className="mt-2 text-2xl font-medium">Mein Plan</h1>
       <p className="mt-1 text-soft">Montag bis Sonntag, {Math.round(plan.share * 100)} % geschafft.</p>
-      <Card title="Diese Woche" className="mt-5"><PlanList plan={plan.parts} goals={goals} /></Card>
+      <Card title="Diese Woche" className="mt-5"><PlanList plan={plan.parts} goals={goalsOf(profile)} /></Card>
       <Card title="Ziele ändern" className="mt-3"><div className="divide-y divide-line">
         {field("steps", "Schritte am Tag", range(3000, 15000, 1000), (v) => num(v))}
-        {field("sleep", "Schlaf pro Nacht", range(360, 540, 30), (v) => `${hours(v)} h`)}
-        {field("zone", "Zone 1 bis 3 pro Woche", range(30, 300, 30), (v) => `${hours(v)} h`)}
+        {field("sleep", "Schlaf pro Nacht", range(360, 540, 30), span)}
+        {field("zone", "Zone 1 bis 3 pro Woche", range(30, 300, 30), span)}
         {field("strength", "Krafttraining pro Woche", range(1, 6, 1), (v) => `${v}-mal`)}
       </div></Card>
     </>

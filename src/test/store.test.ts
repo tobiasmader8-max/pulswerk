@@ -1,7 +1,8 @@
 import { strapSport } from "../lib/sports";
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { deleteWorkout, exportAll, getCursor, importAll, loadData, saveJournal, saveWorkout, setMeta } from "../lib/db";
+import { deleteWorkout, exportAll, compareBackup, getCursor, importBackup, loadData, readBackup, saveJournal, saveWorkout, setMeta } from "../lib/db";
+import { DEFAULT_PROFILE } from "../lib/model";
 import { recorder, toWorkout, loadDraft } from "../lib/recorder";
 import { syncAll } from "../lib/sync";
 import { fromHex } from "../strap/bytes";
@@ -51,7 +52,7 @@ describe("Abruf und Speicher", () => {
     await saveJournal("2026-12-02", []);
     expect(backup).not.toContain(TEST_KEY);
     await saveWorkout({ id: "w", sport: "run", start: now - 60, end: now, pauses: [], hr: [], track: [], distance: null });
-    await importAll(backup);
+    await importBackup(readBackup(backup));
     expect((await loadData()).workouts).toHaveLength(1);
     expect((await loadData()).minutes.hr(from)).toBe(60);
     expect((await loadData()).journal).toEqual({ "2026-12-01": ["alkohol"], "2026-12-02": [] });
@@ -59,13 +60,35 @@ describe("Abruf und Speicher", () => {
     const old = JSON.parse(backup);
     delete old.journal;
     for (const c of old.minutes) delete c.stress;
-    await importAll(JSON.stringify(old));
-    expect((await loadData()).minutes.stress(now - 60)).toBeNull();
+    await importBackup(readBackup(JSON.stringify(old)));
+    // Was hier schon gemessen ist, löscht eine solche Sicherung nicht.
+    expect((await loadData()).minutes.stress(now - 60)).toBe(99);
     await deleteWorkout("w");
     expect((await loadData()).workouts).toHaveLength(0);
-    await expect(importAll("{}")).rejects.toThrow("keine Sicherung");
-    await expect(importAll(backup.replace('"hr":[', '"hr":["x",1,'))).rejects.toThrow("beschädigt");
+    expect(() => readBackup("{}")).toThrow("keine Sicherung");
+    expect(() => readBackup(backup.replace('"hr":[', '"hr":["x",1,'))).toThrow("beschädigt");
   }, 20_000);
+});
+
+describe("Sicherung laden", () => {
+  it("füllt nur Lücken und sagt vorher, was dazukommt", async () => {
+    const w = (id: string, sport = "run") => ({ id, sport, start: now - 9000, end: now - 7200, pauses: [], hr: [], track: [], distance: null });
+    await saveWorkout(w("alt")); await saveWorkout(w("weg"));
+    const profile = { ...DEFAULT_PROFILE, age: 44 }, text = await exportAll(profile), b = readBackup(text);
+    expect(b.profile).toEqual(profile);
+    expect(Math.abs(b.created! - Date.now() / 1000)).toBeLessThan(5);
+    // Ein unbrauchbares Profil fällt weg, der Rest bleibt.
+    expect(readBackup(text.replace('"age":44', '"age":"x"')).profile).toBeNull();
+    await deleteWorkout("weg"); await saveWorkout(w("alt", "ride"));
+    expect(await compareBackup(b)).toMatchObject({ workouts: 1 });
+    await importBackup(b);
+    expect((await loadData()).workouts.filter((x) => ["alt", "weg"].includes(x.id)).map((x) => [x.id, x.sport]).sort()).toEqual([["alt", "ride"], ["weg", "run"]]);
+    await deleteWorkout("alt"); await deleteWorkout("weg");
+  });
+  it("behält alle Einträge, die schnell hintereinander kommen", async () => {
+    await Promise.all(["2026-11-01", "2026-11-02", "2026-11-03"].map((d) => saveJournal(d, ["kaffee"])));
+    expect((await loadData()).journal).toMatchObject({ "2026-11-01": ["kaffee"], "2026-11-02": ["kaffee"], "2026-11-03": ["kaffee"] });
+  });
 });
 
 describe("Freies Training", () => {

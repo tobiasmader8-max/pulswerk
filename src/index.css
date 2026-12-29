@@ -36,6 +36,10 @@ body::before { content: ""; position: absolute; inset: 0 0 auto; height: 60rem; 
 body { @apply relative z-0 bg-ground font-sans text-base text-ink antialiased; -webkit-tap-highlight-color: transparent; }
 ::selection { background: var(--color-strain); color: #06121f; }
 :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+/* Beim Seitenwechsel bekommt die Überschrift den Fokus, damit Vorleseprogramme sie ansagen. Sie ist kein Bedienelement. */
+h1:focus { outline: none; }
+/* Kopfzeile und feste Leiste verdecken nichts, was gerade den Fokus hat. */
+html { scroll-padding: calc(1rem + env(safe-area-inset-top)) 0 calc(8rem + env(safe-area-inset-bottom)); }
 h1, h2, h3 { text-wrap: balance; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: 0.5; }

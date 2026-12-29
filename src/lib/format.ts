@@ -2,7 +2,9 @@ import type { DayKey } from "./model";
 import { dayKey, dayStart, shiftDay } from "./model";
 
 export const clock = (t: number) => new Date(t * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-/** 7:36 h */
+/** Eine Dauer mit ihrer Einheit: „22 min“ oder „7:36 h“. */
+export const span = (min: number) => (min > 0 && min < 0.5 ? "< 1 min" : Math.round(min) < 60 ? `${Math.round(min)} min` : `${hours(min)} h`);
+/** 7:36, ohne Einheit. Nur für Achsen und Text, der sie selbst nennt. */
 export const hours = (min: number) => `${Math.floor(Math.round(min) / 60)}:${String(Math.round(min) % 60).padStart(2, "0")}`;
 export function timer(s: number) {
   const t = Math.floor(s), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60;

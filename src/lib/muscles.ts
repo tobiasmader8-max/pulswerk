@@ -1,3 +1,4 @@
+import { pausedSeconds } from "./geo";
 import type { StrengthSet, Workout } from "./model";
 
 /** Muskelbelastung aus eingetragenen Sätzen. Whoops Formel ist nicht öffentlich, das hier ist eine eigene Schätzung. */
@@ -48,12 +49,22 @@ const moved = (s: StrengthSet, e: Exercise, bodyWeight: number | null) => s.weig
 /** Geschätztes Gewicht für eine einzige Wiederholung nach Epley. */
 const single = (kg: number, reps: number) => kg * (1 + reps / 30);
 
+/** Klettern lässt sich schlecht in Sätzen zählen, darum fragt die App nach der Anstrengung. Je zehn Minuten gelten als ein Satz Zug- und Griffkraft. */
+export const EFFORTS = ["Locker", "Mittel", "Hart", "Am Limit"] as const;
+export const validEffort = (e: unknown): e is number => Number.isInteger(e) && (e as number) >= 1 && (e as number) <= EFFORTS.length;
+const CLIMB: Partial<Record<Group, number>> = { Rücken: 1, Arme: 1, Schultern: 0.5, Rumpf: 0.5, Beine: 0.25 }, CLIMB_SIZE = 1.1;
+function climbing(w: Workout): MuscleLoad | null {
+  if (w.sport !== "climb" || !validEffort(w.effort)) return null;
+  const effort = 0.4 + (w.effort - 1) * 0.2, sets = Math.min(24, (w.strap?.active ?? Math.max(0, w.end - w.start - pausedSeconds(w.start, w.end, w.pauses))) / 600);
+  return { load: SET_LOAD * CLIMB_SIZE * sets * effort ** 2, volume: 0, sets: 0, groups: Object.fromEntries(GROUPS.map((g) => [g, sets * effort * (CLIMB[g] ?? 0)])) as Record<Group, number>, best: [] };
+}
+
 export type MuscleLoad = { load: number; volume: number; sets: number; groups: Record<Group, number>; /** Sätze je Übung mit bestem geschätztem Maximum. */ best: { exercise: string; kg: number }[] };
 /** Wie nah ein Satz am Limit war, folgt aus dem Besten derselben Übung in den 90 Tagen davor, die Aktivität selbst eingeschlossen. */
 export function muscleLoad(w: Workout, all: Workout[], bodyWeight: number | null): MuscleLoad | null {
   const known = (list: StrengthSet[] | undefined) => (list ?? []).flatMap((set) => { const e = exerciseOf(set.exercise); return e ? [{ set, e, kg: moved(set, e, bodyWeight) }] : []; });
   const own = known(w.sets);
-  if (!own.length) return null;
+  if (!own.length) return climbing(w);
   const best = new Map<string, number>(), top = new Map<string, number>();
   const note = (map: Map<string, number>, id: string, v: number) => map.set(id, Math.max(map.get(id) ?? 0, v));
   for (const x of all) if (x.start <= w.start && x.start > w.start - MEMORY) for (const { set, kg } of known(x.sets)) note(best, set.exercise, single(kg, set.reps));

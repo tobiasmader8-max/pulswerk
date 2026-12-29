@@ -1,14 +1,14 @@
 import { HabitCard } from "./habits";
 import { useState } from "react";
-import { clock, hours, num } from "../lib/format";
-import { bandOf, NIGHTS_NEEDED, type Day, type Factor } from "../lib/metrics";
+import { clock, num, span } from "../lib/format";
+import { bandOf, NIGHTS_NEEDED, type Day } from "../lib/metrics";
 import type { Data, DayKey, SampleKind } from "../lib/model";
 import { smooth } from "../lib/smooth";
 import { BarChart, LineChart, pulseScale, SignalChart, type Signal } from "../ui/charts";
 import { BAND_COLOR, Empty, Insight } from "../ui/parts";
-import { Head, Lane, Lanes, Line, Lines, Sheet, typical } from "../ui/sheet";
+import { Head, Lane, Lanes, Line, Lines, NORMAL, Sheet, vitalLook, vitalShare } from "../ui/sheet";
 import { average, Trend } from "../ui/trend";
-import { before, METRICS } from "./home";
+import { before, METRICS, vitalsOf } from "./home";
 
 /** Diese Werte misst der Strap die ganze Nacht, darum hat jeder eine Kurve. */
 const SIGNALS = ["hrv", "rhr", "breath", "temperature", "spo2"] as const;
@@ -24,35 +24,34 @@ function signal(id: SignalId, data: Data, from: number, to: number): Signal {
   const [low, high] = { hrv: [5, 200], breath: [5, 40], spo2: [80, 100] }[id];
   return data.samples.filter((s) => s.kind === (id satisfies SampleKind) && s.time >= from && s.time <= to && s.value >= low && s.value <= high).map((s): Signal[number] => [s.time, s.value]).sort((a, b) => a[0] - b[0]);
 }
-const factor = (d: Day, f: Factor) => d.recovery?.contributors.find((c) => c.factor === f) ?? null;
 
 export function RecoveryView({ day, days, data, today, go }: { day: Day; days: Map<DayKey, Day>; data: Data; today: boolean; go: (to: string) => void }) {
   const [chosen, setChosen] = useState<SignalId>("hrv"), r = day.recovery, s = day.sleep, score = r?.score ?? null, band = score === null ? null : bandOf(score);
-  const past = before(days, day.key, 30).filter((d) => d.sleep), row = { day, past };
-  const color = (id: SignalId) => { const c = factor(day, id); return c ? BAND_COLOR[bandOf(c.score)] : "var(--color-sleep)"; };
+  const past = before(days, day.key, 30).filter((d) => d.sleep), row = { day, past }, vitals = vitalsOf(day, days), vital = (id: SignalId) => vitals.find((v) => v.id === id)!;
+  const color = (id: SignalId) => (vital(id).state ? vitalLook(vital(id))[1] : "var(--color-sleep)");
   const chart = () => {
     const { night } = s!, from = night.start - 1800, to = night.end + 1800, points = smooth(signal(chosen, data, from, to)), m = METRICS[chosen], usual = average(past.map(m.pick));
     if (points.length < 2) return <p className="grid min-h-32 place-content-center text-center text-soft">Zu dieser Nacht gibt es hier keinen Verlauf.</p>;
     return <SignalChart key={night.start} from={from} to={to} points={points} scale={chosen === "rhr" ? pulseScale(points) : undefined} span={SPAN[chosen]} color={color(chosen)} label={`${CURVE[chosen]} in der Nacht von ${clock(night.start)} bis ${clock(night.end)}`} format={(v) => `rund ${m.format(v)} ${m.unit}`}
-      idle={`${CURVE[chosen]} in der Nacht${usual === null ? "" : `, ${chosen === "rhr" ? "Ruhepuls " : ""}üblich ${m.format(usual)} ${m.unit}`}`} solid={[night.start, night.end]} edges={[{ time: night.start, text: clock(night.start) }, { time: night.end, text: clock(night.end) }]} />;
+      idle={`${CURVE[chosen]} in der Nacht${usual === null ? "" : `, ${chosen === "rhr" ? "Ruhepuls " : ""}Ø 30 Tage ${m.format(usual)} ${m.unit}`}`} solid={[night.start, night.end]} edges={[{ time: night.start, text: clock(night.start) }, { time: night.end, text: clock(night.end) }]} />;
   };
   return (
     <>
       <Head title={today ? "Erholung heute" : "Erholung an diesem Tag"} day={day} today={today} />
       {!s || !r ? <div className="mt-4"><Empty>Für diese Nacht liegen keine Schlafdaten vor. Ohne sie gibt es keinen Erholungswert.</Empty></div> : (
-        <Sheet title="Erholung" value={score} usual={average(past.map((d) => d.recovery?.score))} format={(v) => `${num(v)}%`} good={1} least={1} info="Prozent und Balken zeigen, wie günstig ein Wert für dich ist. Eine ganz normale Nacht ergibt rund 80. Der gestrichelte Bereich umfasst die mittlere Hälfte der letzten 30 Tage. Tippe auf einen Kreis, um den geglätteten Verlauf in der Nacht zu sehen. Kein medizinischer Befund.">
+        <Sheet title="Erholung" value={score} usual={average(past.map((d) => d.recovery?.score))} format={(v) => `${num(v)}%`} good={1} least={1} info="Eine ganz normale Nacht ergibt rund 80. Am meisten zählen HRV, dabei auch der Schnitt der letzten sieben Nächte, dann Ruhepuls und Schlaf. Der gestrichelte Bereich ist deine normale Spanne aus den letzten 60 Tagen, dieselbe wie im Gesundheitsmonitor. Tippe auf einen Kreis, um den geglätteten Verlauf in der Nacht zu sehen. Kein medizinischer Befund.">
           <div className="mt-3">{chart()}</div>
-          <Lanes>
+          <Lanes name="Normale Spanne">
             {SIGNALS.map((id) => {
-              const c = factor(day, id), m = METRICS[id], v = m.pick(day);
-              return <Lane key={id} name={m.name} color={color(id)} share={c && c.score / 100} range={typical(past.map((d) => { const x = factor(d, id); return x && x.score / 100; }))} on={chosen === id} onClick={() => setChosen(id)}
+              const x = vital(id), m = METRICS[id], v = m.pick(day);
+              return <Lane key={id} name={m.name} color={color(id)} share={vitalShare(x)} range={x.range && NORMAL} word={vitalLook(x)[0]} said={x.range ? `normal ${m.format(x.range[0])} bis ${m.format(x.range[1])}` : undefined} on={chosen === id} onClick={() => setChosen(id)}
                 value={v === null ? "–" : <>{m.format(v)}<span className="ml-1 text-sm font-normal text-soft max-[350px]:sr-only">{id === "breath" ? "/min" : m.unit}</span></>} />;
             })}
           </Lanes>
           <Lines>
             <Line {...row} name="Schlafwert" mark="var(--color-sleep)" pick={(d) => d.sleepScore} format={(v) => num(v)} good={1} least={2} />
-            <Line {...row} name="Schlafdauer" mark="var(--color-sleep)" pick={(d) => d.sleep?.asleep ?? null} format={hours} good={1} least={5} />
-            <Line {...row} name="Schlafmangel" mark="var(--color-sleep)" pick={(d) => d.shortfall} format={hours} good={-1} least={5} />
+            <Line {...row} name="Schlafdauer" mark="var(--color-sleep)" pick={(d) => d.sleep?.asleep ?? null} format={span} good={1} least={5} />
+            <Line {...row} name="Schlafmangel" mark="var(--color-sleep)" pick={(d) => d.shortfall} format={span} good={-1} least={5} />
             <Line {...row} name="Belastung am Vortag" mark="var(--color-strain)" pick={(d) => before(days, d.key, 1)[0]?.strain ?? null} format={(v) => num(v, 1)} good={0} least={0.5} />
             {day.strapScore !== null && <Line {...row} name="Erholung laut Strap" mark="var(--color-field)" pick={(d) => d.strapScore} format={(v) => num(v)} good={1} least={2} />}
           </Lines>

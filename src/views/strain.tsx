@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { hours, num, timer } from "../lib/format";
+import { num, span } from "../lib/format";
 import { strainTarget, zoneBounds, zoneOf, zoneRange, type Day } from "../lib/metrics";
 import type { Data, DayKey, Profile } from "../lib/model";
 import { BarChart, pulseScale, SignalChart, zoneSteps } from "../ui/charts";
-import { Empty, Events, Insight, Section } from "../ui/parts";
+import { Empty, Events, Insight, Section, Value } from "../ui/parts";
 import { Head, Lane, Lanes, Line, Lines, RangeKey, Sheet, Track, typical } from "../ui/sheet";
 import { average, Trend } from "../ui/trend";
 import { before } from "./home";
@@ -19,7 +19,7 @@ export function Zones({ zones, usual, profile }: { zones: number[]; usual: numbe
       <ul className="space-y-3">
         {[5, 4, 3, 2, 1].map((z) => { const [lo, hi] = zoneRange(z, profile), range = ranges[z]; return (
           <li key={z}>
-            <span className="flex items-baseline gap-2.5 text-sm caps">Zone {z}<span className="font-normal tracking-normal text-soft tabular-nums">{lo}–{hi}</span><span className="figure text-base" style={{ color: zoneColor(z) }}>{Math.round(share(zones, z) * 100)}%</span><span className="figure ml-auto text-xl">{timer(Math.round(zones[z] * 60))}</span></span>
+            <span className="flex items-baseline gap-2.5 text-sm caps">Zone {z}<span className="font-normal tracking-normal text-soft tabular-nums">{lo}–{hi}</span><span className="figure text-base" style={{ color: zoneColor(z) }}>{Math.round(share(zones, z) * 100)}%</span><span className="figure ml-auto text-xl"><Value text={span(zones[z])} /></span></span>
             <Track className="mt-1" share={share(zones, z)} range={range} color={zoneColor(z)} />
             {range && <span className="sr-only">üblich {Math.round(range[0] * 100)} bis {Math.round(range[1] * 100)} Prozent</span>}
           </li>
@@ -44,12 +44,12 @@ export function StrainView({ day, days, data, profile, go, today }: { day: Day; 
         <div className="mt-3">{hr.length > 1 ? <SignalChart key={day.key} from={day.start} to={day.end} points={hr} scale={pulseScale(hr)} color={blue} label="Puls über den Tag" idle={day.workouts.length ? "Puls über den Tag, Aktivitäten hinterlegt" : "Puls über den Tag"} format={(x) => `${num(x)} bpm`}
           edges={[]} hoursAt={[0, 0.25, 0.5, 0.75, 1].map((p) => day.start + p * (day.end - day.start))} spans={day.workouts.map(({ workout: w }) => ({ start: w.start, end: Math.min(w.end, day.end), color: "#fff" }))}
           band={range ?? undefined} steps={zoneSteps(bounds)} chosen={range ? { color: zoneColor(chosen!), match: (_, x) => zoneOf(x, bounds) === chosen } : undefined} /> : <p className="grid min-h-32 place-content-center text-center text-soft">Für diesen Tag liegt kein Puls je Minute vor.</p>}</div>
-        <Lanes aside={<>Dauer<span className="figure text-xl text-ink">{hours(total(day))}</span></>}>
-          {[5, 4, 3, 2, 1].map((z) => { const of = (d: Day) => (total(d) ? d.zones[z] / total(d) : 0), [lo, hi] = zoneRange(z, profile); return <Lane key={z} name={`Zone ${z}`} note={`${lo}–${hi}`} color={zoneColor(z)} share={total(day) ? of(day) : null} range={typical(past.filter(total).map(of))} value={hours(day.zones[z])} on={chosen === z} onClick={() => setChosen(chosen === z ? null : z)} />; })}
+        <Lanes aside={<>Dauer<span className="figure text-xl text-ink normal-case"><Value text={span(total(day))} /></span></>}>
+          {[5, 4, 3, 2, 1].map((z) => { const of = (d: Day) => (total(d) ? d.zones[z] / total(d) : 0), [lo, hi] = zoneRange(z, profile); return <Lane key={z} name={`Zone ${z}`} note={`${lo}–${hi}`} color={zoneColor(z)} share={total(day) ? of(day) : null} range={typical(past.filter(total).map(of))} value={span(day.zones[z])} on={chosen === z} onClick={() => setChosen(chosen === z ? null : z)} />; })}
         </Lanes>
         <Lines>
           {target && <li className="flex min-h-18 items-center gap-3"><span className="size-4 shrink-0 rounded-xs bg-field" aria-hidden /><span className="flex-1 text-sm caps">Zielbereich</span><span className="figure text-2xl">{target[0]}–{target[1]}</span></li>}
-          <Line {...row} name="Trainingszeit" mark={blue} pick={training} format={hours} good={0} least={5} />
+          <Line {...row} name="Trainingszeit" mark={blue} pick={training} format={span} good={0} least={5} />
           <Line {...row} name="Höchster Puls" mark={blue} pick={peak} format={(x) => num(x)} good={0} least={3} />
           <Line {...row} name="Schritte" mark="var(--color-wach)" pick={(d) => d.steps} format={(x) => num(x)} good={1} least={300} />
         </Lines>

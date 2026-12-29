@@ -52,7 +52,7 @@ Erholung, Belastung, Schlafbedarf und Körperalter sind Schätzungen dieser App,
 ${facts}
 </messwerte>`;
 
-export type Turn = { who: "du" | "coach"; text: string; note?: string };
+export type Turn = { who: "du" | "coach"; text: string; note?: string; /** Es kam keine vollständige Antwort, die Frage lässt sich wiederholen. */ failed?: boolean };
 type Chat = { turns: Turn[]; busy: boolean };
 let chat: Chat = { turns: [], busy: false }, history: Message[] = [], prompt = "", stop: (() => void) | null = null, round = 0;
 const listeners = new Set<() => void>();
@@ -103,7 +103,7 @@ export async function ask(question: string, facts: () => string) {
   if (chat.busy) return;
   const id = ++round, before = chat.turns, control = new AbortController(), { signal } = control;
   let text = "";
-  const show = (busy: boolean, note?: string) => { if (id === round) set({ turns: [...before, { who: "du", text: question }, { who: "coach", text, note }], busy }); };
+  const show = (busy: boolean, note?: string, failed = false) => { if (id === round) set({ turns: [...before, { who: "du", text: question }, { who: "coach", text, note, failed }], busy }); };
   show(true);
   stop = () => control.abort();
   try {
@@ -126,10 +126,17 @@ export async function ask(question: string, facts: () => string) {
     let end: string | undefined;
     for await (const p of pieces((await send(true)).body!)) { if (p.end) end = p.end; if (p.text) { text += p.text; show(true); } }
     if (id !== round) return;
-    if (!text.trim() || !end) return show(false, text.trim() ? "Die Antwort ist unterwegs abgebrochen. Frag noch einmal." : "Es kam keine Antwort. Frag noch einmal.");
+    if (!text.trim() || !end) return show(false, text.trim() ? "Die Antwort ist unterwegs abgebrochen." : "Es kam keine Antwort.", true);
     history = [...asked, { role: "assistant", content: text }];
     show(false, end === "length" ? "Die Antwort war zu lang und bricht hier ab." : undefined);
   } catch (e) {
-    show(false, signal.aborted ? "Abgebrochen." : reasonOf(e));
+    show(false, signal.aborted ? "Abgebrochen." : reasonOf(e), true);
   } finally { if (id === round) stop = null; }
+}
+/** Stellt die letzte Frage noch einmal, wenn sie gescheitert ist. */
+export function askAgain(facts: () => string) {
+  const [question, answer] = chat.turns.slice(-2);
+  if (chat.busy || !answer?.failed) return;
+  set({ turns: chat.turns.slice(0, -2), busy: false });
+  void ask(question.text, facts);
 }

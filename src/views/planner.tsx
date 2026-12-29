@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { hours } from "../lib/format";
+import { hours, span } from "../lib/format";
 import { tonight, type Day } from "../lib/metrics";
 import type { DayKey, Profile } from "../lib/model";
-import { Empty, quiet, Section } from "../ui/parts";
+import { Empty, quiet, Section, Value } from "../ui/parts";
 import { Back } from "./activities";
 
 const AIMS = [[1, "Voll erholt"], [0.85, "Normal"], [0.7, "Durchkommen"]] as const;
@@ -25,8 +25,8 @@ export function PlannerView({ days, today, profile, setProfile, back }: { days: 
       {profile.wake !== null && <button type="button" className={`${quiet} text-sm`} onClick={() => setProfile({ ...profile, wake: null })}>Übliche Zeit nehmen ({at(plan.usualWake)})</button>}
       <Section title="So viel Schlaf brauchst du">
         <dl className="divide-y divide-line rounded-2xl bg-panel px-4">
-          {rows.map(([name, note, min], i) => <div key={name} className="flex min-h-16 items-center justify-between gap-4 py-2"><dt>{name}<span className="block text-sm text-soft">{note}</span></dt><dd className="figure text-2xl">{i > 0 && "+"}{hours(min)}</dd></div>)}
-          <div className="flex min-h-16 items-center justify-between gap-4"><dt className="font-medium">Bedarf heute Nacht</dt><dd className="figure text-3xl text-sleep">{hours(need.total)}</dd></div>
+          {rows.map(([name, note, min], i) => <div key={name} className="flex min-h-16 items-center justify-between gap-4 py-2"><dt>{name}<span className="block text-sm text-soft">{note}</span></dt><dd className="figure text-2xl">{i > 0 && min > 0 && "+"}<Value text={span(min)} /></dd></div>)}
+          <div className="flex min-h-16 items-center justify-between gap-4"><dt className="font-medium">Bedarf heute Nacht</dt><dd className="figure text-3xl text-sleep"><Value text={span(need.total)} /></dd></div>
         </dl>
         <p className="mt-3 text-sm text-soft">Die Zuschläge sind eine eigene Schätzung. Steigt deine Belastung heute noch, rückt die Bettzeit nach vorn.</p>
       </Section>

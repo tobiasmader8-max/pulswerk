@@ -2,7 +2,7 @@ import type { Night } from "../strap/history";
 import { cooldown, type Cooldown } from "./cooldown";
 import { muscleLoad, type MuscleLoad } from "./muscles";
 import { pausedSeconds } from "./geo";
-import { dayKey, dayStart, shiftDay, type Data, type DayKey, type Minutes, type Profile, type Sample, type Workout } from "./model";
+import { dayKey, dayStart, shiftDay, type Data, type DayKey, type Minutes, type Plan, type Profile, type Sample, type Workout } from "./model";
 
 /** Die Rechenwege folgen docs/algorithms/calculations.md von unstrap, siehe THIRD_PARTY_NOTICES.md. */
 
@@ -188,17 +188,21 @@ export function tonight(nights: NightStats[], goal: number, strain = 0, wake: nu
 // ---------- Üblicher Bereich ----------
 
 export type VitalId = "hrv" | "rhr" | "breath" | "spo2" | "temperature";
-export type Vital = { id: VitalId; value: number | null; range: readonly [number, number] | null; state: "gut" | "auffällig" | null };
+export type VitalState = "gut" | "rand" | "auffällig";
+export type Vital = { id: VitalId; value: number | null; range: readonly [number, number] | null; state: VitalState | null };
 const FLOOR: Record<VitalId, number> = { hrv: 3, rhr: 2, breath: 0.5, spo2: 0.5, temperature: 0.15 };
-/** Vergleicht die Nacht mit den 60 Tagen davor. Eine höhere HRV, ein niedrigerer Ruhepuls und mehr Sauerstoff sind nie auffällig. */
+/**
+ * Die eine Regel der App, ob ein Nachtwert normal ist. Vergleicht mit den 60 Tagen davor: bis zu einer Streuung neben dem Üblichen ist alles gut,
+ * bis zur doppelten liegt der Wert am Rand der normalen Spanne, darüber ist er auffällig. Eine höhere HRV, ein niedrigerer Ruhepuls und mehr Sauerstoff sind immer gut.
+ */
 export function vitals(night: NightStats | null, earlier: NightStats[]): Vital[] {
   return (Object.keys(FLOOR) as VitalId[]).map((id) => {
     const base = baseline(earlier.flatMap((n) => n[id] ?? []), FLOOR[id]), value = night && night[id];
     if (!base) return { id, value, range: null, state: null };
     const range = [base.center - 2 * base.spread, base.center + 2 * base.spread] as const;
     if (value === null) return { id, value, range, state: null };
-    const low = value < range[0] && id !== "rhr", high = value > range[1] && id !== "hrv" && id !== "spo2";
-    return { id, value, range, state: low || high ? "auffällig" : "gut" };
+    const z = (value - base.center) / base.spread, bad = id === "rhr" ? z : id === "hrv" || id === "spo2" ? -z : Math.abs(z);
+    return { id, value, range, state: bad > 2 ? "auffällig" : bad > 1 ? "rand" : "gut" };
   });
 }
 
@@ -234,7 +238,9 @@ export function weekOf(day: DayKey): DayKey[] {
   const monday = (new Date(dayStart(day) * 1000).getDay() + 6) % 7;
   return Array.from({ length: 7 }, (_, i) => shiftDay(day, i - monday));
 }
-export function planProgress(days: Map<DayKey, Day>, day: DayKey, plan: Profile["plan"]) {
+/** Ohne eigenes Wochenziel für den Schlaf gilt das Schlafziel aus dem Profil. */
+export const goalsOf = (p: Profile) => ({ ...p.plan, sleep: p.plan.sleep ?? p.sleepGoal });
+export function planProgress(days: Map<DayKey, Day>, day: DayKey, plan: Plan & { sleep: number }) {
   const week = weekOf(day).filter((k) => k <= day).flatMap((k) => days.get(k) ?? []);
   const parts = {
     steps: { done: week.filter((d) => (d.steps ?? 0) >= plan.steps).length, of: 7 },

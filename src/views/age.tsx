@@ -1,7 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import { useId } from "react";
 import { AGE_NIGHTS, bodyAge, goal, limits, yearsOf, type AgeId, type BodyAge } from "../lib/age";
-import { dateShort, hours, num } from "../lib/format";
+import { dateShort, num, span } from "../lib/format";
 import type { Day } from "../lib/metrics";
 import { shiftDay, type DayKey, type Profile } from "../lib/model";
 import { LineChart } from "../ui/charts";
@@ -57,11 +57,11 @@ function Pace({ pace }: { pace: number | null }) {
 
 const GROUPS: [string, AgeId[]][] = [["Schlaf", ["sleep", "rhythm"]], ["Belastung", ["easy", "hard", "strength", "steps"]], ["Fitness", ["vo2max", "rhr"]]];
 const FACTS: Record<AgeId, { name: string; unit: string; format: (v: number) => string; missing: string }> = {
-  sleep: { name: "Schlafdauer", unit: "h", format: hours, missing: "Braucht sieben Nächte" },
+  sleep: { name: "Schlafdauer", unit: "", format: span, missing: "Braucht sieben Nächte" },
   rhythm: { name: "Schwankung der Schlafzeiten", unit: "min", format: (v) => `±${num(v)}`, missing: "Braucht sieben Nächte" },
-  easy: { name: "Zone 1 bis 3 pro Woche", unit: "h", format: hours, missing: "Braucht sieben Tage mit Puls" },
-  hard: { name: "Zone 4 und 5 pro Woche", unit: "h", format: hours, missing: "Braucht sieben Tage mit Puls" },
-  strength: { name: "Krafttraining pro Woche", unit: "h", format: hours, missing: "Braucht zwei Wochen" },
+  easy: { name: "Zone 1 bis 3 pro Woche", unit: "", format: span, missing: "Braucht sieben Tage mit Puls" },
+  hard: { name: "Zone 4 und 5 pro Woche", unit: "", format: span, missing: "Braucht sieben Tage mit Puls" },
+  strength: { name: "Krafttraining pro Woche", unit: "", format: span, missing: "Braucht zwei Wochen" },
   steps: { name: "Schritte pro Tag", unit: "", format: (v) => num(Math.round(v / 10) * 10), missing: "Braucht sieben Tage mit Puls" },
   vo2max: { name: "VO₂max, geschätzt", unit: "ml/kg/min", format: (v) => num(v), missing: "Braucht Geschlecht und deinen gemessenen Höchstpuls im Profil" },
   rhr: { name: "Ruhepuls", unit: "bpm", format: (v) => num(v), missing: "Braucht sieben Nächte" },
@@ -109,10 +109,12 @@ function Balance({ age }: { age: BodyAge }) {
   ); })}</div>;
 }
 
-function advice(a: BodyAge) {
+function advice(a: BodyAge, p: Profile) {
   const open = a.factors.filter((f) => f.years !== null).map((f) => ({ id: f.id, gain: (f.recent ?? f.years!) - limits(f.id)[0] })).filter((f) => f.id !== "rhr" && f.id !== "vo2max").sort((x, y) => y.gain - x.gain)[0];
   if (!open || open.gain < 0.3) return "Deine Gewohnheiten liegen überall im günstigen Bereich. Halte sie so.";
-  return { sleep: "Am meisten bringt dir gerade mehr Schlaf, ideal sind 7:30 bis 8 Stunden.", rhythm: "Am meisten bringen dir gerade feste Zeiten beim Einschlafen und Aufstehen.", steps: "Am meisten bringen dir gerade mehr Schritte, ideal ab 10.000 am Tag.", easy: "Am meisten bringt dir gerade ruhige Bewegung in Zone 1 bis 3, ideal ab fünf Stunden pro Woche.", hard: "Am meisten bringen dir gerade kurze harte Einheiten in Zone 4 und 5, ideal ab 75 Minuten pro Woche.", strength: "Am meisten bringt dir gerade Krafttraining, ideal ab einer Stunde pro Woche. Es zählt, wenn die Aktivität als Kraft eingetragen ist.", rhr: "", vo2max: "" }[open.id];
+  const what = { sleep: "Am meisten bringt dir gerade mehr Schlaf", rhythm: "Am meisten bringen dir gerade feste Zeiten beim Einschlafen und Aufstehen", steps: "Am meisten bringen dir gerade mehr Schritte", easy: "Am meisten bringt dir gerade ruhige Bewegung in Zone 1 bis 3", hard: "Am meisten bringen dir gerade kurze harte Einheiten in Zone 4 und 5", strength: "Am meisten bringt dir gerade Krafttraining", rhr: "", vo2max: "" }[open.id];
+  // Dieselben Grenzen wie auf den Karten darunter.
+  return `${what}, ideal ${open.id === "rhythm" ? "mit einer Schwankung " : ""}${goalText(open.id, p)}${{ steps: " am Tag", easy: " pro Woche", hard: " pro Woche", strength: " pro Woche", sleep: " pro Nacht" }[open.id as string] ?? ""}.${open.id === "strength" ? " Es zählt, wenn die Aktivität als Kraft eingetragen ist." : ""}`;
 }
 
 export function AgeView({ day, days, profile, go }: { day: Day; days: Map<DayKey, Day>; profile: Profile; go: (to: string) => void }) {
@@ -134,7 +136,7 @@ export function AgeView({ day, days, profile, go }: { day: Day; days: Map<DayKey
           ? <div className="text-center"><p className="text-soft">Trag im Profil dein Alter ein, dann rechnet Pulswerk los.</p><button type="button" className={`${primary} mt-4`} onClick={() => go("mehr")}>Alter eintragen</button></div>
           : <p className="text-center text-pretty text-soft">Es braucht {AGE_NIGHTS} Nächte aus den letzten 31 Tagen. Trage den Strap nachts, dann erscheint hier dein Körperalter.</p>}
       {a.delta !== null && <Pace pace={a.pace} />}
-      {a.delta !== null && <Insight title="Dein größter Hebel">{advice(a)}</Insight>}
+      {a.delta !== null && <Insight title="Dein größter Hebel">{advice(a, profile)}</Insight>}
       {a.delta !== null && <Balance age={a} />}
       {known.length > 1 && <Card className="mt-6" title="Verlauf"><LineChart points={history} color={TONES[mood][0]} usual={profile.age!} ticks={[history[0], history[6], history[12]].map((h, i) => ({ at: i * 6, text: dateShort(h.key) }))} dots label="Körperalter je Woche" format={(v) => `${num(v, 1)} Jahre`} idle="Je Woche, gestrichelt dein echtes Alter" /></Card>}
       <Factors age={a} profile={profile} />

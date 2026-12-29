@@ -1,6 +1,6 @@
 import { Activity, Bike, ChevronLeft, ChevronRight, CircleDot, Dumbbell, Flower2, Footprints, Moon, Mountain, MountainSnow, PersonStanding, Shapes, Ship, Timer, Waves, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
-import { clock, dayName, hours, shortDay, timer } from "../lib/format";
+import { useState, type ReactNode } from "react";
+import { clock, dayName, shortDay, span } from "../lib/format";
 import { bandOf, strainTarget, type Band, type Day } from "../lib/metrics";
 import { dayKey, shiftDay, type DayKey } from "../lib/model";
 import { nameOf } from "../lib/sports";
@@ -25,12 +25,28 @@ export function Section({ title, aside, children }: { title: string; aside?: Rea
   );
 }
 
-export function DayNav({ day, first, onChange }: { day: DayKey; first: DayKey; onChange: (d: DayKey) => void }) {
+/** Was sich nicht zurückholen lässt, fragt an Ort und Stelle nach. Ja und Nein liegen woanders als der erste Knopf, damit ein Doppeltipp nichts löscht. */
+export function Confirm({ label, question, yes, no = "Behalten", run, className = quiet }: { label: string; question: string; yes: string; no?: string; run: () => void; className?: string }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <button type="button" className={className} onClick={() => setAsking(true)}>{label}</button>;
+  return (
+    <div className="basis-full rounded-2xl bg-raised p-4 text-left" role="group" aria-label={question}><p>{question}</p>
+      <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" autoFocus className={`${button} bg-ink text-ground`} onClick={() => setAsking(false)}>{no}</button><button type="button" className={`${secondary} text-bad`} onClick={() => { setAsking(false); run(); }}>{yes}</button></div></div>
+  );
+}
+
+/** Wert mit kleiner gesetzter Einheit: „7:36 h“, „22 min“. */
+export function Value({ text }: { text: string }) {
+  const m = /^(.*\S) (\D+)$/.exec(text);
+  return m ? <span className="whitespace-nowrap">{m[1]}<span className="ml-[0.3em] text-[0.6em] normal-case font-medium">{m[2]}</span></span> : <span className="whitespace-nowrap">{text}</span>;
+}
+
+export function DayNav({ day, first, onChange, pick }: { day: DayKey; first: DayKey; onChange: (d: DayKey) => void; /** Öffnet die Auswahl eines Tages. */ pick: () => void }) {
   const arrow = "grid size-11 place-items-center disabled:opacity-30";
   return (
     <div className="flex items-center">
       <button type="button" className={arrow} aria-label="Ein Tag zurück" disabled={day <= first} onClick={() => onChange(shiftDay(day, -1))}><ChevronLeft className="size-5" strokeWidth={3} /></button>
-      <p className="min-w-24 rounded-xl bg-raised px-3 py-1.5 text-center text-sm whitespace-nowrap caps" aria-live="polite">{dayName(day).replace(/ (\S{3})\S{2,}$/, " $1")}</p>
+      <button type="button" className="grid min-h-11 place-items-center" aria-haspopup="dialog" onClick={pick}><span className="min-w-24 rounded-xl bg-raised px-3 py-1.5 text-center text-sm whitespace-nowrap caps" aria-live="polite">{dayName(day).replace(/ (\S{3})\S{2,}$/, " $1")}</span><span className="sr-only">, Tag auswählen</span></button>
       <button type="button" className={arrow} aria-label="Ein Tag weiter" disabled={day >= dayKey(Date.now() / 1000)} onClick={() => onChange(shiftDay(day, 1))}><ChevronRight className="size-5" strokeWidth={3} /></button>
     </div>
   );
@@ -64,12 +80,12 @@ export function scores(day: Day) {
   ];
 }
 
-/** Karte. Mit `onClick` ist die Kopfzeile ein Knopf. */
+/** Karte. Mit `onClick` ist die ganze Fläche der Knopf, vorgelesen wird nur die Überschrift. */
 export function Card({ title, onClick, children, className = "" }: { title?: string; onClick?: () => void; children?: ReactNode; className?: string }) {
   const head = title && <span className="text-sm caps">{title}</span>;
   return (
-    <section className={`rounded-2xl bg-panel p-4 ${className}`}>
-      {title && (onClick ? <button type="button" className="-m-4 flex w-[calc(100%+2rem)] items-center justify-between gap-2 p-4 text-left" onClick={onClick}>{head}<ChevronRight className="size-5 shrink-0 text-soft" aria-hidden /></button> : <h3>{head}</h3>)}
+    <section className={`relative rounded-2xl bg-panel p-4 ${onClick ? "has-[>button:active]:opacity-80" : ""} ${className}`}>
+      {title && (onClick ? <button type="button" className="-m-4 flex w-[calc(100%+2rem)] items-center justify-between gap-2 p-4 text-left after:absolute after:inset-0 after:rounded-2xl active:scale-100!" onClick={onClick}>{head}<ChevronRight className="size-5 shrink-0 text-soft" aria-hidden /></button> : <h3>{head}</h3>)}
       {children && <div className={title ? "mt-4" : ""}>{children}</div>}
     </section>
   );
@@ -87,23 +103,23 @@ export function Events({ day, go, sleep = true, workouts = true }: { day: Day; g
   const s = day.sleep;
   return (
     <ul className="space-y-2">
-      {sleep && s && row("schlaf", "schlaf", "var(--color-sleep)", <><Moon className="size-5 fill-current" aria-hidden />{hours(s.asleep)}</>, "Schlaf", s.night.start, s.night.end)}
-      {workouts && day.workouts.map(({ workout: w, stats }) => row(w.id, `training/${w.id}`, "var(--color-strain)", <><SportIcon sport={w.sport} className="size-5" />{stats.strain === null ? timer(stats.active) : stats.strain.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</>, nameOf(w), w.start, w.end))}
+      {sleep && s && row("schlaf", "schlaf", "var(--color-sleep)", <><Moon className="size-5 fill-current" aria-hidden /><Value text={span(s.asleep)} /></>, "Schlaf", s.night.start, s.night.end)}
+      {workouts && day.workouts.map(({ workout: w, stats }) => row(w.id, `training/${w.id}`, "var(--color-strain)", <><SportIcon sport={w.sport} className="size-5" />{stats.strain === null ? <Value text={span(stats.active / 60)} /> : stats.strain.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</>, nameOf(w), w.start, w.end))}
     </ul>
   );
 }
 
-/** Ob ein Wert über oder unter dem Üblichen liegt. `good` sagt, welche Richtung günstig ist. */
-export function Arrow({ value, usual, good, least }: { value: number; usual: number; good: 1 | -1 | 0; least: number }) {
+/** Ob ein Wert über oder unter dem Schnitt liegt. `good` sagt, welche Richtung günstig ist, `tone` ersetzt die Farbe. */
+export function Arrow({ value, usual, good, least, tone }: { value: number; usual: number; good: 1 | -1 | 0; least: number; tone?: string }) {
   const d = value - usual;
   if (Math.abs(d) < least) return null;
   const color = !good ? "text-soft" : Math.sign(d) === good ? "text-gut" : "text-warm";
-  return <svg viewBox="0 0 12 7" className={`h-[7px] w-3 ${color} ${d > 0 ? "" : "rotate-180"}`} role="img" aria-label={d > 0 ? "über dem Üblichen" : "unter dem Üblichen"}><path d="M6 0l6 7H0z" fill="currentColor" /></svg>;
+  return <svg viewBox="0 0 12 7" className={`h-[7px] w-3 ${color} ${d > 0 ? "" : "rotate-180"}`} style={{ color: tone }} role="img" aria-label={d > 0 ? "über dem Schnitt" : "unter dem Schnitt"}><path d="M6 0l6 7H0z" fill="currentColor" /></svg>;
 }
 
 /** Kennzahl als Karte: Name links, rechts der Wert und darunter das Übliche. */
 export function Stat({ icon: Icon, name, value, usual, arrow, onClick }: { icon: LucideIcon; name: string; value: string; usual?: string; arrow?: ReactNode; onClick?: () => void }) {
-  const inner = <><Icon className="size-5 shrink-0 text-soft" aria-hidden /><span className="flex-1 text-left text-sm caps">{name}</span><span className="text-right"><span className="figure flex items-center justify-end gap-1 text-2xl leading-tight">{value}<span className="grid w-4 place-items-center">{arrow}</span></span>{usual && <span className="figure mr-5 block text-sm text-soft"><span className="sr-only">üblich </span>{usual}</span>}</span></>;
+  const inner = <><Icon className="size-5 shrink-0 text-soft" aria-hidden /><span className="flex-1 text-left text-sm caps">{name}</span><span className="text-right"><span className="figure flex items-center justify-end gap-1 text-2xl leading-tight"><Value text={value} /><span className="grid w-4 place-items-center">{arrow}</span></span>{usual && <span className="figure mr-5 block text-sm text-soft">Ø {usual}</span>}</span></>;
   const look = "flex min-h-18 w-full items-center gap-3 rounded-2xl bg-panel px-4 py-2";
   return onClick ? <button type="button" className={`${look} active:opacity-80`} onClick={onClick}>{inner}</button> : <div className={look}>{inner}</div>;
 }

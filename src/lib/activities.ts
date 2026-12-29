@@ -7,6 +7,8 @@ export type Item = Day["workouts"][number] & { day: DayKey };
 export type Filter = { sport: string | null; span: 7 | 30 | 90 | null; route: boolean };
 export const NO_FILTER: Filter = { sport: null, span: null, route: false };
 
+/** Die zuletzt gemachten Sportarten, jede einmal. */
+export const recentSports = (days: Map<DayKey, Day>, count = 3) => [...new Set(itemsOf(days).map((i) => i.workout.sport))].filter((s) => s !== "other").slice(0, count);
 /** Alle Aktivitäten, neueste zuerst. */
 export const itemsOf = (days: Map<DayKey, Day>): Item[] => [...days.values()].flatMap((d) => d.workouts.map((w) => ({ ...w, day: d.key }))).sort((a, b) => b.workout.start - a.workout.start);
 

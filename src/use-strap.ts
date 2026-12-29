@@ -21,6 +21,10 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
   const [error, setError] = useState<string | null>(null);
   /** Es braucht einen Fingertipp zum Verbinden, von selbst geht es nicht oder nicht mehr. */
   const [needsTap, setNeedsTap] = useState(false);
+  /** Der Strap nimmt den Schlüssel nicht an. Neue Versuche helfen nicht, bis er stimmt. */
+  const [rejected, setRejected] = useState(false);
+  /** Wann der nächste Versuch von selbst beginnt, in Millisekunden. */
+  const [retryAt, setRetryAt] = useState<number | null>(null);
   const [bpm, setBpm] = useState<number | null>(null);
   const [night, setNight] = useState<{ night: Night; hrv: number | null } | null>(null);
   const [log, setLog] = useState<string[]>([]);
@@ -77,7 +81,9 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
     const a = again.current;
     if (!a || a.tries >= RETRY.length) { setNeedsTap(true); return; }
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => void connectRef.current(a.key, false, () => {}, a.chosen), RETRY[a.tries++] * 1000);
+    const wait = RETRY[a.tries++] * 1000;
+    setRetryAt(Date.now() + wait);
+    timer.current = setTimeout(() => void connectRef.current(a.key, false, () => {}, a.chosen), wait);
   }, []);
 
   const resume = useCallback(() => {
@@ -92,6 +98,8 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
   const disconnect = useCallback(() => {
     again.current = null;
     clearTimeout(timer.current);
+    setRetryAt(null);
+    setNeedsTap(true);
     const c = current.current;
     if (!c) return;
     c.stopPulse();
@@ -105,6 +113,8 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
     if (!known) again.current = null;
     else again.current ??= { key, chosen: known, tries: 0 };
     setNeedsTap(false);
+    setRejected(false);
+    setRetryAt(null);
     const mine = ++attempt.current;
     setError(null);
     setSteps(IDLE);
@@ -150,7 +160,8 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
       if (attempt.current !== mine) return;
       setError(errorText(e));
       setPhase("off");
-      if (e instanceof AuthError) again.current = null; else if (known) retry(); else setNeedsTap(true);
+      // Status 5: Auf dem Strap läuft gerade ein Training. Der Schlüssel stimmt also.
+      if (e instanceof AuthError) { again.current = null; if (e.status === 5) setNeedsTap(true); else setRejected(true); } else if (known) retry(); else setNeedsTap(true);
     }
   }, [loadNight, retry, step, write]);
   useEffect(() => { connectRef.current = connect; }, [connect]);
@@ -165,5 +176,5 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
     await connect(key, false, () => {}, found);
   }, [connect, write]);
 
-  return { auto, needsTap, phase, steps, error, bpm, night, log, connect, disconnect, resume, loadNight, write, history: () => current.current?.history ?? null };
+  return { auto, needsTap, rejected, retryAt, phase, steps, error, bpm, night, log, connect, disconnect, resume, loadNight, write, history: () => current.current?.history ?? null };
 }

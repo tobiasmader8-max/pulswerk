@@ -1,19 +1,25 @@
 import { ArrowUp, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ask, describe, loadCoachKey, newChat, saveCoachKey, stopCoach, useCoach, validCoachKey } from "../lib/coach";
+import { ask, askAgain, describe, loadCoachKey, newChat, saveCoachKey, stopCoach, useCoach, validCoachKey } from "../lib/coach";
 import type { Day } from "../lib/metrics";
 import type { Data, DayKey, Profile } from "../lib/model";
-import { primary, quiet } from "../ui/parts";
+import { primary, quiet, secondary } from "../ui/parts";
 import { Back } from "./activities";
 
 const IDEAS = ["Wie sollte ich heute trainieren?", "Warum ist meine Erholung so, wie sie ist?", "Was stört meinen Schlaf am meisten?", "Wie war meine Woche?"];
 
 export function CoachView({ days, data, profile, today, demo, back }: { days: Map<DayKey, Day>; data: Data; profile: Profile; today: DayKey; demo: boolean; back: () => void }) {
-  const [key, setKey] = useState(loadCoachKey), [text, setText] = useState(""), { turns, busy } = useCoach(), end = useRef<HTMLDivElement>(null);
+  const [key, setKey] = useState(loadCoachKey), [text, setText] = useState(""), { turns, busy } = useCoach(), end = useRef<HTMLDivElement>(null), follow = useRef(true);
   const length = turns.at(-1)?.text.length ?? 0;
-  useEffect(() => { if (turns.length) end.current?.scrollIntoView({ block: "end" }); }, [turns.length, length]);
+  // Mitrollen nur, wer ohnehin ganz unten ist. Wer oben schon liest, bleibt dort.
+  useEffect(() => {
+    const look = () => { follow.current = innerHeight + scrollY >= document.documentElement.scrollHeight - 80; };
+    addEventListener("scroll", look, { passive: true });
+    return () => removeEventListener("scroll", look);
+  }, []);
+  useEffect(() => { if (turns.length && follow.current) end.current?.scrollIntoView({ block: "end" }); }, [turns.length, length]);
   const facts = () => (demo ? "Achtung: Das sind erfundene Beispieldaten, sag das dazu.\n" : "") + describe(days, data, profile, today);
-  const send = (question: string) => { if (!question.trim() || busy) return; setText(""); void ask(question.trim(), facts); };
+  const send = (question: string) => { if (!question.trim() || busy) return; setText(""); follow.current = true; void ask(question.trim(), facts); };
   if (!key) return <Setup back={back} facts={facts} done={(k) => { saveCoachKey(k); setKey(k); }} />;
   return (
     <>
@@ -28,7 +34,7 @@ export function CoachView({ days, data, profile, today, demo, back }: { days: Ma
       <ol className="mt-5 space-y-5" aria-live="polite" aria-busy={busy}>
         {turns.map((t, i) => t.who === "du"
           ? <li key={i} className="ml-10 w-fit max-w-full justify-self-end rounded-2xl bg-raised px-4 py-3 wrap-anywhere whitespace-pre-wrap">{t.text}</li>
-          : <li key={i} className="text-lg leading-relaxed text-pretty wrap-anywhere whitespace-pre-wrap select-text">{t.text}{!t.text && !t.note && <span className="text-soft">Schaut sich deine Werte an …</span>}{t.note && <span className={`block text-base text-soft ${t.text ? "mt-2" : ""}`}>{t.note}</span>}</li>)}
+          : <li key={i} className="text-lg leading-relaxed text-pretty wrap-anywhere whitespace-pre-wrap select-text">{t.text}{!t.text && !t.note && <span className="text-soft">Schaut sich deine Werte an …</span>}{t.note && <span className={`block text-base text-soft ${t.text ? "mt-2" : ""}`}>{t.note}</span>}{t.failed && !busy && i === turns.length - 1 && <button type="button" className={`${secondary} mt-3`} onClick={() => { follow.current = true; askAgain(facts); }}>Erneut fragen</button>}</li>)}
       </ol>
       <form className="mt-6 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); send(text); }}>
         <textarea rows={Math.min(5, text.split("\n").length)} value={text} aria-label="Deine Frage" placeholder="Deine Frage" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }} className="min-h-14 min-w-0 flex-1 resize-none rounded-2xl border border-field bg-ground px-4 py-3.5 text-base" />
@@ -37,7 +43,7 @@ export function CoachView({ days, data, profile, today, demo, back }: { days: Ma
       </form>
       <p className="mt-3 text-sm text-soft">Antworten können falsch sein und ersetzen keine ärztliche Beratung. Das Gespräch wird hier nicht gespeichert.</p>
       <button type="button" className={`${quiet} text-sm`} onClick={() => { newChat(); saveCoachKey(""); setKey(""); }}>Coach ausschalten und Schlüssel löschen</button>
-      <div ref={end} className="scroll-mb-40" />
+      <div ref={end} className="scroll-mb-8" />
     </>
   );
 }

@@ -1,22 +1,22 @@
 import { Info } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { dayName } from "../lib/format";
-import type { Day } from "../lib/metrics";
-import { Arrow } from "./parts";
+import type { Day, Vital } from "../lib/metrics";
+import { Arrow, Value } from "./parts";
 import { average } from "./trend";
 
 /** Bausteine der drei Tagesseiten Schlaf, Erholung und Belastung: eine große Karte, in sich gleich aufgebaut. */
-export const Head = ({ title, day, today }: { title: string; day: Day; today: boolean }) => (
-  <div className="mt-6"><h1 className="text-2xl font-medium">{title}</h1><p className="text-soft"><span className="text-ink">{today ? "Heute" : dayName(day.key)}</span> und die 30 Tage davor</p></div>
+export const Head = ({ title, day, today, aside }: { title: string; day: Day; today: boolean; aside?: ReactNode }) => (
+  <div className="mt-6 flex items-start justify-between gap-4"><div><h1 className="text-2xl font-medium">{title}</h1><p className="text-soft"><span className="text-ink">{today ? "Heute" : dayName(day.key)}</span> und die 30 Tage davor</p></div>{aside}</div>
 );
 
 export function Sheet({ title, value, usual, format, good, least, info, children }: { title: string; value: number | null; usual: number | null; format: (v: number) => string; good: 1 | -1 | 0; least: number; info: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <section className="mt-4 rounded-2xl bg-panel p-4">
-      <div className="flex items-center justify-between"><h2 className="text-sm caps">{title}</h2><button type="button" className="-m-2.5 grid size-11 place-items-center text-soft" aria-label="Erklärung" aria-expanded={open} onClick={() => setOpen(!open)}><Info className="size-6" /></button></div>
-      <p className="figure mt-1 flex items-center gap-3 text-5xl leading-none">{value === null ? "–" : format(value)}{value !== null && usual !== null && <Arrow value={value} usual={usual} good={good} least={least} />}</p>
-      {usual !== null && <p className="figure mt-1 text-soft"><span className="sr-only">üblich </span>{format(usual)}</p>}
+      <div className="flex items-center justify-between"><h2 className="text-sm caps">{title}</h2><button type="button" className="-m-2.5 grid size-11 place-items-center text-soft" aria-label={`${title} erklärt`} aria-expanded={open} onClick={() => setOpen(!open)}><Info className="size-6" /></button></div>
+      <p className="figure mt-1 flex items-center gap-3 text-5xl leading-none">{value === null ? "–" : <Value text={format(value)} />}{value !== null && usual !== null && <Arrow value={value} usual={usual} good={good} least={least} />}</p>
+      {usual !== null && <p className="mt-1.5 text-sm text-soft">Ø 30 Tage <span className="figure text-base">{format(usual)}</span></p>}
       {open && <p className="mt-3 text-soft">{info}</p>}
       {children}
     </section>
@@ -29,9 +29,22 @@ export function typical(values: (number | null)[]) {
   return s.length < 7 ? null : ([at(0.25), at(0.75)] as const);
 }
 
-export const Lanes = ({ aside, children }: { aside?: ReactNode; children: ReactNode }) => (
+/** Wort und Farbe zur Einordnung eines Nachtwerts, auf allen Seiten gleich. */
+export function vitalLook(v: Vital): [text: string, color: string] {
+  if (v.state === null) return [v.value === null ? "Kein Wert" : "Lernt noch", "var(--color-soft)"];
+  return ({ gut: ["Im Bereich", "var(--color-gut)"], rand: ["Am Rand", "var(--color-mittel)"], auffällig: ["Auffällig", "var(--color-warm)"] } as const)[v.state] as [string, string];
+}
+/** Die normale Spanne liegt immer in der mittleren Hälfte des Balkens. */
+export const NORMAL = [0.25, 0.75] as const;
+export function vitalShare({ value, range }: Vital) {
+  if (value === null || !range) return null;
+  const wide = (range[1] - range[0]) / 2;
+  return Math.max(0.02, Math.min(0.98, (value - range[0] + wide) / (4 * wide)));
+}
+
+export const Lanes = ({ name, aside, children }: { name?: string; aside?: ReactNode; children: ReactNode }) => (
   <>
-    <div className="mt-5 flex items-center justify-between border-t border-line pt-5 text-sm text-soft caps"><RangeKey /><span className="flex items-baseline gap-2">{aside}</span></div>
+    <div className="mt-5 flex items-center justify-between border-t border-line pt-5 text-sm text-soft caps"><RangeKey>{name}</RangeKey><span className="flex items-baseline gap-2">{aside}</span></div>
     <ul className="mt-3 space-y-3">{children}</ul>
   </>
 );
@@ -51,19 +64,19 @@ export function Track({ share, range = null, color, mark = null, className = "" 
 export const RangeKey = ({ children = "Üblicher Bereich" }: { children?: ReactNode }) => <span className="flex items-center gap-2.5"><span className="h-5 w-5 shrink-0 border-x-2 border-dashed border-ink/60 bg-ink/15" aria-hidden />{children}</span>;
 
 /** Antippbare Zeile mit Balken. `share` und `range` gehen von 0 bis 1. */
-export function Lane({ name, note, color, share, range, value, on, onClick }: { name: string; note?: string; color: string; share: number | null; range: readonly [number, number] | null; value: ReactNode; on: boolean; onClick: () => void }) {
+export function Lane({ name, note, word, said, color, share, range, value, on, onClick }: { name: string; note?: string; /** Statt der Prozentzahl. */ word?: string; /** Der Bereich zum Vorlesen, wenn er nicht in Prozent zählt. */ said?: string; color: string; share: number | null; range: readonly [number, number] | null; value: ReactNode; on: boolean; onClick: () => void }) {
   return (
     <li>
       <button type="button" aria-pressed={on} className="block w-full text-left" onClick={onClick}>
-        <span className="flex min-h-11 items-center gap-2.5 text-sm caps max-[350px]:gap-1.5"><span className="mr-1 grid size-8 shrink-0 place-items-center rounded-full border-[2.5px] border-ink">{on && <span className="size-4.5 rounded-full" style={{ background: color }} />}</span>{name}{note && <span className="font-normal tracking-normal text-soft tabular-nums">{note}</span>}{share !== null && <span className="figure text-base" style={{ color }}>{Math.round(share * 100)}%</span>}<span className="figure ml-auto text-xl whitespace-nowrap normal-case">{value}</span></span>
+        <span className="flex min-h-11 items-center gap-2.5 text-sm caps max-[350px]:flex-wrap max-[350px]:gap-1.5"><span className="mr-1 grid size-8 shrink-0 place-items-center rounded-full border-[2.5px] border-ink">{on && <span className="size-4.5 rounded-full" style={{ background: color }} />}</span>{name}{note && <span className="font-normal tracking-normal text-soft tabular-nums">{note}</span>}{word ? <span className="text-sm font-medium tracking-normal normal-case max-[350px]:order-last max-[350px]:basis-full" style={{ color }}>{word}</span> : share !== null && <span className="figure text-base" style={{ color }}>{Math.round(share * 100)}%</span>}<span className="figure ml-auto text-xl whitespace-nowrap normal-case">{typeof value === "string" ? <Value text={value} /> : value}</span></span>
         <Track className="mt-1" share={share} range={range} color={color} />
-        {range && <span className="sr-only">üblich {Math.round(range[0] * 100)} bis {Math.round(range[1] * 100)} Prozent</span>}
+        {range && <span className="sr-only">{said ?? `üblich ${Math.round(range[0] * 100)} bis ${Math.round(range[1] * 100)} Prozent`}</span>}
       </button>
     </li>
   );
 }
 
-export const Lines = ({ children }: { children: ReactNode }) => <ul className="mt-5 border-t border-line pt-2">{children}</ul>;
+export const Lines = ({ children }: { children: ReactNode }) => <div className="mt-5 border-t border-line pt-3"><p className="text-right text-sm text-soft">Ø letzte 30 Tage</p><ul>{children}</ul></div>;
 
 /** Wert des Tages, darunter der Schnitt der Tage davor. */
 export function Line({ name, mark, day, past, pick, format, good, least }: { name: string; mark: string; day: Day; past: Day[]; pick: (d: Day) => number | null; format: (v: number) => string; good: 1 | -1 | 0; least: number }) {
@@ -72,7 +85,7 @@ export function Line({ name, mark, day, past, pick, format, good, least }: { nam
     <li className="flex min-h-18 items-center gap-3">
       <span className="size-4 shrink-0 rounded-xs" style={{ background: mark }} aria-hidden /><span className="flex-1 text-sm caps">{name}</span>
       {v !== null && usual !== null && <Arrow value={v} usual={usual} good={good} least={least} />}
-      <span className="figure text-right"><span className="block text-2xl leading-tight">{v === null ? "–" : format(v)}</span>{usual !== null && <span className="block text-sm text-soft"><span className="sr-only">üblich </span>{format(usual)}</span>}</span>
+      <span className="figure text-right"><span className="block text-2xl leading-tight">{v === null ? "–" : <Value text={format(v)} />}</span>{usual !== null && <span className="block text-sm text-soft">Ø {format(usual)}</span>}</span>
     </li>
   );
 }

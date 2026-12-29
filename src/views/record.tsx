@@ -1,4 +1,4 @@
-import { Heart, MapPin, Pause, Play, Square } from "lucide-react";
+import { ChevronDown, Heart, MapPin, Pause, Play, Square } from "lucide-react";
 import { useEffect, useState } from "react";
 import { project } from "../lib/geo";
 import { km, num, speed, speedUnit, timer } from "../lib/format";
@@ -7,7 +7,7 @@ import type { Profile } from "../lib/model";
 import { activeSeconds, recorder, type GpsState, type Recording } from "../lib/recorder";
 import { sportOf } from "../lib/sports";
 import { Route } from "../ui/charts";
-import { primary, quiet, secondary, SportIcon } from "../ui/parts";
+import { Confirm, primary, quiet, secondary, SportIcon } from "../ui/parts";
 
 const GPS: Record<GpsState, string> = { aus: "", sucht: "GPS wird gesucht", gut: "GPS gut", schwach: "GPS ungenau", verboten: "GPS ist nicht erlaubt. Erlaube den Standort in den iPhone-Einstellungen für diesen Browser.", fehlt: "Dieser Browser hat kein GPS" };
 
@@ -26,13 +26,13 @@ function current({ draft }: Recording, now: number, kind: "pace" | "kmh") {
   return speed(m, recent.at(-1)![0] - recent[0][0], kind);
 }
 
-export function Record({ rec, bpm, connected, profile, finish, discard, connect }: { rec: Recording; bpm: number | null; connected: boolean; profile: Profile; finish: () => void; discard: () => void; connect: () => void }) {
-  const now = useClock(), d = rec.draft, sport = sportOf(d.sport), paused = d.pausedSince !== null, [sure, setSure] = useState(false);
+export function Record({ rec, bpm, connected, profile, finish, discard, connect, minimize }: { rec: Recording; bpm: number | null; connected: boolean; profile: Profile; finish: () => void; discard: () => void; connect: () => void; /** Zurück in die App, die Aufzeichnung läuft weiter. */ minimize: () => void }) {
+  const now = useClock(), d = rec.draft, sport = sportOf(d.sport), paused = d.pausedSince !== null;
   const active = activeSeconds(d, now), zone = bpm === null ? 0 : zoneOf(bpm, zoneBounds(profile)), lines = project(d.track, d.pauses, 340, 200, 22);
   const cell = (name: string, value: string, unit?: string) => <div><p className="text-sm text-soft">{name}</p><p className="figure text-4xl leading-tight">{value}{unit && <span className="ml-1 text-base font-normal text-soft">{unit}</span>}</p></div>;
   return (
     <div className="flex min-h-[calc(100dvh-3rem)] flex-col">
-      <div className="mt-2 flex items-center justify-between gap-3"><h1 className="flex items-center gap-2 text-lg font-semibold"><SportIcon sport={d.sport} />{sport.name}</h1>{paused && <p className="rounded-md bg-mittel px-2 py-0.5 text-sm font-semibold text-ground">Pause</p>}</div>
+      <div className="flex min-h-11 items-center gap-1"><button type="button" className="-ml-3 grid size-11 place-items-center text-soft" aria-label="Verkleinern, die Aufzeichnung läuft weiter" onClick={minimize}><ChevronDown className="size-7" aria-hidden /></button><h1 className="flex items-center gap-2 text-lg font-semibold"><SportIcon sport={d.sport} />{sport.name}</h1>{paused && <p className="ml-auto rounded-md bg-mittel px-2 py-0.5 text-sm font-semibold text-ground">Pause</p>}</div>
       <p className="figure mt-4 text-center text-8xl leading-none" role="timer">{timer(active)}</p>
 
       <div className="mt-6 rounded-2xl bg-panel p-4">
@@ -65,9 +65,9 @@ export function Record({ rec, bpm, connected, profile, finish, discard, connect 
               <button type="button" className={`${secondary} min-h-16 text-base`} onClick={() => recorder.resume()}><Play className="size-5 fill-current" aria-hidden />Weiter</button>
               <button type="button" className={`${primary} min-h-16 text-base`} onClick={finish}><Square className="size-4 fill-current" aria-hidden />Speichern</button>
             </div>
-            <div className="mt-2 text-center"><button type="button" className={`${quiet} ${sure ? "text-bad" : ""}`} onClick={() => (sure ? discard() : setSure(true))}>{sure ? "Wirklich verwerfen? Noch einmal tippen" : "Verwerfen"}</button></div>
+            <div className="mt-2 text-center"><Confirm label="Verwerfen" question="Diese Aufzeichnung endgültig verwerfen?" yes="Verwerfen" run={discard} /></div>
           </>
-        ) : <button type="button" className={`${primary} min-h-16 w-full text-base`} onClick={() => { setSure(false); recorder.pause(); }}><Pause className="size-5 fill-current" aria-hidden />Pause</button>}
+        ) : <button type="button" className={`${primary} min-h-16 w-full text-base`} onClick={() => recorder.pause()}><Pause className="size-5 fill-current" aria-hidden />Pause</button>}
       </div>
     </div>
   );
