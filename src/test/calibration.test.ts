@@ -54,7 +54,8 @@ describe("Zufall", () => {
     if (import.meta.env.VITE_ZEIGEN) console.log("Zufall", any / runs, "Frühzeichen je Tag", bell / runs / 20);
     expect(any / runs).toBeLessThanOrEqual(0.05);
     expect(bell / runs / 20).toBeLessThan(0.01);
-  });
+  // Auf dem langsamen Mac, der die App baut, dauern die 300 Durchgänge fast zehn Sekunden.
+  }, 60_000);
   it("findet einen echten Einfluss trotzdem", () => {
     let found = 0;
     for (let k = 0; k < 20; k++) {
@@ -64,7 +65,7 @@ describe("Zufall", () => {
     }
     if (import.meta.env.VITE_ZEIGEN) console.log("gefunden", found, "von 20");
     expect(found).toBeGreaterThan(15);
-  });
+  }, 60_000);
 });
 
 describe("Frühe Zeichen", () => {
