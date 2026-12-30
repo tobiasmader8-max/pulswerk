@@ -1,7 +1,7 @@
 import { DisconnectedError } from "../strap/ble";
 import { HistoryType as T, parseBreath, parseHrv, parseMinutes, parseResting, parseSleep, parseSpo2, parseStress, parseTemperature, type History } from "../strap/history";
 import type { Log } from "../strap/session";
-import { parsePulse, parseSummary } from "../strap/workouts";
+import { parseEffect, parsePulse, parseSummary } from "../strap/workouts";
 import { errorDetail } from "../errors";
 import { addStrapExtras, getCursor, getDeleted, getMeta, getWorkoutIds, saveMinutes, saveNights, saveSamples, saveStrapWorkout, setMeta, type StrapExtra } from "./db";
 import type { Data, SampleKind } from "./model";
@@ -105,6 +105,28 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
     if (again) await setMeta(EXTRAS_READ, true);
     if (unreadable) throw new Error(`${count} geholt, ${unreadable} nicht lesbar`);
     return count;
+  });
+  await part("VO₂max", T.EFFECT, FIRST.workouts, async (since) => {
+    const found: { kind: SampleKind; time: number; value: number }[] = [];
+    let cursor = since, seen = 0;
+    try {
+      for (let i = 0; i < 300; i++) {
+        const block = await history.fetch(T.EFFECT, cursor);
+        if (!block?.data.length) break;
+        const e = parseEffect(block), next = Math.max(e.time, block.time) + 1;
+        seen++;
+        if (e.vo2max !== null) found.push({ kind: "vo2max", time: e.time, value: e.vo2max });
+        if (next <= cursor) break;
+        cursor = next;
+      }
+    } catch (e) {
+      // Nicht jede Fassung des Straps bietet das an. Dann rechnet Pulswerk selbst, ein Fehler für dich ist es nicht.
+      if (e instanceof DisconnectedError) throw e;
+      log(`Trainingseffekt nicht lesbar: ${errorDetail(e)}`);
+    }
+    if (seen) log(`VO2max im Trainingseffekt: ${found.length} von ${seen}${found.length ? `, zuletzt ${found.at(-1)!.value}` : ""}`);
+    if (found.length) await saveSamples(found, [T.EFFECT, cursor]);
+    return found.length;
   });
   await part("Temperatur", TEMPERATURE_CURSOR, FIRST.nights, async (since) => {
     const list = await history.series(T.TEMPERATURE, since, parseTemperature);

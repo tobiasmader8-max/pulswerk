@@ -52,7 +52,7 @@ describe("Abruf und Speicher", () => {
     expect(await getCursor(HistoryType.MINUTES)).toBe(from + 1500 * 60);
 
     await syncAll(history, data, (l) => log.push(l), () => {});
-    expect(log.slice(-10)).toEqual(["Schlaf: 0 neu", "HRV: 0 neu", "Atmung: 0 neu", "Sauerstoff: 0 neu", "Ruhepuls: 0 neu", "Nachtwerte des Straps: 0 neu", "Puls und Schritte: 0 neu", "Aktivitäten: 0 neu", "Temperatur: 0 neu", "Stress: 0 neu"]);
+    expect(log.slice(-11)).toEqual(["Schlaf: 0 neu", "HRV: 0 neu", "Atmung: 0 neu", "Sauerstoff: 0 neu", "Ruhepuls: 0 neu", "Nachtwerte des Straps: 0 neu", "Puls und Schritte: 0 neu", "Aktivitäten: 0 neu", "VO₂max: 0 neu", "Temperatur: 0 neu", "Stress: 0 neu"]);
 
     await saveJournal("2026-12-01", ["alkohol"]);
     await saveWeight("2026-12-01", 80.5);
@@ -209,5 +209,16 @@ describe("Aufzeichnung", () => {
     expect(await loadDraft()).toBeUndefined();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("VO₂max vom Strap", () => {
+  it("liest die letzte gültige VO₂max aus dem Trainingseffekt, blättert weiter und merkt sie sich", async () => {
+    const strap = new SimStrap(fromHex(TEST_KEY)), session = new Session(strap), log: string[] = [];
+    await session.handshake(fromHex(TEST_KEY));
+    strap.effects = [{ end: now - 90000, last: 59, own: 57.4 }, { end: now - 80000, own: 58.2 }, { end: now - 70000 }, { end: now - 60000, last: 60 }];
+    await syncAll(new History(session, strap.history), await loadData(), (l) => log.push(l), () => {});
+    expect((await loadData()).samples.filter((s) => s.kind === "vo2max").map((s) => s.value)).toEqual([59, 58.2, 60]);
+    expect(log).toContain("VO2max im Trainingseffekt: 3 von 4, zuletzt 60");
   });
 });

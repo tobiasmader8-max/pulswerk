@@ -75,7 +75,7 @@ const JOURNAL = "journal", WEIGHTS = "gewicht";
  */
 type Packed = { from: number; until: number; kinds: { kind: Sample["kind"]; times: Float64Array; values: Float64Array }[] };
 const PACK = "messwerte.dicht", PACK_LAG = 3 * 86400, PACK_LEAST = 2000;
-const KINDS: Sample["kind"][] = ["breath", "dayRhr", "hrv", "oxygen", "spo2", "strapHrv", "strapRhr", "strapScore"];
+const KINDS: Sample["kind"][] = ["breath", "dayRhr", "hrv", "oxygen", "spo2", "strapHrv", "strapRhr", "strapScore", "vo2max"];
 /** Ändert sich in diesem Fenster etwas, während die Abschrift entsteht, wird sie nicht gespeichert. */
 let sampleEdits = 0;
 function unpack({ kinds }: Packed, since: number, fresh: Sample[][]): Sample[] {

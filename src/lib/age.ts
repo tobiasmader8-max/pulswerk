@@ -1,5 +1,6 @@
-import { maxHr, median, weekOf, type Day } from "./metrics";
+import { median, weekOf, type Day } from "./metrics";
 import { shiftDay, type DayKey, type Profile } from "./model";
+import { vo2Of } from "./vo2max";
 
 /**
  * Körperalter und Alterungsfaktor, aufgebaut wie bei Whoop: Gewohnheiten der letzten sechs Monate ergeben Jahre über oder unter dem
@@ -67,9 +68,8 @@ export function yearsOf(id: AgeId, v: number, p: Profile) {
   return Math.max(-VO2_YEARS, Math.min(VO2_YEARS, ((curve(VO2[p.sex!], p.age!) - v) / 3.5) * VO2_STEP));
 }
 
-/** Der jüngste Wert, den der Strap zu einer Aktivität nennt. */
-const strapVo2 = (list: Day[]) => list.flatMap((d) => d.workouts).filter((w) => w.workout.vo2max).sort((a, b) => b.workout.start - a.workout.start)[0]?.workout.vo2max;
-export const vo2Source = (days: Map<DayKey, Day>, day: DayKey, p: Profile) => (p.vo2max ? "profil" : strapVo2([...days.values()].filter((d) => d.key <= day && d.key >= shiftDay(day, 1 - LONG))) ? "strap" : "puls");
+/** Was hinter der VO₂max des letzten halben Jahres steht. */
+export const vo2Known = (days: Map<DayKey, Day>, day: DayKey, p: Profile) => vo2Of([...days.values()].filter((d) => d.key <= day && d.key >= shiftDay(day, 1 - LONG)), p);
 
 function measure(list: Day[], p: Profile): Partial<Record<AgeId, number>> {
   const out: Partial<Record<AgeId, number>> = {}, nights = list.flatMap((d) => d.sleep ?? []);
@@ -88,14 +88,8 @@ function measure(list: Day[], p: Profile): Partial<Record<AgeId, number>> {
   }
   if (list.length >= 14) out.strength = (list.reduce((n, d) => n + d.workouts.reduce((m, w) => m + (w.workout.sport === "strength" ? w.stats.active / 60 : 0), 0), 0) / list.length) * 7;
   const rhr = nights.flatMap((n) => n.rhr ?? []);
-  if (rhr.length >= LEAST) {
-    out.rhr = median(rhr);
-    // Verhältnis von Höchst- zu Ruhepuls (Uth 2004). Mit einem geschätzten Höchstpuls sagte das nichts Neues.
-    if (p.maxHr && p.sex && p.age) out.vo2max = (15.3 * maxHr(p)) / (out.rhr + 3);
-  }
-  // Zepp rechnet mit Tempo und Puls beim Laufen draußen. Das ist genauer als das Verhältnis zweier Pulswerte.
-  const own = p.vo2max ?? strapVo2(list);
-  if (own && p.sex && p.age) out.vo2max = own;
+  if (rhr.length >= LEAST) out.rhr = median(rhr);
+  if (p.sex && p.age) out.vo2max = vo2Of(list, p)[0]?.value;
   return out;
 }
 

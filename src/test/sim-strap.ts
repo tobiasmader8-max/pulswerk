@@ -70,6 +70,8 @@ export class SimStrap implements StrapLink {
   series: Record<number, { from: number; rows: Uint8Array[] }> = {};
   readiness: Uint8Array[] = [];
   workouts: { start: number; summary: Uint8Array; detail: Uint8Array }[] = [];
+  /** Trainingseffekt je Aktivität: Ende, letzte gültige VO₂max und die aus der Einheit. */
+  effects: { end: number; last?: number; own?: number }[] = [];
   phoneAcks = 0;
   received: { endpoint: number; payload: Uint8Array; flags: number }[] = [];
   /** Störungen zum Ausprobieren */
@@ -153,6 +155,12 @@ export class SimStrap implements StrapLink {
         const w = this.workouts.find((x) => x.start >= since), block = w ? (p[1] === 5 ? w.summary : w.detail) : bytes();
         this.open = { block };
         this.outbox.push([Endpoint.HISTORY, concat(bytes(0x10, 1, 1), u32le(block.length), w ? encodeTime(w.start) : p.slice(2, 10), bytes(0))]);
+        return;
+      }
+      if (p[1] === 59) {
+        const e = this.effects.find((x) => x.end >= since), block = e ? bytes(...(e.own ? [0x3d, ...new Uint8Array(new Float32Array([e.own]).buffer)] : []), ...(e.last ? int(21, e.last) : []), ...int(26, e.end)) : bytes();
+        this.open = { block };
+        this.outbox.push([Endpoint.HISTORY, concat(bytes(0x10, 1, 1), u32le(block.length), e ? encodeTime(e.end) : p.slice(2, 10), bytes(0))]);
         return;
       }
       // Zwei Datensätze je Block, damit auch das Weiterblättern geprüft wird.

@@ -1,6 +1,7 @@
 import { ChevronDown, MoveRight, Scale } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { AGE_NIGHTS, goal, limits, yearsOf, type AgeFactor, type AgeId, type BodyAge, vo2Source, weekAge } from "../lib/age";
+import { vo2From, type Vo2 } from "../lib/vo2max";
+import { AGE_NIGHTS, goal, limits, yearsOf, type AgeFactor, type AgeId, type BodyAge, vo2Known, weekAge } from "../lib/age";
 import { dateShort, fine, num, span } from "../lib/format";
 import type { Day } from "../lib/metrics";
 import { shiftDay, type DayKey, type Profile, type Weights } from "../lib/model";
@@ -65,7 +66,7 @@ const FACTS: Record<AgeId, { name: string; unit: string; format: (v: number) => 
   hard: { name: "Pulszonen 4–5 (pro Woche)", unit: "", format: span, missing: "Braucht sieben Tage mit Puls" },
   strength: { name: "Krafttraining (pro Woche)", unit: "", format: span, missing: "Braucht zwei Wochen" },
   steps: { name: "Schritte (pro Tag)", unit: "", format: (v) => num(Math.round(v / 10) * 10), missing: "Braucht sieben Tage mit Puls" },
-  vo2max: { name: "VO₂max", unit: "ml/kg/min", format: (v) => num(v), missing: "Trag im Profil Alter, Geschlecht und deinen Wert aus Zepp ein" },
+  vo2max: { name: "VO₂max", unit: "ml/kg/min", format: (v) => num(v), missing: "Trag im Profil Alter, Geschlecht und Höchstpuls ein" },
   rhr: { name: "Ruhepuls", unit: "bpm", format: fine, missing: "Braucht sieben Nächte" },
 };
 
@@ -74,7 +75,11 @@ function goalText(id: AgeId, p: Profile) {
   return `${b !== undefined ? `${m.format(a)} bis ${m.format(b)}` : id === "rhr" ? `bis ${m.format(a)}` : `ab ${m.format(a)}`}${m.unit && ` ${m.unit}`}`;
 }
 
-const VO2_NOTE = { profil: "Aus deinem Profil", strap: "Vom Strap", puls: "Nur grob aus Höchst- und Ruhepuls geschätzt. Den genaueren Wert aus Zepp kannst du im Profil eintragen." };
+/** Woher der Wert stammt, und was die anderen Wege ergeben. So sieht man, ob sie zusammenpassen. */
+const vo2Note = ([first, ...rest]: Vo2[]) => {
+  const other = rest.filter((v) => v.source !== "puls" || rest.length === 1);
+  return !first ? "" : ` Der Wert stammt ${vo2From(first)}.${other.length ? ` Zum Vergleich: ${other.map((v) => `${num(v.value)} ${vo2From(v)}`).join(", ")}.` : ""}${first.source === "puls" ? " Genauer wird er mit einem gleichmäßigen Lauf mit GPS." : ""}`;
+};
 /** Anfang und Ende der Skala mit Beschriftung. */
 const SCALE: Record<AgeId, [from: number, to: number, first: string, last: string]> = { rhythm: [40, 100, "40 %", "100 %"], sleep: [300, 480, "5 h", "8 h"], easy: [0, 300, "0 h", "5 h"], hard: [0, 60, "0 h", "1 h"], strength: [0, 120, "0 h", "2 h"], steps: [0, 16000, "0", "16.000"], vo2max: [15, 70, "15", "70"], rhr: [40, 80, "40", "80"] };
 /** Wohin „Trend ansehen“ führt. */
@@ -82,7 +87,7 @@ const TREND: Partial<Record<AgeId, string>> = { rhythm: "wert/konstanz", sleep: 
 const signed = (y: number) => (Math.abs(y) < 0.05 ? "0,0" : `${y < 0 ? "−" : "+"}${num(Math.abs(y), 1)}`);
 const toneOf = (y: number) => (Math.abs(y) < 0.05 ? "var(--color-soft)" : y < 0 ? "var(--color-gut)" : "var(--color-warm)");
 
-function Factor({ f, profile, vo2, go }: { f: AgeFactor; profile: Profile; vo2: keyof typeof VO2_NOTE; go: (to: string) => void }) {
+function Factor({ f, profile, vo2, go }: { f: AgeFactor; profile: Profile; vo2: Vo2[]; go: (to: string) => void }) {
   const [open, setOpen] = useState(false), id = useId(), m = FACTS[f.id], [from, to, first, last] = SCALE[f.id], ready = f.long !== null && f.years !== null, at = (v: number) => Math.max(1, Math.min(99, ((v - from) / (to - from)) * 100)), room = open || m.unit.length > 3 ? "3.5rem" : "2rem", near = (v: number) => ({ left: `clamp(${room}, ${at(v)}%, 100% - ${room})` });
   // Ohne Alter und Geschlecht gibt es für die VO₂max keinen Vergleich, die Skala bleibt dann grau.
   const cells = Array.from({ length: 10 }, (_, i) => (ready ? yearsOf(f.id, from + ((i + 0.5) / 10) * (to - from), profile) : 0)), best = Math.min(...cells), worst = Math.max(...cells), look = (y: number) => (Math.abs(y) < 0.1 ? { background: "var(--color-soft)" } : { background: y < 0 ? "var(--color-gut)" : "var(--color-warm)", opacity: 0.3 + 0.7 * Math.min(1, (y / (y < 0 ? best : worst)) * 1.15) });
@@ -102,7 +107,7 @@ function Factor({ f, profile, vo2, go }: { f: AgeFactor; profile: Profile; vo2: 
         <p className="w-12 shrink-0 text-center leading-tight"><b className="figure block text-xl" style={{ color: ready ? toneOf(f.years!) : "var(--color-soft)" }}>{ready ? signed(f.years!) : "–"}</b><span className="text-sm text-soft">Jahre</span></p>
       </div>
       <div id={id} hidden={!open}><p className="mt-3 text-lg font-medium">{state ?? "Noch kein Wert"}</p>
-        <p className="mt-1 text-pretty text-soft">{ready ? `Ideal ist ${goalText(f.id, profile)}. ${f.short === null ? "" : Math.abs(shift) < 0.05 ? "Die letzten 30 Tage liegen gleichauf." : shift < 0 ? "Die letzten 30 Tage waren günstiger als dein Schnitt." : "Die letzten 30 Tage waren ungünstiger als dein Schnitt."}${f.id === "vo2max" ? ` ${VO2_NOTE[vo2]}${/[.]$/.test(VO2_NOTE[vo2]) ? "" : "."}` : ""}` : `${m.missing}.`}</p>
+        <p className="mt-1 text-pretty text-soft">{ready ? `Ideal ist ${goalText(f.id, profile)}. ${f.short === null ? "" : Math.abs(shift) < 0.05 ? "Die letzten 30 Tage liegen gleichauf." : shift < 0 ? "Die letzten 30 Tage waren günstiger als dein Schnitt." : "Die letzten 30 Tage waren ungünstiger als dein Schnitt."}${f.id === "vo2max" ? vo2Note(vo2) : ""}` : `${m.missing}.`}</p>
         <button type="button" className="mt-1 -mb-2 flex min-h-11 items-center gap-2 text-sm text-curve caps" onClick={() => go(trend)}>{f.id === "vo2max" ? "Im Profil ändern" : "Trend ansehen"}<MoveRight className="size-5" aria-hidden /></button></div>
     </li>
   );
@@ -145,7 +150,7 @@ function advice(a: BodyAge, p: Profile) {
 }
 
 export function AgeView({ day, days, profile, weights, today, go }: { day: Day; days: Map<DayKey, Day>; profile: Profile; weights: Weights; today: DayKey; go: (to: string) => void }) {
-  const a = weekAge(days, day.key, profile), last = latestWeight(weights), slope = weightTrend(weights, today), mood = moodOf(a), before = weekAge(days, shiftDay(day.key, -7), profile).pace, vo2 = vo2Source(days, a.until, profile), missing = a.age === null || a.delta === null;
+  const a = weekAge(days, day.key, profile), last = latestWeight(weights), slope = weightTrend(weights, today), mood = moodOf(a), before = weekAge(days, shiftDay(day.key, -7), profile).pace, vo2 = vo2Known(days, a.until, profile), missing = a.age === null || a.delta === null;
   const history = missing ? [] : ageSeries(days, day.key, 26, 7, profile), [small, setSmall] = useState(false), orb = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Sobald die große Zahl oben hinausläuft, übernimmt die kleine Kugel.

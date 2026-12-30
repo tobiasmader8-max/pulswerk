@@ -389,6 +389,7 @@ function energy(hr: number, p: Profile): number | null {
 }
 
 export type Day = {
+  /** VO₂max, die der Strap nach einer Aktivität an diesem Tag nennt. */ vo2max: number | null;
   /** Letzte Einzelmessung des Sauerstoffs an diesem Tag, wie Zepp sie groß zeigt. */ oxygen: { time: number; value: number } | null;
   key: DayKey; start: number; end: number; /** Minuten mit gemessenem Puls. */ seen: number; sleep: NightStats | null; /** Wie gleichmäßig die Schlafzeiten sind, in Prozent. */ rhythm: number | null; /** Anteile der Nacht mit niedrigem, mittlerem und hohem Stress, zusammen 100. */ nightStress: Record<StressBand, number> | null; /** Die eigenen Grenzen zu mittel und hoch, von 0 bis 100. */ nightZones: readonly [number, number]; /** Punkte von 0 bis 100 für Dauer und Güte. */ sleepScore: number | null; /** Schlafbedarf in Minuten und wie viel Prozent davon erreicht sind. */ need: number; /** Der Bedarf nach Gründen. */ needs: Need; covered: number | null; /** Erholungswert des Straps zum Vergleich. */ strapScore: number | null; shortfall: number | null; recovery: Recovery | null;
   load: number; strain: number | null; steps: number | null; /** Geschätzter Gesamtverbrauch, am laufenden Tag bis jetzt. */ kcal: number | null; zones: number[]; workouts: { workout: Workout; stats: WorkoutStats }[];
@@ -485,6 +486,7 @@ export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<
   const loads: { key: DayKey; load: number }[] = [], idle = restingEnergy(p);
   for (; key <= today; key = shiftDay(key, 1)) {
     const start = dayStart(key), end = dayStart(key, 1);
+    const latest = (kind: Sample["kind"]) => between(start, Math.min(now, end - 1)).reduce<Day["oxygen"]>((n, s) => (s.kind === kind && s.time >= (n?.time ?? 0) ? { time: s.time, value: s.value } : n), null);
     const base = everyday({ start, end }, data, p, rest);
     const workouts = data.workouts.filter((w) => w.start >= start && w.start < end).map((workout) => ({ workout, stats: workoutStats(workout, data.minutes, p, rest, data.workouts.reduce((n, o) => (o.start >= workout.end ? Math.min(n, o.start) : n), Infinity)) }));
     const load = base.load + workouts.reduce((n, w) => n + w.stats.load, 0);
@@ -502,7 +504,7 @@ export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<
       need, needs, covered: sleep && Math.round((sleep.asleep / need) * 100), strapScore: scores?.get(key) ?? null,
       shortfall: sleep && shortfall([...earlier, sleep], p.sleepGoal),
       recovery: sleep && recovery(sleep, earlier.filter((n) => sleep.night.end - n.night.end < 61 * 86400), p.sleepGoal, yesterday !== null && usual.length >= 7 ? { yesterday, usual: mean(usual)! } : null),
-      oxygen: between(start, Math.min(now, end - 1)).reduce<Day["oxygen"]>((n, s) => (s.kind === "oxygen" && s.time >= (n?.time ?? 0) ? { time: s.time, value: s.value } : n), null),
+      oxygen: latest("oxygen"), vo2max: latest("vo2max")?.value ?? null,
       load, strain: measured ? strainOf(load) : null, steps: base.steps, kcal, seen: base.seen, zones: base.zones.map((z, k) => z + workouts.reduce((n, w) => n + w.stats.zones[k], 0)), workouts,
     });
     // Tage ohne ausreichend Puls sagen nichts über das Übliche aus.

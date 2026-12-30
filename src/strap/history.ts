@@ -4,7 +4,7 @@ import { Emitter } from "./emitter";
 import { Endpoint, type Log, type Session } from "./session";
 
 /** Abruf gespeicherter Werte. Die Steuerung läuft über den Dienst 004b, die Daten kommen auf 0005. */
-export const HistoryType = { MINUTES: 1, WORKOUT: 5, WORKOUT_DETAIL: 6, STRESS: 19, SPO2: 37, TEMPERATURE: 46, BREATH: 56, RESTING: 58, SLEEP: 72, HRV: 73 } as const;
+export const HistoryType = { MINUTES: 1, WORKOUT: 5, WORKOUT_DETAIL: 6, STRESS: 19, SPO2: 37, TEMPERATURE: 46, BREATH: 56, RESTING: 58, EFFECT: 59, SLEEP: 72, HRV: 73 } as const;
 const START = 1, TRANSFER = 2, ACK = 3;
 const OK = 1, FAILED = 4, GAP = 6, BAD_CRC = 8, INFLATE_FAILED = 13, BAD_SIZE = 14;
 const TIMEOUT = 20_000, TRAILING = 300;

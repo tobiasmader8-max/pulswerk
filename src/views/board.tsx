@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Minus, Pencil } from "lucide-react";
+import { Minus, Pencil } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { clock, num } from "../lib/format";
 import { feel } from "../lib/haptics";
@@ -8,6 +8,7 @@ import { adviceFor } from "../lib/rest";
 import { pulseScale, SignalChart, zoneSteps } from "../ui/charts";
 import { Drawer } from "../ui/drawer";
 import { Arrow, button, OpenCard, Stat, STRESS_COLOR } from "../ui/parts";
+import { Reorder } from "../ui/reorder";
 import { Track } from "../ui/sheet";
 import { average } from "../ui/trend";
 import { StressCurve } from "./health";
@@ -78,16 +79,14 @@ export function Board({ chosen, change, ...s }: Source & { /** Fehlt, solange ni
 
 function Customize({ ids, close, save }: { ids: string[]; close: () => void; save: (ids: string[]) => void }) {
   const [list, setList] = useState(ids), [tab, setTab] = useState<Group | "auswahl">("schlaf"), flip = (id: string) => { feel("auswahl"); setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]); };
-  const move = (i: number, by: number) => { const next = [...list]; [next[i], next[i + by]] = [next[i + by], next[i]]; setList(next); feel("auswahl"); };
   const chip = (id: string, text: string) => { const on = list.includes(id); return <button type="button" aria-pressed={on} aria-label={`${titleOf(id)}: ${text}`} className={`min-h-11 rounded-xl px-3.5 text-sm font-medium ${on ? "bg-ink text-ground" : "bg-raised"}`} onClick={() => flip(id)}>{text}</button>; };
-  const small = "grid size-11 place-items-center rounded-xl disabled:opacity-25";
   return (
     <Drawer title="Dashboard anpassen" close={close}
       top={<div className="-mx-4 mt-1 flex gap-6 overflow-x-auto border-b border-line px-4 [scrollbar-width:none]">{([...GROUP_NAMES, ["auswahl", `Reihenfolge (${list.length})`]] as [typeof tab, string][]).map(([id, name]) => <button key={id} type="button" aria-pressed={id === tab} className={`min-h-11 shrink-0 border-b-2 text-xs caps whitespace-nowrap ${id === tab ? "border-ink" : "border-transparent text-soft"}`} onClick={() => setTab(id)}>{name}</button>)}</div>}
       foot={<button type="button" className={`${button} min-h-14 w-full rounded-full border border-ink bg-ground/40`} onClick={() => { save(list); feel("erfolg"); close(); }}>Dashboard speichern</button>}>
-      {tab === "auswahl" ? <ul className="divide-y divide-line">{list.map((id, i) => <li key={id} className="flex min-h-15 items-center gap-1"><span className="min-w-0 flex-1"><span className="block leading-snug font-medium">{titleOf(id)}</span><span className="text-sm text-soft">{{ w: "Wert", g: "Graph", k: "Karte" }[id[0]]}</span></span>
-        <button type="button" className={small} disabled={!i} aria-label={`${titleOf(id)} nach oben`} onClick={() => move(i, -1)}><ArrowUp className="size-5" aria-hidden /></button><button type="button" className={small} disabled={i === list.length - 1} aria-label={`${titleOf(id)} nach unten`} onClick={() => move(i, 1)}><ArrowDown className="size-5" aria-hidden /></button><button type="button" className={`${small} text-warm`} aria-label={`${titleOf(id)} entfernen`} onClick={() => flip(id)}><Minus className="size-5" strokeWidth={3} aria-hidden /></button></li>)}
-        {!list.length && <li className="py-6 text-soft">Noch nichts ausgewählt.</li>}</ul> : (
+      {tab === "auswahl" ? list.length ? <><p className="pt-3 pb-1 text-sm text-soft">Zeile gedrückt halten und an die richtige Stelle ziehen.</p>
+        <Reorder ids={list} name={titleOf} change={setList}>{(id) => <><span className="min-w-0 flex-1 py-2"><span className="block leading-snug font-medium">{titleOf(id)}</span><span className="text-sm text-soft">{{ w: "Wert", g: "Graph", k: "Karte" }[id[0]]}</span></span>
+          <button type="button" className="grid size-11 shrink-0 place-items-center rounded-xl text-warm" aria-label={`${titleOf(id)} entfernen`} onClick={() => flip(id)}><Minus className="size-5" strokeWidth={3} aria-hidden /></button></>}</Reorder></> : <p className="py-6 text-soft">Noch nichts ausgewählt.</p> : (
         <ul className="divide-y divide-line">
           {(GROUPS[tab] as MarkId[]).map((id) => <li key={id} className="flex min-h-15 items-center gap-2 py-2"><span className="min-w-0 flex-1 leading-snug font-medium">{titleOf(`w:${id}`)}</span>{chip(`w:${id}`, "Wert")}{chip(`g:${id}`, "Graph")}</li>)}
           {Object.entries(EXTRAS).filter(([, x]) => x.group === tab).map(([id, x]) => <li key={id} className="flex min-h-15 items-center gap-2 py-2"><span className="min-w-0 flex-1 leading-snug font-medium">{x.name}</span>{chip(`k:${id}`, "Karte")}</li>)}

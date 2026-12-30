@@ -246,7 +246,7 @@ function ProfileForm({ profile: p, setProfile, weights, go }: { weights: Weights
         <Field label="Geschlecht"><select className={input} value={p.sex ?? ""} onChange={(e) => setProfile({ ...p, sex: (e.target.value || null) as Profile["sex"] })}><option value="">Keine Angabe</option><option value="w">Weiblich</option><option value="m">Männlich</option></select></Field>
         <Field label="Schlafziel"><select className={input} value={p.sleepGoal} onChange={(e) => setProfile({ ...p, sleepGoal: Number(e.target.value) })}>{[420, 450, 480, 510, 540].map((m) => <option key={m} value={m}>{span(m)}</option>)}</select></Field>
         <div className="col-span-2"><NumberField label="Höchster Puls" value={p.maxHr} min={120} max={230} note={p.maxHr ? "Gemessener Wert" : `Leer lassen, wenn du ihn nicht kennst. Dann gilt ${maxHr({ ...p, maxHr: null })}.`} onChange={(v) => setProfile({ ...p, maxHr: v })} /></div>
-        <div className="col-span-2"><NumberField label="VO₂max" value={p.vo2max ?? null} min={20} max={90} note="Übernimm den Wert aus Zepp, er ist genauer als die Schätzung hier. Leer lassen, dann nimmt Pulswerk den Wert vom Strap oder schätzt ihn aus dem Puls." onChange={(v) => setProfile({ ...p, vo2max: v })} /></div>
+        <div className="col-span-2"><NumberField label="VO₂max" value={p.vo2max ?? null} min={20} max={90} note="Leer lassen, dann nimmt Pulswerk den Wert vom Strap oder berechnet ihn aus deinen Läufen und Radfahrten. Ein Eintrag hier geht immer vor." onChange={(v) => setProfile({ ...p, vo2max: v })} /></div>
       </div>
     </>
   );

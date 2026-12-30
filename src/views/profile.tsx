@@ -1,3 +1,5 @@
+import { vo2Known } from "../lib/age";
+import { vo2From } from "../lib/vo2max";
 import { Camera, ChevronRight, Flame, Gauge, Mountain, Pencil, Route, Settings, Timer, UserRound, type LucideIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { itemsOf } from "../lib/activities";
@@ -78,10 +80,10 @@ const SEX = { m: "Männlich", w: "Weiblich" };
 export function ProfileView({ days, profile: p, weights, today, demo, go, openDay }: { days: Map<DayKey, Day>; profile: Profile; weights: Weights; today: DayKey; demo: boolean; go: (to: string) => void; /** Zeigt die Belastung eines Tages. */ openDay: (day: DayKey) => void }) {
   const photo = usePhoto(), [error, setError] = useState(""), items = useMemo(() => itemsOf(days), [days]), sports = useMemo(() => recordsOf(items), [items]), top = useMemo(() => topStrain(days.values()), [days]);
   const rhr = useMemo(() => { const v = [...days.values()].filter((d) => d.key > shiftDay(today, -30)).flatMap((d) => d.sleep?.rhr ?? []); return v.length ? median(v) : null; }, [days, today]);
-  const kg = latestWeight(weights)?.kg ?? p.weight, vo2 = p.vo2max ?? items.find((i) => i.workout.vo2max)?.workout.vo2max ?? null, peak = useMemo(() => items.reduce<{ v: number; id: string } | null>((a, i) => (i.stats.peak !== null && (!a || i.stats.peak > a.v) ? { v: i.stats.peak, id: i.workout.id } : a), null), [items]);
+  const kg = latestWeight(weights)?.kg ?? p.weight, vo2 = useMemo(() => vo2Known(days, today, p)[0], [days, today, p]), peak = useMemo(() => items.reduce<{ v: number; id: string } | null>((a, i) => (i.stats.peak !== null && (!a || i.stats.peak > a.v) ? { v: i.stats.peak, id: i.workout.id } : a), null), [items]);
   const pick = (file?: File) => { if (!file) return; setError(""); takePhoto(file).catch(() => setError("Dieses Bild ließ sich nicht übernehmen. Versuche ein anderes.")); };
   const person: [string, string, string?][] = [["Alter", p.age === null ? "–" : num(p.age), "Jahre"], ["Geschlecht", p.sex ? SEX[p.sex] : "–"], ["Gewicht", kg ? num(kg, kg % 1 ? 1 : 0) : "–", "kg"]];
-  const heart: [string, string, string][] = [["Höchstpuls", num(maxHr(p)), p.maxHr ? "gemessen" : "geschätzt"], ["Ruhepuls", rhr === null ? "–" : num(rhr), "Schnitt 30 Tage"], ["VO₂max", vo2 ? num(vo2) : "–", "ml/kg/min"]];
+  const heart: [string, string, string][] = [["Höchstpuls", num(maxHr(p)), p.maxHr ? "gemessen" : "geschätzt"], ["Ruhepuls", rhr === null ? "–" : num(rhr), "Schnitt 30 Tage"], ["VO₂max", vo2 ? num(vo2.value) : "–", vo2 ? vo2From(vo2) : "ml/kg/min"]];
   return (
     <>
       <h1 className="sr-only">Mein Profil</h1>

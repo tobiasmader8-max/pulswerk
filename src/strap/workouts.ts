@@ -53,6 +53,12 @@ export function parseSummary({ data, time }: Block): Summary | null {
   return { start: m.sub(2)?.ints.get(1) || time, type, total, active: times?.ints.get(2) || null, kcal: m.sub(16)?.ints.get(1) || null, distance: Math.round(m.sub(4)?.floats.get(1) ?? 0) || null, zones, vo2max };
 }
 
+/** Trainingseffekt nach einer Aktivität. Feld 21 ist die letzte gültige VO₂max, die auch Zepp zeigt, Feld 7 die aus genau dieser Einheit. */
+export function parseEffect({ data, time }: Block): { time: number; vo2max: number | null } {
+  const m = new Proto(data), ok = (v?: number) => (v !== undefined && v >= 20 && v <= 90 ? Math.round(v * 10) / 10 : null), end = m.ints.get(26);
+  return { time: end && Math.abs(end - time) < 2 * 86400 ? end : time, vo2max: ok(m.ints.get(21)) ?? ok(m.floats.get(7)) };
+}
+
 /** Puls etwa jede Sekunde. Der Strap misst nach dem Ende noch einige Minuten weiter. */
 export function parsePulse({ data }: Block, start: number, end: number): [number, number][] {
   const r = new Reader(data), out: [number, number][] = [];
