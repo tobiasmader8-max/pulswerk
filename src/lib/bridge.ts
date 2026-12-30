@@ -1,0 +1,61 @@
+import type { Day } from "./metrics";
+import { dayKey, dayStart } from "./model";
+import { nameOf } from "./sports";
+
+/** Verbindung zu Tagwaage, dem Kalorientagebuch. Die Aktivitäten gehen verschlüsselt über einen Zwischenspeicher, denn auf dem iPhone kommen die beiden Apps nicht an die Daten der anderen. */
+export const BRIDGE = "https://training-bruecke.netlify.app/v1/";
+const PLACE = "pulswerk.tagwaage", DAYS = 30, MOST = 150;
+export type Link = { code: string; /** Ab hier zählen Aktivitäten, frühere Tage bleiben in Tagwaage unverändert. */ since: number; walks: boolean; /** Fingerabdruck des letzten Pakets. */ sent?: string; at?: number };
+export type Training = { id: string; /** Sekunden */ start: number; name: string; sport: string; minutes: number; /** Gesamtverbrauch, den Ruheanteil zieht Tagwaage ab. */ kcal: number; /** Aus gemessenen Watt. */ power?: true };
+
+export const loadLink = (): Link | null => { try { return JSON.parse(localStorage.getItem(PLACE) ?? "null") as Link | null; } catch { return null; } };
+const save = (l: Link | null) => { if (l) localStorage.setItem(PLACE, JSON.stringify(l)); else localStorage.removeItem(PLACE); };
+
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+const digest = (text: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+/** Aus dem Code entstehen getrennt die Adresse und der Schlüssel. Der Dienst sieht nur die Adresse. */
+export const addressOf = async (code: string) => hex(await digest(`bruecke adresse ${code}`));
+const keyOf = async (code: string) => crypto.subtle.importKey("raw", await digest(`bruecke schluessel ${code}`), "AES-GCM", false, ["encrypt"]);
+export async function seal(code: string, text: string) {
+  const iv = crypto.getRandomValues(new Uint8Array(12)), body = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await keyOf(code), new TextEncoder().encode(text)), out = new Uint8Array(12 + body.byteLength);
+  out.set(iv); out.set(new Uint8Array(body), 12);
+  return out;
+}
+
+export function trainingsOf(days: Iterable<Day>, link: Pick<Link, "since" | "walks">, now = Date.now() / 1000): Training[] {
+  const from = Math.max(link.since, now - DAYS * 86400);
+  return [...days].flatMap((d) => d.workouts).filter(({ workout: w, stats: s }) => w.start >= from && s.kcal !== null && s.active >= 60 && (link.walks || w.sport !== "walk"))
+    .map(({ workout: w, stats: s }) => ({ id: w.id, start: Math.round(w.start), name: nameOf(w), sport: w.sport, minutes: Math.round(s.active / 60), kcal: Math.round(s.kcal!), ...(s.ride?.kcal != null && !w.strap && { power: true as const }) }))
+    .sort((a, b) => a.start - b.start).slice(-MOST);
+}
+
+let last: Promise<unknown> = Promise.resolve();
+/** Schickt nur, wenn sich etwas geändert hat. Nacheinander, damit nie ein älteres Paket ein neueres ersetzt. */
+export function send(days: Iterable<Day>): Promise<void> {
+  const job = last.catch(() => {}).then(async () => {
+    const link = loadLink();
+    if (!link) return;
+    const text = JSON.stringify({ v: 1, trainings: trainingsOf(days, link) }), print = hex(await digest(text));
+    if (print === link.sent) return;
+    const r = await fetch(BRIDGE + (await addressOf(link.code)), { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: await seal(link.code, text), signal: AbortSignal.timeout(15_000) });
+    if (!r.ok) throw new Error(`Zwischenspeicher antwortet mit ${r.status}`);
+    const now = loadLink();
+    if (now?.code === link.code) save({ ...now, sent: print, at: Date.now() / 1000 });
+  });
+  last = job;
+  return job;
+}
+
+export async function connect(days: Iterable<Day>): Promise<Link> {
+  const code = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18)))).replace(/\+/g, "-").replace(/\//g, "_");
+  save({ code, since: dayStart(dayKey(Date.now() / 1000)), walks: false });
+  try { await send(days); } catch (e) { save(null); throw e; }
+  return loadLink()!;
+}
+export const setWalks = (walks: boolean) => { const l = loadLink(); if (l) save({ ...l, walks }); return loadLink(); };
+/** Löscht auch das Paket im Zwischenspeicher. */
+export async function cut() {
+  const link = loadLink();
+  save(null);
+  if (link) await last.catch(() => {}).then(async () => fetch(BRIDGE + (await addressOf(link.code)), { method: "DELETE", signal: AbortSignal.timeout(15_000) }));
+}

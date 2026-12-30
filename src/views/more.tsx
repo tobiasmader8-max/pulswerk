@@ -19,6 +19,7 @@ import { TileEditor } from "./tiles";
 import type { Step, StepId, useStrap } from "../use-strap";
 import type { AppSettings } from "../lib/notices";
 import { AppSection } from "./app-settings";
+import { BridgeSection } from "./bridge";
 import { ZoneSettings } from "./zones";
 
 const BLUEFY = "https://apps.apple.com/de/app/id1492822055";
@@ -248,7 +249,7 @@ function ProfileForm({ profile: p, setProfile }: { profile: Profile; setProfile:
 
 type Pending = { backup: Backup; fresh: Awaited<ReturnType<typeof compareBackup>>; profile: boolean };
 const many = (n: number, one: string, more: string) => `${num(n)} ${n === 1 ? one : more}`;
-function DataTools({ app, setApp, days, reload, profile, setProfile }: Props) {
+function DataTools({ app, setApp, demo, days, reload, profile, setProfile }: Props) {
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null), [pending, setPending] = useState<Pending | null>(null);
   const save = async () => {
     try { if (await handOver(new File([await exportAll(profile)], `pulswerk-${dayKey(Date.now() / 1000)}.json`, { type: "application/json" }))) { setApp({ ...app, backup: Date.now() / 1000 }); setNote({ text: "Sicherung erstellt." }); } }
@@ -287,7 +288,8 @@ function DataTools({ app, setApp, days, reload, profile, setProfile }: Props) {
       {note && <p role={note.bad ? "alert" : "status"} className={`mt-3 ${note.bad ? "text-bad" : "text-soft"}`}>{note.text}</p>}
       </Section>
       <Section title="Tabelle"><p className="mb-3 text-soft">Alle Tageswerte als CSV-Datei für Excel oder Numbers. Sie enthält deine Messwerte im Klartext.</p><button type="button" className={secondary} onClick={() => void table()}>Tabelle erstellen</button></Section>
-      <Section title="Was dein Gerät verlässt"><p className="text-soft">Zwei Dinge gehen nach außen: Fragen an den Coach schicken Tageswerte an Groq, wenn du ihn einschaltest. Satellitenkarten lädt Esri und sieht dabei, welchen Ausschnitt du ansiehst.</p></Section>
+      <BridgeSection days={days} demo={demo} />
+      <Section title="Was dein Gerät verlässt"><p className="text-soft">Drei Dinge gehen nach außen: Fragen an den Coach schicken Tageswerte an Groq, wenn du ihn einschaltest. Satellitenkarten lädt Esri und sieht dabei, welchen Ausschnitt du ansiehst. Verbindest du Tagwaage, liegen deine Aktivitäten der letzten 30 Tage verschlüsselt in einem Zwischenspeicher bei Netlify. Lesen können sie nur deine beiden Apps.</p></Section>
     </>
   );
 }

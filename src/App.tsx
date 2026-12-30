@@ -15,6 +15,7 @@ import { activeSeconds, clearDraft, loadDraft, recorder, toWorkout, useRecording
 import { switchReadings } from "./lib/readings";
 import { endSearch } from "./lib/search";
 import { sportOf, SPORTS } from "./lib/sports";
+import { send } from "./lib/bridge";
 import { syncAll } from "./lib/sync";
 import { feel } from "./lib/haptics";
 import { loadApp, loadSeen, notices, saveApp, saveSeen } from "./lib/notices";
@@ -162,6 +163,12 @@ export function App() {
   }, [measured, invented, notes, data]);
   // `today` gehört dazu: Um Mitternacht beginnt ein neuer Tag.
   const days = useMemo(() => (measured && today ? buildDays(measured, profile) : new Map<DayKey, Day>()), [measured, profile, today]);
+  // Kurz gewartet, weil nach einem Abruf mehreres nacheinander neu rechnet. Ohne Kopplung passiert nichts.
+  useEffect(() => {
+    if (demo || !data) return;
+    const t = setTimeout(() => void send(days.values()).catch((e) => write(`Tagwaage nicht erreicht: ${String(e)}`)), 1500);
+    return () => clearTimeout(t);
+  }, [days, demo, data, write]);
   const empty = !!shown && !shown.nights.length && !shown.workouts.length && !shown.minutes.chunks.size;
   const changeProfile = (p: typeof profile) => { setProfile(p); saveProfile(p); };
   const setDemo = (v: boolean) => { newChat(); switchReadings(v); setNotes({}); setDemoState(v); setDay(today); try { localStorage.setItem(DEMO, v ? "1" : "0"); } catch { /* gilt nur jetzt */ } };
