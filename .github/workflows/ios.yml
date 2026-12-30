@@ -110,6 +110,11 @@ jobs:
           osascript -e 'tell application "System Events" to keystroke "h" using {command down, shift down}' || true
           sleep 3
           xcrun simctl io "$SIM" screenshot bilder/13.png
+          xcrun simctl launch "$SIM" de.pulswerk.app
+          sleep 60
+          xcrun simctl io "$SIM" screenshot bilder/15.png
+          sleep 45
+          xcrun simctl io "$SIM" screenshot bilder/16.png
           xcrun simctl spawn "$SIM" launchctl list | grep de.pulswerk.app
       - uses: actions/upload-artifact@v4
         if: always()
