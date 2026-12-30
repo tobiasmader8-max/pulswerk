@@ -59,7 +59,7 @@ export function JournalView({ from: first, today, days, data, tracked = FIRST, d
       {open.length > 0 && tags && <button type="button" className="mt-4 min-h-11 w-full text-sm text-soft underline underline-offset-4" onClick={() => void put((old) => open.reduce((t, b) => withAnswer(t, b.id, false), old ?? ["!"]))}>{open.length === 1 ? "Offene Frage" : `Alle ${open.length} offenen`} mit Nein beantworten</button>}
       {tags && <div className="mt-1 text-center"><Confirm key={day} className={`${quiet} text-sm`} label="Eintrag löschen" question={`Deinen Eintrag vom ${date} löschen? Deine Antworten sind dann weg.`} yes="Löschen" run={() => { focusTitle(); void put(() => null); }} /></div>}
       {failed && <p role="alert" className="mt-3 text-bad">Der Eintrag ließ sich nicht speichern.</p>}
-      <div className="over-bar sticky bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-5 mt-5"><button type="button" className={`${button} min-h-14 w-full rounded-full bg-ink text-ground shadow-lg shadow-ground/60`} onClick={() => void finish()}>Tagebuch speichern</button></div>
+      <div className="mt-6"><button type="button" className={`${button} min-h-14 w-full rounded-full bg-ink text-ground`} onClick={() => void finish()}>Tagebuch speichern</button></div>
       {choosing && <Choose key="wahl" tracked={tracked} close={close} choose={choose} />}
       {saved && <Drawer title="Gespeichert" close={() => setSaved(false)}><Found tags={all ?? []} days={days} journal={journalOf(data)} today={today} all={() => { setSaved(false); go("einfluss"); }} /></Drawer>}
     </>

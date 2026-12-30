@@ -41,7 +41,6 @@ body { min-height: 100dvh; @apply relative z-0 bg-ground font-sans text-base tex
 h1:focus { outline: none; }
 /* Kopfzeile und feste Leiste verdecken nichts, was gerade den Fokus hat. */
 html { scroll-padding: calc(1rem + env(safe-area-inset-top)) 0 calc(8rem + env(safe-area-inset-bottom)); }
-html:has(.over-bar) { scroll-padding-bottom: calc(11.5rem + env(safe-area-inset-bottom)); }
 h1, h2, h3 { text-wrap: balance; }
 button { cursor: pointer; }
 /* Zeichen geben nie nach, auch wenn daneben der Platz knapp wird. */
