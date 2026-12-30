@@ -133,6 +133,19 @@ describe("Abgleich zwischen Geräten", () => {
     expect([b.loadCloud(), (await b.loadData()).workouts.length, blobs.size]).toEqual([null, 1, 0]);
   });
 
+  it("löscht auch mitten in einem laufenden Abgleich vollständig und ohne Fehlermeldung", async () => {
+    const a = await device();
+    await a.join(null); await a.saveWorkout(workout({}));
+    const going = a.sync(), gone = a.leaveCloud(true);
+    await expect(Promise.all([going, gone])).resolves.toBeDefined();
+    expect([blobs.size, a.loadCloud()]).toEqual([0, null]);
+    // Ohne Netz bleibt der Abgleich an, sonst lägen die Daten unbemerkt weiter dort.
+    const code = await a.join(null);
+    vi.stubGlobal("fetch", async () => { throw new TypeError("weg"); });
+    await expect(a.leaveCloud(true)).rejects.toThrow("weg");
+    expect(a.loadCloud()?.code).toBe(code);
+  });
+
   it("nimmt nach einem Abbruch beim nächsten Mal alles mit", async () => {
     const a = await device();
     await a.saveWorkout(workout({}));

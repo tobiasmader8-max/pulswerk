@@ -234,7 +234,12 @@ export function syncCloud(applied: Applied): Promise<void> {
         let ok = false;
         for (let i = 0; i < 4 && !ok; i++) ok = await round(cloud.code, applied);
         if (!ok) throw new Error("Ein anderes Gerät schreibt gerade");
-      } catch (e) { if (e instanceof Gone && loadCloud()?.code === cloud.code) await forget(); throw e; }
+      } catch (e) {
+        // Inzwischen hier ausgeschaltet, dann ist es kein Fehler.
+        if (loadCloud()?.code !== cloud.code) return;
+        if (e instanceof Gone) await forget();
+        throw e;
+      }
       if (loadCloud()?.code === cloud.code) save({ ...cloud, at: Date.now() / 1000 });
     } while (again);
   };
@@ -255,8 +260,9 @@ export async function joinCloud(password: string | null, applied: Applied) {
 /** Schaltet den Abgleich hier aus. Mit `wipe` verschwinden auch die Daten im Netz. */
 export async function leaveCloud(wipe: boolean) {
   const cloud = loadCloud();
-  if (cloud && wipe) await ask(await spaceOf(cloud.code), "DELETE");
-  await forget();
+  // Erst aus, dann den laufenden Abgleich abwarten: So legt er nach dem Löschen nichts mehr ab.
+  save(null);
   await running?.catch(() => {});
-  if (!loadCloud()) await forget();
+  if (cloud && wipe) try { await ask(await spaceOf(cloud.code), "DELETE"); } catch (e) { save(cloud); throw e; }
+  await forget();
 }
