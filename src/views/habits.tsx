@@ -1,4 +1,3 @@
-import { ArrowDown, ArrowUp } from "lucide-react";
 import { hours, num } from "../lib/format";
 import { useMemo } from "react";
 import { allEffects, effects, HABIT_DAYS, type Effect } from "../lib/habits";
@@ -34,14 +33,16 @@ export function InfluenceCard({ days, data, until, go }: { days: Map<DayKey, Day
   return <Card className="mt-3" title="Was deine Erholung bewegt" onClick={() => go("einfluss")}>{list.length ? <><ul className="space-y-5">{list.slice(0, 3).map((e) => <EffectRow key={e.id} e={e} more={false} />)}</ul><p className="mt-4 text-sm text-soft">Unterschied am Morgen danach, verglichen mit Tagen ohne.</p></> : <p className="text-soft">Noch kein eindeutiger Zusammenhang. Sieh dir an, was Pulswerk schon vergleicht.</p>}</Card>;
 }
 
-/** Was gestern zutraf. Farbig ist nur, was bei dieser Person bisher deutlich mit der Erholung zusammenhing. */
+/** Was allgemein als günstig oder ungünstig für die Nacht gilt, solange eigene Vergleiche fehlen. */
+const COMMON: Record<string, 1 | -1> = { alkohol: -1, koffein: -1, essen: -1, bildschirm: -1, krank: -1, stress: -1, kurz: -1, bett: -1, spaet: -1, hart: -1, belastung: -1, ruhetag: 1, gedehnt: 1, lesen: 1 };
+/** Was gestern zutraf und in welche Richtung es wirkt. Eine Zahl gibt es nur, wo der Einfluss bei dieser Person deutlich ist. */
 export function YesterdayCard({ days, data, until, go }: { days: Map<DayKey, Day>; data: Data; until: DayKey; go: (to: string) => void }) {
   const list = useMemo(() => allEffects(days, data, until).filter((e) => e.applied).slice(0, 6), [days, data, until]);
   return (
-    <Card className="mt-3" title="Verhalten am Tag davor" onClick={() => go("einfluss")}>
-      <p className="text-soft text-pretty">{!list.length ? "Vom Tag davor ist noch nichts bekannt. Ein Eintrag im Tagebuch hilft." : list.some((e) => e.clear) ? "Farbig ist, was deine Erholung am Morgen danach bisher deutlich verändert hat." : "Nichts davon hat deine Erholung bisher deutlich verändert."}</p>
-      {list.length > 0 && <ul className="mt-3 flex flex-wrap gap-2">{list.map((e) => { const way = e.clear ? Math.sign(e.diff!.recovery!) : 0, Icon = way > 0 ? ArrowUp : way < 0 ? ArrowDown : null; return (
-        <li key={e.id} className={`flex min-h-9 items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium ${way > 0 ? "bg-gut/20 text-gut" : way < 0 ? "bg-warm/20 text-warm" : "bg-raised"}`}>{Icon ? <Icon className="size-4 shrink-0" strokeWidth={2.75} aria-hidden /> : <span className="size-2 shrink-0 rounded-full bg-ink" aria-hidden />}{e.name.replace(/ \(.*\)$/, "")}{way !== 0 && <span className="tabular-nums">{way > 0 ? "+" : "−"}{Math.abs(Math.round(e.diff!.recovery!))}</span>}</li>
+    <Card className="mt-3" title="Einblicke in dein Verhalten" onClick={() => go("einfluss")}>
+      <p className="text-soft text-pretty">{!list.length ? "Vom Tag davor ist noch nichts bekannt. Ein Eintrag im Tagebuch hilft." : `Das kann deine Erholung heute beeinflusst haben.${list.some((e) => e.clear) ? " Mit Zahl ist es bei dir klar gemessen." : ""}`}</p>
+      {list.length > 0 && <ul className="mt-3 flex flex-wrap gap-2">{list.map((e) => { const own = e.diff?.recovery ?? null, way = own === null ? COMMON[e.id] ?? 0 : Math.abs(own) >= 1 ? Math.sign(own) : 0; return (
+        <li key={e.id} className={`flex min-h-9 items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium ${way > 0 ? "bg-gut/20 text-gut" : way < 0 ? "bg-warm/20 text-warm" : "bg-raised"}`}>{way ? <><span className="text-[0.7em]" aria-hidden>{way > 0 ? "▲" : "▼"}</span><span className="sr-only">{way > 0 ? "eher günstig:" : "eher ungünstig:"}</span></> : <span className="size-2 shrink-0 rounded-full bg-ink" aria-hidden />}{e.name.replace(/ \(.*\)$/, "")}{e.clear && <span className="tabular-nums">{way > 0 ? "+" : "−"}{Math.abs(Math.round(e.diff!.recovery!))}</span>}</li>
       ); })}</ul>}
     </Card>
   );

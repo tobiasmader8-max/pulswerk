@@ -63,10 +63,11 @@ type Common = { height?: number; label: string; format: (v: number) => string; /
 const short = (format: (v: number) => string) => (v: number) => format(v).replace(/ .*/, "");
 /** Für Vorleseprogramme: Das Bild selbst sagt ihnen nichts. */
 const summary = (label: string, values: number[], format: (v: number) => string) => (values.length ? `${label}. Niedrigster Wert ${format(values.reduce((a, b) => Math.min(a, b)))}, höchster ${format(values.reduce((a, b) => Math.max(a, b)))}, im Schnitt ${format(values.reduce((a, b) => a + b, 0) / values.length)}.` : label);
+/** Die Werte in Worten. Zu sehen erst, wenn man mit der Tastatur hinkommt, sonst nur für Vorleseprogramme. */
 export function Table({ rows }: { rows: { key: string; label: string; text: string }[] }) {
   const [open, setOpen] = useState(false);
   return (
-    <details className="mt-1 text-sm text-soft" onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details className="mt-1 text-sm text-soft not-focus-within:sr-only" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="inline-flex min-h-11 cursor-pointer items-center underline underline-offset-4">Werte als Tabelle</summary>
       {open && <table className="w-full tabular-nums"><tbody>{rows.map((r) => <tr key={r.key} className="border-t border-line"><th scope="row" className="py-1.5 text-left font-normal">{r.label}</th><td className="text-right text-ink">{r.text}</td></tr>)}</tbody></table>}
     </details>
@@ -199,11 +200,12 @@ export const pulseScale = (points: Signal) => { const top = points.reduce((m, [,
  * Große Messkurve über einen Zeitraum. `edges` sind gestrichelte Zeitpunkte, zwischen `solid` ist die Kurve kräftig und gefüllt.
  * `chosen` hebt einen Teil hervor, `spans` hinterlegt Zeiten, `band` einen Wertebereich.
  */
-export function SignalChart({ from, to, points, scale, color, label, idle, format, edges, solid, spans = [], band, chosen, hoursAt, steps: colors, span = 1 }: {
+export function SignalChart({ from, to, points, scale, color, label, idle, format, edges, solid, spans = [], band, chosen, hoursAt, steps: colors, span = 1, asleep }: {
+    /** Schlafzeit: hinterlegt, mit Mond darüber. Die Achse bekommt dann Linien und Uhrzeiten. */ asleep?: [number, number];
   from: number; to: number; points: Signal; scale?: number[]; color: string; label: string; idle: ReactNode; format: (v: number) => string;
   edges: { time: number; text?: string }[]; solid?: [number, number]; spans?: { start: number; end: number; color: string }[]; band?: readonly [number, number]; chosen?: { color: string; match: (time: number, value: number) => boolean }; hoursAt?: number[]; /** Farbe der Kurve nach Höhe des Werts. */ steps?: [number, string][]; /** So viel zeigt die Achse mindestens, damit kleines Rauschen klein aussieht. */ span?: number;
 }) {
-  const [ref, width] = useWidth(), id = useId(), height = 250, top = 8, h = height - top - 28, left = 34, plot = Math.max(1, width - left), count = Math.max(1, Math.round((to - from) / 60)), [at, touch] = usePick(count, left, plot);
+  const [ref, width] = useWidth(), id = useId(), height = asleep ? 280 : 290, top = asleep ? 34 : 8, h = height - top - 28, left = 34, plot = Math.max(1, width - left - (asleep ? 5 : 0)), count = Math.max(1, Math.round((to - from) / 60)), [at, touch] = usePick(count, left, plot);
   const values = points.map((p) => p[1]), least = values.reduce((a, b) => Math.min(a, b), Infinity), most = values.reduce((a, b) => Math.max(a, b), -Infinity), pad = Math.max((most - least) * 0.12, (span - most + least) / 2);
   const [min, max] = scale ? [scale[0], scale.at(-1)!] : [least - pad, most + pad], ticks = scale ?? niceTicks(min, max);
   const x = (t: number) => left + ((t - from) / (to - from)) * plot, y = (v: number) => top + h - ((Math.max(min, Math.min(max, v)) - min) / (max - min)) * h;
@@ -234,13 +236,20 @@ export function SignalChart({ from, to, points, scale, color, label, idle, forma
           <svg width={width} height={height} role="img" aria-label={summary(label, values, format)} {...touch}>
             <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={color} stopOpacity={0.32} /><stop offset="1" stopColor={color} stopOpacity={0} /></linearGradient>
               {colors && <linearGradient id={`${id}-s`} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={top + h} y2={top}>{colors.map(([v, c], i) => <stop key={i} offset={Math.max(0, Math.min(1, (v - min) / (max - min)))} stopColor={c} />)}</linearGradient>}</defs>
-            {ticks.map((t) => <text key={t} x={26} y={y(t) + 5} textAnchor="end" className="figure fill-soft text-sm">{t.toLocaleString("de-DE")}</text>)}
+            {asleep && <>
+              {ticks.map((t) => <line key={t} x1={left} x2={width} y1={y(t)} y2={y(t)} stroke="var(--color-line)" />)}
+              <rect x={x(asleep[0])} width={x(asleep[1]) - x(asleep[0])} y={top} height={h} fill={color} opacity={0.12} /><line x1={x(asleep[0])} x2={x(asleep[1])} y1={top} y2={top} stroke={color} strokeWidth={2} />
+              <path transform={`translate(${(x(asleep[0]) + x(asleep[1])) / 2 - 9} 6)`} d="M18 11.2A8.5 8.5 0 1 1 7.6 1a7 7 0 0 0 10.4 10.2z" fill="#fff" />
+              <text x={left} y={height - 5} className="fill-soft text-sm tabular-nums">{clock(from)}</text>
+              {Array.from({ length: Math.ceil((to - from) / 3600) }, (_, i) => (Math.ceil(from / 3600) + i) * 3600).filter((t) => t < to && new Date(t * 1000).getHours() % 3 === 0 && x(t) > left + 60 && x(t) < width - 62).map((t) => <g key={t}><line x1={x(t)} x2={x(t)} y1={top} y2={top + h} stroke="var(--color-line)" /><text x={x(t)} y={height - 5} textAnchor="middle" className="fill-soft text-sm tabular-nums">{clock(t)}</text></g>)}
+            </>}
+            {ticks.map((t) => <text key={t} x={26} y={y(t) + 5} textAnchor="end" className="figure fill-soft text-sm">{t.toLocaleString("de-DE", asleep && { minimumFractionDigits: 1 })}</text>)}
             {spans.map((s) => <rect key={s.start} x={x(s.start)} width={Math.max(1.5, x(s.end) - x(s.start))} y={top} height={h} fill={s.color} opacity={0.16} />)}
             {band && <rect x={left} width={plot} y={y(band[1])} height={Math.max(0, y(band[0]) - y(band[1]))} fill={chosen?.color ?? color} opacity={0.16} />}
-            <path d={line((t) => t >= a && t <= b, true)} fill={`url(#${id})`} />
+            {!asleep && <path d={line((t) => t >= a && t <= b, true)} fill={`url(#${id})`} />}
             <g fill="none" stroke={colors ? `url(#${id}-s)` : color} strokeWidth={1.5} strokeLinejoin="round"><path d={line((t) => t <= a)} opacity={0.4} /><path d={line((t) => t >= b)} opacity={0.4} /><path d={line((t) => t >= a && t <= b)} opacity={chosen ? 0.45 : 1} /></g>
             {chosen && <path d={line(chosen.match)} fill="none" stroke={chosen.color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />}
-            {edges.map(({ time: t, text }, i) => <g key={t}><line x1={x(t)} x2={x(t)} y1={top} y2={top + h} stroke="#fff" strokeOpacity={0.8} strokeWidth={1.5} strokeDasharray="5 4" /><circle cx={x(t)} cy={top + h} r={4} fill="#fff" />{text && <text x={x(t) + (i ? 4 : -4)} y={height - 4} textAnchor={i ? "end" : "start"} className="figure fill-ink text-base">{text}</text>}</g>)}
+            {edges.map(({ time: t, text }, i) => <g key={t}><line x1={x(t)} x2={x(t)} y1={top} y2={top + h} stroke="#fff" strokeOpacity={0.8} strokeWidth={1.5} strokeDasharray="5 4" /><circle cx={x(t)} cy={top + h} r={4} fill="#fff" />{text && <text x={x(t) + (i || asleep ? 4 : -4)} y={height - 4} textAnchor={i || asleep ? "end" : "start"} className="figure fill-ink text-base">{text}</text>}</g>)}
             {hoursAt?.map((t, i) => (plot > 260 || i % 2 === 0) && <text key={t} x={x(t)} y={height - 4} textAnchor={i === 0 ? "start" : i === hoursAt.length - 1 ? "end" : "middle"} className="figure fill-soft text-sm">{i === hoursAt.length - 1 ? "24:00" : clock(t)}</text>)}
             {time !== null && <line x1={x(near?.[0] ?? time)} x2={x(near?.[0] ?? time)} y1={top} y2={top + h} stroke="var(--color-soft)" />}
             {near && <circle cx={x(near[0])} cy={y(near[1])} r={5} fill={color} stroke="var(--color-ground)" strokeWidth={2} />}

@@ -11,6 +11,12 @@ import { primary, quiet, secondary } from "../ui/parts";
 /** Zum Nachhaken, falls die Antwort keine eigenen Vorschläge mitbringt. */
 const MORE = ["Was heißt das für heute?", "Welche Zahlen stützen das?", "Was soll ich als Erstes ändern?"];
 
+/** Der erste Satz trägt die Aussage, der Rest erklärt sie. */
+function Lead({ text }: { text: string }) {
+  const [, first, rest] = /^(.{20,}?[.!?])\s+(?=[A-ZÄÖÜ])(.*)$/s.exec(text) ?? [null, text, ""];
+  return <><p className="text-xl leading-snug font-semibold">{first}</p>{rest && <p>{rest}</p>}</>;
+}
+
 /** Das Gespräch samt Vorschlägen zum Antippen unter der letzten Antwort. */
 export function Turns({ facts, send }: { facts: () => string; send: (question: string) => void }) {
   const { turns, busy } = useCoach(), last = turns.at(-1), next = last?.next?.length ? last.next : MORE.filter((q) => !turns.some((t) => t.text === q));
@@ -19,7 +25,7 @@ export function Turns({ facts, send }: { facts: () => string; send: (question: s
       <ol className="mt-3 space-y-5" aria-live="polite" aria-busy={busy}>
         {turns.map((t, i) => t.who === "du"
           ? <li key={i} className="ml-10 w-fit max-w-full justify-self-end rounded-2xl bg-raised px-4 py-3 wrap-anywhere whitespace-pre-wrap">{t.text}</li>
-          : <li key={i} className="space-y-3 text-lg leading-relaxed text-pretty wrap-anywhere select-text">{blocksOf(t.text).map((b, n) => ("list" in b ? <ul key={n} className="list-disc space-y-1.5 pl-5 marker:text-soft">{b.list.map((x, m) => <li key={m}>{x}</li>)}</ul> : <p key={n}>{b.text}</p>))}{!t.text && !t.note && <p className="text-soft">Schaut sich deine Werte an …</p>}{t.note && <p className="text-base text-soft">{t.note}</p>}{t.failed && !busy && i === turns.length - 1 && <button type="button" className={secondary} onClick={() => askAgain(facts)}>Erneut fragen</button>}</li>)}
+          : <li key={i} className="space-y-3 text-lg leading-relaxed text-pretty wrap-anywhere select-text">{blocksOf(t.text).map((b, n) => ("list" in b ? <ul key={n} className="list-disc space-y-1.5 pl-5 marker:text-soft">{b.list.map((x, m) => <li key={m}>{x}</li>)}</ul> : n === 0 ? <Lead key={n} text={b.text} /> : <p key={n}>{b.text}</p>))}{!t.text && !t.note && <p className="text-soft">Schaut sich deine Werte an …</p>}{t.note && <p className="text-base text-soft">{t.note}</p>}{t.failed && !busy && i === turns.length - 1 && <button type="button" className={secondary} onClick={() => askAgain(facts)}>Erneut fragen</button>}</li>)}
       </ol>
       {!busy && last?.who === "coach" && !last.failed && next.length > 0 && <ul className="mt-5 flex flex-wrap gap-2" aria-label="Vorschläge">{next.map((q) => <li key={q}><button type="button" className="min-h-11 rounded-2xl bg-ink px-4 py-2 text-left font-medium text-ground active:opacity-80" onClick={() => send(q)}>{q}</button></li>)}</ul>}
     </>
