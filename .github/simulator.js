@@ -1,35 +1,21 @@
-// Fehlersuche: Warum bleibt das Fenster „Was machst du?“ im Simulator unsichtbar? Nie in der ausgelieferten App.
+// Nur für die Bilder aus dem Simulator, nie in der ausgelieferten App.
 localStorage.setItem("pulswerk.beispiel", "1");
 localStorage.setItem("pulswerk.gesten", "1");
-const cases = [
-  ["1 wie ausgeliefert", ""],
-  ["2 body ohne Mindesthöhe", "body{min-height:0!important}"],
-  ["3 Verlauf fest 60rem", "body::before{height:60rem!important}"],
-  ["4 beides wie früher", "body{min-height:0!important}body::before{height:60rem!important}"],
-  ["5 ohne Schleier", "body::after{animation:none!important}"],
-  ["6 Seite nicht gesperrt", "html{overflow:visible!important}"],
-  ["7 ohne Glas", ".drawer{-apple-visual-effect:none!important;background:#1d2529!important}"],
-  ["8 ohne Animation", ".drawer,.drawer::backdrop{animation:none!important}"],
-  ["9 wie ausgeliefert", ""],
-];
-let frames = 0;
-const count = () => { frames++; requestAnimationFrame(count); };
-requestAnimationFrame(count);
-addEventListener("load", () => setTimeout(() => {
-  const css = document.head.appendChild(document.createElement("style"));
-  const box = Object.assign(document.createElement("pre"), { style: "position:fixed;inset:7rem 0 auto;z-index:99;background:#fff;color:#000;padding:.5rem;font-size:11px;white-space:pre-wrap" });
+// Ohne Signatur gibt es kein Apple Health. Die App muss das melden, nicht abstürzen. Zuletzt, denn beim ersten Mal stand danach eine Minute lang das Bild.
+const health = () => {
+  const box = Object.assign(document.createElement("p"), { style: "position:fixed;inset:45% 0 auto;z-index:99;background:#fff;color:#000;padding:1rem" });
+  const from = Date.now(), wait = setInterval(() => { box.textContent = `Health: fragt seit ${Math.round((Date.now() - from) / 1000)} s`; }, 1000);
   document.body.append(box);
-  let i = -1, since = 0;
-  const next = () => {
-    if (++i >= cases.length) return;
-    if (i) history.back();
-    setTimeout(() => { css.textContent = cases[i][1]; since = Date.now(); location.hash = "#/start"; }, 1500);
-  };
-  setInterval(() => {
-    const d = document.querySelector("dialog"), r = d?.getBoundingClientRect(), a = document.getAnimations().map((x) => `${x.animationName ?? x.constructor.name} ${x.playState} ${x.currentTime} ${x.pending}`);
-    box.textContent = `${cases[i]?.[0]}, ${Math.round((Date.now() - since) / 1000)} s, Bilder/s ${frames}\nZeit ${Math.round(document.timeline.currentTime)} / ${Math.round(performance.now())}, sichtbar ${document.visibilityState}\n${d ? `offen ${d.open}, ${r.x | 0} ${r.y | 0} ${r.width | 0} ${r.height | 0}, ${getComputedStyle(d).display} ${getComputedStyle(d).opacity} ${getComputedStyle(d).transform}` : "kein Fenster"}\n${a.join("\n")}`;
-    frames = 0;
-  }, 1000);
-  location.hash = "#/mehr"; setTimeout(() => { location.hash = "#/"; }, 1500);
-  setTimeout(() => { next(); setInterval(next, 12000); }, 4000);
-}, 6000));
+  window.Capacitor.nativePromise("Pulswerk", "healthOpen", {}).then((r) => JSON.stringify(r), (e) => `Fehler: ${e.message}`).then((t) => { clearInterval(wait); box.textContent = `Health nach ${Math.round((Date.now() - from) / 1000)} s: ${t}`; });
+};
+let away = false;
+document.addEventListener("visibilitychange", () => { if (document.hidden) away = true; else if (away) { away = false; setTimeout(health, 75000); } }, { passive: true });
+const steps = [() => scrollTo(0, 0), () => { location.hash = "#/start"; }, () => { history.back(); setTimeout(() => { location.hash = "#/bereit/strength"; }, 600); }, () => { location.hash = "#/mehr"; }, () => { location.hash = "#/wert/steps"; }, () => { location.hash = "#/"; setTimeout(() => scrollTo(0, 700), 1500); }, () => {
+  // Zuletzt eine Aufnahme mit erfundenen Werten, für Sperrbildschirm und Dynamic Island.
+  const cap = window.Capacitor, send = cap.nativePromise;
+  cap.nativePromise = (plugin, method, o) => send.call(cap, plugin, method, method === "live" ? { ...o, name: "Laufen", symbol: "figure.run", start: Date.now() / 1000 - 1934, bpm: 148, zone: 3, facts: [{ label: "Strecke", value: "5,87", unit: "km" }, { label: "Tempo", value: "5:12", unit: "min/km" }] } : o);
+  location.hash = "#/bereit/strength";
+  setTimeout(() => { [...document.querySelectorAll("button")].find((b) => /^\s*Starten/i.test(b.textContent))?.click(); }, 2500);
+}];
+let step = 0;
+const run = setInterval(() => { steps[step++](); if (step === steps.length) clearInterval(run); }, 24000);
