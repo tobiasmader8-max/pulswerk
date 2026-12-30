@@ -5,7 +5,7 @@ import type { Day } from "./metrics";
 export function daysCsv(days: Map<string, Day>): string {
   const n = (x: number | null | undefined, digits = 0) => (x == null ? "" : x.toFixed(digits).replace(".", ","));
   const head = ["Tag", "Erholung", "Schlafwert", "Schlaf min", "Bedarf min", "Eingeschlafen", "Aufgewacht", "HRV ms", "Ruhepuls", "Atmung", "Sauerstoff", "Hauttemperatur", "Belastung", "Schritte", "Zone 1 min", "Zone 2 min", "Zone 3 min", "Zone 4 min", "Zone 5 min", "Aktivitäten"];
-  const rows = [...days.values()].map((d) => { const s = d.sleep; return [d.key, n(d.recovery?.score), n(d.sleepScore), n(s?.asleep), n(d.need), s ? clock(s.night.start) : "", s ? clock(s.night.end) : "", n(s?.hrv), n(s?.rhr), n(s?.breath, 1), n(s?.spo2, 1), n(s?.temperature, 1), n(d.strain, 1), n(d.steps), ...d.zones.slice(1).map((z) => n(z)), String(d.workouts.length)]; });
+  const rows = [...days.values()].map((d) => { const s = d.sleep; return [d.key, n(d.recovery?.score), n(d.sleepScore), n(s?.asleep), n(d.need), s ? clock(s.night.start) : "", s ? clock(s.night.end) : "", n(s?.hrv, 1), n(s?.rhr, 1), n(s?.breath, 2), n(s?.spo2, 1), n(s?.temperature, 2), n(d.strain, 1), n(d.steps), ...d.zones.slice(1).map((z) => n(z, 2)), String(d.workouts.length)]; });
   // Das Zeichen am Anfang sagt Excel, dass Umlaute folgen.
   return `\uFEFF${[head, ...rows].map((r) => r.join(";")).join("\r\n")}\r\n`;
 }

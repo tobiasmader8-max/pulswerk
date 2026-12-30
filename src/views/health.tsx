@@ -75,7 +75,7 @@ export function Metric({ id, day, days, back }: { id: MetricId; day: Day; days: 
 const BANDS: StressBand[] = ["niedrig", "mittel", "hoch"];
 const TEXT: Record<StressBand, string> = { niedrig: "Dein Körper ist entspannt. Gute Zeit, um dich zu erholen.", mittel: "Dein Körper ist mäßig aktiviert. Das ist im Alltag normal.", hoch: "Dein Körper ist stark aktiviert. Eine Pause oder ruhiges Atmen kann helfen." };
 export function StressView({ day, days, data, today, back }: { day: Day; days: Map<DayKey, Day>; data: Data; today: boolean; back: () => void }) {
-  const s = stressOf(day, data), value = today ? s.now?.value ?? null : average(s.points), band = value === null ? null : stressBand(value);
+  const s = stressOf(day, data), value = today ? s.now?.value ?? null : s.average, band = value === null ? null : stressBand(value);
   const past = before(days, day.key, 28).map((d) => stressOf(d, data)).filter((x) => x.total >= 360);
   const angle = value === null ? 0 : (-120 + (Math.min(3, value) / 3) * 240) * (Math.PI / 180), at = (r: number) => ({ x: 150 + r * Math.sin(angle), y: 140 - r * Math.cos(angle) }), a = at(108), b = at(134);
   const arc = (r: number, from: number, to: number) => { const p = (d: number) => `${150 + r * Math.sin((d * Math.PI) / 180)} ${140 - r * Math.cos((d * Math.PI) / 180)}`; return `M${p(from)}A${r} ${r} 0 0 1 ${p(to)}`; };

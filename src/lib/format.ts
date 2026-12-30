@@ -10,6 +10,10 @@ export function timer(s: number) {
   const t = Math.floor(s), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60;
   return `${h ? `${h}:${String(m).padStart(2, "0")}` : m}:${String(t % 60).padStart(2, "0")}`;
 }
+/** Minuten auf die Sekunde genau: 15:03 min oder 1:02:07 h. */
+export const exact = (min: number) => { const s = Math.round(min * 60); return `${timer(s)} ${s < 3600 ? "min" : "h"}`; };
+/** Eine Nachkommastelle, aber nur wenn es eine gibt. Ganze Messwerte bekommen keine erfundene dazu. */
+export const fine = (v: number) => num(v, Number.isInteger(Math.round(v * 10) / 10) ? 0 : 1);
 export const num = (v: number, digits = 0) => v.toLocaleString("de-DE", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 export const km = (m: number) => num(m / 1000, 2);
 export const speed = (m: number, s: number, kind: "pace" | "kmh") => (m < 20 || s <= 0 ? "–" : kind === "kmh" ? num((m / s) * 3.6, 1) : timer(Math.round((s / m) * 1000)));

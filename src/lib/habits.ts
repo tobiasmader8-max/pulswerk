@@ -65,7 +65,7 @@ export function influences(days: Map<DayKey, Day>, data: Data, until: DayKey): E
     return split(id, name(at), (p) => { const v = pick(p); return v === null ? null : below ? v < at : v >= at; });
   };
   const beds = pairs.flatMap((p) => (p.next.sleep ? minutesOf(p.next.sleep.night.start) : [])), late = beds.length ? median(beds) + 45 : 0, bed = (late + 720) % 1440;
-  const stress = new Map(pairs.map((p) => { const v = stressOf(p.day, data).points.filter((x) => x !== null); return [p.day.key, v.length >= 30 ? mean(v) : null]; }));
+  const stress = new Map(pairs.map((p) => { const s = stressOf(p.day, data); return [p.day.key, s.total >= 300 ? s.average : null]; }));
   const list = [
     limit("schritte", (v) => `Ab ${num(v)} Schritten`, [10000, 8000, 12000, 6000, 15000, 5000], (p) => p.day.steps),
     limit("hart", (v) => `Ab ${v} Minuten mit hohem Puls (Zone 4 und 5)`, [20, 10, 5, 30, 45], (p) => p.day.zones[4] + p.day.zones[5]),

@@ -1,7 +1,7 @@
 import { MessageCircle } from "lucide-react";
 import { Activity, BedDouble, Check, ChevronRight, Droplets, Footprints, HeartPulse, Plus, Sunrise, Sunset, Thermometer, Timer, Wind, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { clock, hours, num, shortDay, span } from "../lib/format";
+import { clock, fine, hours, num, shortDay, span } from "../lib/format";
 import { bandOf, goalsOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, tonight, vitals, weekOf, type Day, type StressBand } from "../lib/metrics";
 import { shiftDay, type Data, type DayKey, type Profile } from "../lib/model";
 import { Arrow, Card, Events, Ring, button, scores, Section, Stat } from "../ui/parts";
@@ -18,11 +18,11 @@ const minuteClock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padSt
 
 export type MetricId = "hrv" | "rhr" | "breath" | "spo2" | "temperature" | "asleep" | "steps";
 export const METRICS: Record<MetricId, { name: string; icon: LucideIcon; unit: string; good: 1 | -1 | 0; least: number; format: (v: number) => string; pick: (d: Day) => number | null }> = {
-  hrv: { name: "HRV", icon: Activity, unit: "ms", good: 1, least: 1, format: (v) => num(v), pick: (d) => d.sleep?.hrv ?? null },
-  rhr: { name: "Ruhepuls", icon: HeartPulse, unit: "bpm", good: -1, least: 1, format: (v) => num(v), pick: (d) => d.sleep?.rhr ?? null },
+  hrv: { name: "HRV", icon: Activity, unit: "ms", good: 1, least: 1, format: fine, pick: (d) => d.sleep?.hrv ?? null },
+  rhr: { name: "Ruhepuls", icon: HeartPulse, unit: "bpm", good: -1, least: 1, format: fine, pick: (d) => d.sleep?.rhr ?? null },
   breath: { name: "Atemfrequenz", icon: Wind, unit: "pro min", good: 0, least: 0.2, format: (v) => num(v, 1), pick: (d) => d.sleep?.breath ?? null },
-  spo2: { name: "Blutsauerstoff", icon: Droplets, unit: "%", good: 1, least: 1, format: (v) => num(v), pick: (d) => d.sleep?.spo2 ?? null },
-  temperature: { name: "Hauttemperatur", icon: Thermometer, unit: "°C", good: 0, least: 0.2, format: (v) => num(v, 1), pick: (d) => d.sleep?.temperature ?? null },
+  spo2: { name: "Blutsauerstoff", icon: Droplets, unit: "%", good: 1, least: 1, format: fine, pick: (d) => d.sleep?.spo2 ?? null },
+  temperature: { name: "Hauttemperatur", icon: Thermometer, unit: "°C", good: 0, least: 0.2, format: (v) => num(v, 2), pick: (d) => d.sleep?.temperature ?? null },
   asleep: { name: "Schlafdauer", icon: BedDouble, unit: "", good: 1, least: 10, format: span, pick: (d) => d.sleep?.asleep ?? null },
   steps: { name: "Schritte", icon: Footprints, unit: "", good: 1, least: 300, format: (v) => num(v), pick: (d) => d.steps },
 };
@@ -42,7 +42,7 @@ function insights(d: Day, days: Map<DayKey, Day>, today: boolean): { title: stri
     const color = { gut: "Grün: Dein Körper ist bereit für Belastung.", mittel: "Gelb: Dein Körper arbeitet normal, ist aber nicht voll erholt.", niedrig: "Rot: Dein Körper braucht heute eher Ruhe." }[bandOf(r.score)];
     const hrv = vitalsOf(d, days).find((v) => v.id === "hrv")!, high = hrv.range && s.hrv !== null && s.hrv > (hrv.range[0] + 3 * hrv.range[1]) / 4;
     const title = hrv.state === "auffällig" ? "Auffällig niedrige HRV" : hrv.state === "rand" ? "HRV am unteren Rand" : high ? "Hohe HRV" : "HRV im normalen Bereich";
-    out.push({ title, text: `${s.hrv === null ? "" : `Sie lag bei ${num(s.hrv)} ms${usual === null ? "" : `, im Schnitt der letzten 30 Tage bei ${num(usual)} ms`}. `}${color}`, to: "erholung" });
+    out.push({ title, text: `${s.hrv === null ? "" : `Sie lag bei ${fine(s.hrv)} ms${usual === null ? "" : `, im Schnitt der letzten 30 Tage bei ${fine(usual)} ms`}. `}${color}`, to: "erholung" });
   }
   const gap = d.need - s.asleep;
   out.push(gap > 20 ? { title: "Schlaf fehlt", text: `Du hast ${hours(s.asleep)} Stunden geschlafen, gebraucht hättest du ${hours(d.need)}.`, to: "schlaf" } : { title: "Genug geschlafen", text: `Mit ${hours(s.asleep)} Stunden hast du deinen Bedarf von ${hours(d.need)} gedeckt.`, to: "schlaf" });
@@ -72,7 +72,7 @@ export function Home({ day, days, data, profile, today, demo, hidden, go }: { de
   const show = (id: string) => !hidden.includes(id);
   const three = scores(day), read = seen[day.key] ?? [], cards = !show("hinweise") ? [] : insights(day, days, today).filter((c) => !read.includes(c.title));
   const checks = vitalsOf(day, days), known = checks.filter((v) => v.state), fine = known.filter((v) => v.state !== "auffällig").length;
-  const stress = stressOf(day, data), stressValue = today ? stress.now?.value ?? null : average(stress.points), band = stressValue === null ? null : stressBand(stressValue);
+  const stress = stressOf(day, data), stressValue = today ? stress.now?.value ?? null : stress.average, band = stressValue === null ? null : stressBand(stressValue);
   const plan = planProgress(days, day.key, goalsOf(profile)), r = day.recovery?.score ?? null;
   const latest = day.workouts.reduce<Day["workouts"][number] | null>((a, b) => (a && a.workout.end > b.workout.end ? a : b), null);
   const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), profile.sleepGoal, day.strain ?? 0, profile.wake), target = r === null ? null : strainTarget(r);

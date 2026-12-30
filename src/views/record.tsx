@@ -2,7 +2,7 @@ import { Bike, ChevronDown, Heart, LayoutGrid, Pause, Play, Square, Trash2 } fro
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { connectTrainer, releaseTrainer, resumeTrainer, useTrainer } from "../bike/trainer";
 import { climb, project } from "../lib/geo";
-import { clock, km, num, span, speed, speedUnit, timer } from "../lib/format";
+import { clock, km, num, speed, speedUnit, timer } from "../lib/format";
 import { workoutStats, zoneBounds, zoneOf } from "../lib/metrics";
 import { Minutes, type Profile } from "../lib/model";
 import { activeSeconds, recorder, toWorkout, type GpsState, type Recording } from "../lib/recorder";
@@ -66,7 +66,7 @@ export function Record({ rec, bpm, connected, profile, rest, tiles, setTiles, fi
     wattverlauf: () => chart("Wattverlauf", <LiveChart points={ride.flatMap((s): [number, number][] => (s[1] === null ? [] : [[s[0], s[1]]]))} from={d.start} to={until} color="var(--color-strain)" label="Wattverlauf" unit="Watt" least={100} />),
     zonen: () => { const zones = stats.zones.slice(1), sum = zones.reduce((a, b) => a + b, 0); return chart("Zeit in den Zonen", (
       <><div className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-raised" aria-hidden>{sum > 0 && zones.map((z, i) => z > 0 && <span key={i} style={{ flexGrow: z, background: `var(--color-zone${i + 1})` }} />)}</div>
-        <dl className="mt-3 grid grid-cols-5 gap-1 text-center">{zones.map((z, i) => <div key={i}><dt className="flex items-center justify-center gap-1 text-xs text-soft"><span className="size-2 rounded-xs" style={{ background: `var(--color-zone${i + 1})` }} aria-hidden />Z{i + 1}</dt><dd className="figure mt-0.5 text-lg">{z < 60 ? timer(Math.round(z * 60)) : span(z)}</dd></div>)}</dl></>
+        <dl className="mt-3 grid grid-cols-5 gap-1 text-center">{zones.map((z, i) => <div key={i}><dt className="flex items-center justify-center gap-1 text-xs text-soft"><span className="size-2 rounded-xs" style={{ background: `var(--color-zone${i + 1})` }} aria-hidden />Z{i + 1}</dt><dd className="figure mt-0.5 text-lg">{timer(Math.round(z * 60))}</dd></div>)}</dl></>
     )); },
     watt: () => <div className="flex items-end justify-between"><p className="figure text-6xl leading-none">{number(watt)}<span className="ml-2 text-lg font-normal text-soft">Watt</span></p><p className="text-soft">Ø {number(stats.ride?.average)} Watt</p></div>,
     karte: () => { const lines = project(d.track, d.pauses, 340, 200, 22); return chart("Bisherige Strecke", lines.length ? <div className="relative min-h-0 flex-1"><Route lines={lines} width={340} height={200} live /></div> : <p className="grid flex-1 place-content-center text-center text-sm text-soft">Die Strecke erscheint, sobald GPS da ist.</p>); },

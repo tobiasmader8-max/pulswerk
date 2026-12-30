@@ -1,6 +1,6 @@
 import { InfluenceCard } from "./habits";
 import { useState } from "react";
-import { clock, num, span } from "../lib/format";
+import { clock, fine, num, span } from "../lib/format";
 import { bandOf, NIGHTS_NEEDED, type Day } from "../lib/metrics";
 import type { Data, DayKey, SampleKind } from "../lib/model";
 import { smooth } from "../lib/smooth";
@@ -79,6 +79,6 @@ function Vital({ list, pick, unit, name }: { list: { tick: string; label: string
   const points = list.map((l) => ({ label: l.label, y: (l.day && pick(l.day)) ?? null })), avg = average(points.map((p) => p.y));
   if (avg === null) return <Empty>In diesem Zeitraum gibt es keine Werte.</Empty>;
   const every = Math.ceil(list.length / 7);
-  return <LineChart label={`${name} der letzten Tage`} points={points} color="var(--color-gut)" dots usual={avg} format={(v) => `${num(v)} ${unit}`} idle={`Im Schnitt ${num(avg)} ${unit}, gestrichelt`}
+  return <LineChart label={`${name} der letzten Tage`} points={points} color="var(--color-gut)" dots usual={avg} format={(v) => `${fine(v)} ${unit}`} idle={`Im Schnitt ${fine(avg)} ${unit}, gestrichelt`}
     ticks={list.flatMap((l, i) => ((list.length - 1 - i) % every ? [] : [{ at: i, text: l.tick }]))} />;
 }

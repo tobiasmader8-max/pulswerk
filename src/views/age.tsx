@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { AGE_NIGHTS, bodyAge, goal, limits, yearsOf, type AgeId, type BodyAge } from "../lib/age";
-import { dateShort, num, span } from "../lib/format";
+import { dateShort, fine, num, span } from "../lib/format";
 import type { Day } from "../lib/metrics";
 import { shiftDay, type DayKey, type Profile } from "../lib/model";
 import { LineChart } from "../ui/charts";
@@ -63,7 +63,7 @@ const FACTS: Record<AgeId, { name: string; unit: string; format: (v: number) => 
   strength: { name: "Krafttraining pro Woche", unit: "", format: span, missing: "Braucht zwei Wochen" },
   steps: { name: "Schritte pro Tag", unit: "", format: (v) => num(Math.round(v / 10) * 10), missing: "Braucht sieben Tage mit Puls" },
   vo2max: { name: "VO₂max, geschätzt", unit: "ml/kg/min", format: (v) => num(v), missing: "Braucht Geschlecht und deinen gemessenen Höchstpuls im Profil" },
-  rhr: { name: "Ruhepuls", unit: "bpm", format: (v) => num(v), missing: "Braucht sieben Nächte" },
+  rhr: { name: "Ruhepuls", unit: "bpm", format: fine, missing: "Braucht sieben Nächte" },
 };
 
 function goalText(id: AgeId, p: Profile) {

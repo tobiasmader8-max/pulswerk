@@ -2,7 +2,7 @@ import { ChevronLeft, HeartPulse, MapPin, Pencil, Play, Plus } from "lucide-reac
 import { useMemo, useState, type ReactNode } from "react";
 import { climb, legs, splits } from "../lib/geo";
 import { applyFilter, byWeek, itemsOf, NO_FILTER, slots, sportsOf, totals, type Filter, type Item, type Slot } from "../lib/activities";
-import { clock, dateShort, dayName, hours, km, num, shortDay, span, speed, speedUnit, timer } from "../lib/format";
+import { clock, dateShort, dayName, exact, hours, km, num, shortDay, span, speed, speedUnit, timer } from "../lib/format";
 import type { Cooldown } from "../lib/cooldown";
 import { pulseCurve, weekOf, zoneBounds, zoneOf, zoneRange, type Day, type WorkoutStats } from "../lib/metrics";
 import { dayKey, dayStart, shiftDay, type DayKey, type Profile, type Workout } from "../lib/model";
@@ -97,7 +97,7 @@ function Aerobic({ stats: s, profile, muscles }: { stats: WorkoutStats; profile:
       <div className="mt-4 flex h-3 gap-0.5 overflow-hidden rounded-full" aria-hidden>{easy > 0 && <span style={{ flexGrow: easy, background: "var(--color-strain)" }} />}{hard > 0 && <span style={{ flexGrow: hard, background: "var(--color-warm)" }} />}</div>
       <dl className="mt-4 grid grid-cols-2 gap-4">{([["Aerob", "var(--color-strain)", easy, 100 - time, 100 - load], ["Anaerob", "var(--color-warm)", hard, time, load]] as const).map(([name, color, min, t, l]) => (
         <div key={name}><dt className="flex items-center gap-2 text-sm caps"><span className="size-3 rounded-xs" style={{ background: color }} aria-hidden />{name}</dt>
-          <dd className="figure mt-1 text-3xl leading-tight"><Value text={span(min)} /></dd><dd className="text-sm text-soft tabular-nums">{t} % der Zeit</dd><dd className="text-sm text-soft tabular-nums">{l} % der Pulsbelastung</dd></div>
+          <dd className="figure mt-1 text-3xl leading-tight"><Value text={exact(min)} /></dd><dd className="text-sm text-soft tabular-nums">{t} % der Zeit</dd><dd className="text-sm text-soft tabular-nums">{l} % der Pulsbelastung</dd></div>
       ))}</dl>
       <p className="mt-4 text-sm text-soft">Anaerob zählt ab {zoneRange(4, profile)[0]} bpm, also Zone 4 und 5. Geschätzt aus dem Puls.{muscles && " Kurze, harte Muskelarbeit sieht der Puls kaum, der anaerobe Anteil ist hier in Wahrheit höher."}</p>
     </section>
@@ -111,14 +111,14 @@ function CooldownSection({ cooldown: c, end, earlier, profile }: { cooldown: Coo
     <Section title="Pulserholung">
       <div className="rounded-2xl bg-panel p-4">
         <p className="figure text-5xl leading-none">{c.seconds === null && "> "}{timer(own)}<span className="ml-1.5 text-xl text-soft">min</span></p>
-        <p className="mt-2 text-soft">{c.seconds === null ? `So lange wurde gemessen, dein Puls war noch nicht dauerhaft unter ${c.target}.` : `So lange hat es gedauert, bis dein Puls von ${c.from} auf unter ${c.target} gefallen ist und dort blieb.`}</p>
+        <p className="mt-2 text-soft">{c.seconds === null ? `So lange wurde gemessen, dein Puls war noch nicht dauerhaft unter ${num(c.target)}.` : `So lange hat es gedauert, bis dein Puls von ${c.from} auf unter ${num(c.target)} gefallen ist und dort blieb.`}</p>
         <Track className="mt-4" share={own / top} range={usual && [usual[0] / top, usual[1] / top]} color="var(--color-sleep)" />
         <p className="mt-2 text-sm text-soft">{usual ? <RangeKey>Üblich bei dieser Sportart: {timer(Math.round(usual[0]))} bis {timer(Math.round(usual[1]))} min</RangeKey> : "Dein üblicher Bereich erscheint ab sieben Aktivitäten dieser Sportart."}</p>
         {(c.drop[0] !== null || c.drop[1] !== null) && <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4">{c.drop.map((d, i) => d !== null && <div key={i}><dt className="text-xs text-soft caps">Nach {i + 1} min</dt><dd className="figure mt-0.5 text-2xl">{d > 0 ? "−" : "+"}{Math.abs(d)}<span className="ml-1 text-sm text-soft">Schläge</span></dd></div>)}</dl>}
         {points.length > 2 && <div className="mt-4 border-t border-line pt-3"><SignalChart from={end} to={to} points={[[end, c.from], ...points]} scale={pulseScale([[end, c.from], ...points])} steps={zoneSteps(zoneBounds(profile))} color="var(--color-sleep)" label="Puls nach dem Ende der Aktivität" format={(v) => `${num(v)} bpm`} idle={c.seconds === null ? "Puls nach dem Ende" : "Puls nach dem Ende"}
           edges={[{ time: end, text: "Ende" }, ...(c.seconds === null ? [] : [{ time: end + c.seconds, text: `nach ${timer(c.seconds)}` }])]} /></div>}
       </div>
-      <p className="mt-2 text-sm text-soft">Als erholt gilt dein Puls, sobald er eine Minute lang unter {c.target} bleibt. Das sind 30 % des Wegs von deinem Ruhepuls zu deinem Höchstpuls. Wird die Zeit über Wochen kürzer, spricht das für bessere Fitness.</p>
+      <p className="mt-2 text-sm text-soft">Als erholt gilt dein Puls, sobald er eine Minute lang unter {num(c.target)} bleibt. Das sind 30 % des Wegs von deinem Ruhepuls zu deinem Höchstpuls. Wird die Zeit über Wochen kürzer, spricht das für bessere Fitness.</p>
     </Section>
   );
 }

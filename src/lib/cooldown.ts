@@ -19,7 +19,7 @@ const SHARE = 0.3;
 
 /** `next` ist der Beginn der nächsten Aktivität. War der Puls am Ende schon niedrig, gibt es nichts zu erholen. */
 export function cooldown(w: Workout, minutes: Minutes, rest: number, max: number, next = Infinity): Cooldown | null {
-  const fine = [...w.hr, ...(w.after ?? [])].sort((a, b) => a[0] - b[0]), until = Math.min(w.end + LONGEST, next), target = Math.round(rest + SHARE * (max - rest));
+  const fine = [...w.hr, ...(w.after ?? [])].sort((a, b) => a[0] - b[0]), until = Math.min(w.end + LONGEST, next), target = rest + SHARE * (max - rest);
   const around = (t: number, wide: number) => { const v = fine.filter((p) => Math.abs(p[0] - t) <= wide).map((p) => p[1]); return v.length ? median(v) : null; };
   const last = fine.filter((p) => p[0] <= w.end && p[0] >= w.end - 30).map((p) => p[1]), from = last.length ? median(last) : minutes.hr(w.end - 60) ?? minutes.hr(w.end - 120);
   if (from === null || from <= target) return null;

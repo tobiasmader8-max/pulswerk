@@ -79,12 +79,13 @@ export function nightStats(raw: Night, minutes: Minutes, samples: Sample[], stra
     if (old !== null) { sum -= old; n--; }
     if (i >= 29 && n >= 20) rhr = Math.min(rhr ?? 999, sum / n);
   });
-  const { tief, leicht, rem, wach } = night.minutes, asleep = tief + leicht + (rem ?? 0), own = of("hrv", 1, 5, 200), hrv = strap.hrv === undefined ? own : strap.hrv;
+  // Der Strap rundet seinen Nachtwert auf ganze ms. Bestätigen ihn die einzelnen Messungen, gilt deren genauer Schnitt.
+  const { tief, leicht, rem, wach } = night.minutes, asleep = tief + leicht + (rem ?? 0), own = of("hrv", 1, 5, 200), hrv = strap.hrv === undefined || (own !== null && strap.hrv !== null && Math.abs(own - strap.hrv) <= 0.5) ? own : strap.hrv;
   // Minutenpuls hält der Strap nur etwa zwei Tage, HRV je Minute rund sieben. Beides belegt, dass er getragen wurde.
   const good = Math.max(hr.filter((v) => v !== null).length, inside.filter((s) => s.kind === "hrv" && s.value >= 5 && s.value <= 200).length);
   return {
     night, asleep, awake: wach, efficiency: clamp(Math.round((asleep / Math.max(1, (night.end - night.start) / 60)) * 100), 0, 100),
-    hrv, rhr: strap.rhr !== undefined ? strap.rhr : rhr === null ? null : Math.round(rhr), breath: of("breath", 5, 5, 40), spo2: of("spo2", 5, 80, 100),
+    hrv, rhr: strap.rhr !== undefined ? strap.rhr : rhr, breath: of("breath", 5, 5, 40), spo2: of("spo2", 5, 80, 100),
     temperature: temp.length >= 30 ? mean(temp) : null,
     valid: night.end - night.start >= 3 * 3600 && (strap.hrv === undefined ? of("hrv", 6, 5, 200) !== null && good >= 120 : hrv !== null),
     worn: own !== null || hrv !== null || temp.length < 10 || mean(temp)! >= 30,
@@ -114,7 +115,7 @@ export const bandOf = (score: number): Band => (score >= 67 ? "gut" : score >= 3
 /** Wie weit die Nacht vom eigenen Üblichen entfernt ist. `earlier` sind die Nächte davor, die älteste zuerst. */
 export function recovery(tonight: NightStats, earlier: NightStats[], goal: number, load: { yesterday: number; usual: number } | null): Recovery {
   const valid = earlier.filter((n) => n.valid), list: Contributor[] = [];
-  const add = (factor: Factor, weight: number, value: number, usual: number | null, score: number) => list.push({ factor, weight, value, usual, score: Math.round(clamp(score, 0, 100)) });
+  const add = (factor: Factor, weight: number, value: number, usual: number | null, score: number) => list.push({ factor, weight, value, usual, score: clamp(score, 0, 100) });
   const nums = (from: NightStats[], pick: (n: NightStats) => number | null) => from.flatMap((n) => pick(n) ?? []);
   const nights = valid.length;
 
@@ -164,7 +165,7 @@ export function shortfall(nights: NightStats[], goal: number): number | null {
     const w = 0.906 ** age;
     sum += Math.max(-120, goal - s.asleep) * w; weights += w; n++;
   }
-  return n >= NIGHTS_NEEDED ? Math.max(0, Math.round(sum / weights)) : null;
+  return n >= NIGHTS_NEEDED ? Math.max(0, sum / weights) : null;
 }
 
 /** Was ein belastender Tag an Schlaf zusätzlich kostet: ab Belastung 8 vier Minuten je Punkt, höchstens 45. Eine eigene, vorsichtige Schätzung. */
@@ -211,25 +212,25 @@ export function vitals(night: NightStats | null, earlier: NightStats[]): Vital[]
 
 export type StressBand = "niedrig" | "mittel" | "hoch";
 export const stressBand = (v: number): StressBand => (v < 1 ? "niedrig" : v < 2 ? "mittel" : "hoch");
-export type Stress = { points: (number | null)[]; now: { value: number; time: number } | null; minutes: Record<StressBand, number>; total: number };
+export type Stress = { points: (number | null)[]; now: { value: number; time: number } | null; minutes: Record<StressBand, number>; total: number; /** Schnitt aller Minuten. */ average: number | null };
 /** Stress eines Tages von 0 bis 3, je zehn Minuten. Training und die 20 Minuten danach zählen nicht, dort sagt der Wert nichts aus. */
 export function stressOf(day: { start: number; end: number }, data: Data): Stress {
   const busy = data.workouts.filter((w) => w.end + 1200 > day.start && w.start < day.end), minutes = { niedrig: 0, mittel: 0, hoch: 0 };
   const points: (number | null)[] = [];
-  let now: Stress["now"] = null, total = 0;
+  let now: Stress["now"] = null, total = 0, sum = 0;
   for (let t = day.start; t < day.end; t += 600) {
     const v: number[] = [];
     for (let s = t; s < t + 600; s += 60) {
       const x = data.minutes.stress(s);
       if (x === null || busy.some((w) => s >= w.start && s < w.end + 1200)) continue;
       const scaled = (x * 3) / 100;
-      v.push(scaled); minutes[stressBand(scaled)]++; total++;
+      v.push(scaled); sum += scaled; minutes[stressBand(scaled)]++; total++;
       now = { value: scaled, time: s };
     }
     points.push(mean(v));
   }
   const latest = points.filter((p) => p !== null).at(-1);
-  return { points, now: now && latest != null ? { value: latest, time: now.time } : null, minutes, total };
+  return { points, now: now && latest != null ? { value: latest, time: now.time } : null, minutes, total, average: total ? sum / total : null };
 }
 
 // ---------- Wochenplan ----------
@@ -274,25 +275,32 @@ export function pulseCurve(w: Workout, perMinute: (number | null)[]): { step: nu
   return { step, values: sums.map((s, i) => { const m = Math.floor((i * step) / 60); return ns[i] ? s / ns[i] : seen.has(m) ? null : perMinute[m] ?? null; }) };
 }
 
+/** Wie viele Sekunden der Puls auf welchem Wert lag. Jede Messung gilt bis zur nächsten, ohne Pausen. Fehlt länger als eine Minute etwas, zählen dort die Minutenwerte des Straps. */
+export function pulseTime(w: Workout, minutes: Minutes): Map<number, number> {
+  const held = new Map<number, number>();
+  const add = (from: number, to: number, v: number) => { const time = to - from - pausedSeconds(from, to, w.pauses); if (time > 0) held.set(v, (held.get(v) ?? 0) + time); };
+  const coarse = (from: number, to: number) => { for (let t = Math.floor(from / 60) * 60; t < to; t += 60) { const v = minutes.hr(t); if (v !== null) add(Math.max(from, t), Math.min(to, t + 60), v); } };
+  const fine = w.hr.filter(([t]) => t >= w.start && t < w.end);
+  if (!fine.length) { coarse(w.start, w.end); return held; }
+  if (fine[0][0] - w.start <= 60) add(w.start, fine[0][0], fine[0][1]); else coarse(w.start, fine[0][0]);
+  fine.forEach(([t, v], i) => {
+    const next = fine[i + 1]?.[0] ?? w.end;
+    if (next - t <= 60) add(t, next, v); else { add(t, t + 1, v); coarse(t + 1, next); }
+  });
+  return held;
+}
+
 /** Puls je Minute: zuerst aus der Aufzeichnung, sonst aus den Minutenwerten des Straps. Zonen und Belastung zählen jede einzelne Messung. */
 export function workoutStats(w: Workout, minutes: Minutes, p: Profile, rest: number, next?: number, muscle: MuscleLoad | null = null): WorkoutStats {
   const max = maxHr(p), bounds = zoneBounds(p), count = Math.max(1, Math.ceil((w.end - w.start) / 60));
-  const sums = new Array<number>(count).fill(0), ns = new Array<number>(count).fill(0), beats = Array.from({ length: count }, () => [] as number[]);
+  const sums = new Array<number>(count).fill(0), ns = new Array<number>(count).fill(0);
   for (const [t, v] of w.hr) {
     const i = Math.floor((t - w.start) / 60);
-    if (i >= 0 && i < count) { sums[i] += v; ns[i]++; beats[i].push(v); }
+    if (i >= 0 && i < count) { sums[i] += v; ns[i]++; }
   }
   const hr = sums.map((s, i) => (ns[i] ? s / ns[i] : minutes.hr(w.start + i * 60)));
-  const zones = [0, 0, 0, 0, 0, 0];
+  const zones = [0, 0, 0, 0, 0, 0], held = pulseTime(w, minutes);
   let load = 0, hard = 0, kcal = 0, weighted = 0, covered = 0;
-  // Sekunden je Pulswert. Ein Minutenmittel würde kurze Spitzen in die falsche Zone legen.
-  const held = new Map<number, number>();
-  hr.forEach((v, i) => {
-    const from = w.start + i * 60, to = Math.min(w.end, from + 60), time = Math.max(0, to - from - pausedSeconds(from, to, w.pauses));
-    if (v === null || !time) return;
-    const list = beats[i].length ? beats[i] : [v];
-    for (const b of list) held.set(b, (held.get(b) ?? 0) + time / list.length);
-  });
   held.forEach((time, v) => {
     const share = time / 60;
     const effort = trimp(reserve(v, rest, max), p.sex) * share, zone = zoneOf(v, bounds);
@@ -331,6 +339,11 @@ function everyday(day: { start: number; end: number }, data: Data, p: Profile, r
   const max = maxHr(p), bounds = zoneBounds(p), zones = [0, 0, 0, 0, 0, 0];
   const n = Math.round((day.end - day.start) / 60);
   const asleep = data.nights.filter((x) => x.end > day.start && x.start < day.end), busy = data.workouts.filter((w) => w.end > day.start && w.start < day.end);
+  /** Anteil der Minute außerhalb von Aktivitäten. */
+  const free = (t: number) => Math.max(0, 1 - busy.reduce((k, w) => k + Math.max(0, Math.min(t + 60, w.end) - Math.max(t, w.start)), 0) / 60);
+  // Nach einer Aktivität misst der Strap noch einige Minuten jede Sekunde weiter.
+  const after = new Map<number, number[]>();
+  for (const w of busy) for (const [t, v] of w.after ?? []) { const i = Math.floor((t - day.start) / 60); after.set(i, [...(after.get(i) ?? []), v]); }
   const x = new Array<number>(n).fill(-1), pass = new Array<boolean>(n).fill(false);
   let steps = 0, seen = 0;
   for (let i = 0; i < n; i++) {
@@ -338,7 +351,7 @@ function everyday(day: { start: number; end: number }, data: Data, p: Profile, r
     steps += s;
     if (hr === null) continue;
     seen++;
-    if (asleep.some((a) => t >= a.start && t < a.end) || busy.some((w) => t >= w.start && t < w.end)) continue;
+    if (asleep.some((a) => t >= a.start && t < a.end) || !free(t)) continue;
     x[i] = reserve(hr, rest, max);
     pass[i] = s >= 1 && (x[i] >= 0.35 || (s >= 60 && x[i] >= 0.2));
   }
@@ -352,8 +365,8 @@ function everyday(day: { start: number; end: number }, data: Data, p: Profile, r
   let load = 0;
   counts.forEach((ok, i) => {
     if (!ok) return;
-    load += trimp(x[i], p.sex);
-    zones[zoneOf(x[i] * (max - rest) + rest, bounds)]++;
+    const share = free(day.start + i * 60), list = after.get(i) ?? [data.minutes.hr(day.start + i * 60)!];
+    for (const v of list) { load += (trimp(reserve(v, rest, max), p.sex) * share) / list.length; zones[zoneOf(v, bounds)] += share / list.length; }
   });
   return { load, zones, steps: seen || steps ? steps : null, seen };
 }
@@ -368,7 +381,7 @@ function series(data: Data, kind: Sample["kind"], nights: DayKey[]): Map<DayKey,
 /** Ruhepuls am Tag. Wach liegt er etwas höher als in der ruhigsten halben Stunde der Nacht. */
 export function restingOf(nights: NightStats[]) {
   const v = nights.slice(-14).flatMap((s) => s.rhr ?? []);
-  return v.length ? Math.round(median(v)) + 3 : 60;
+  return v.length ? median(v) + 3 : 60;
 }
 
 /** Wertet alles aus, vom ersten Tag mit Daten bis heute. */

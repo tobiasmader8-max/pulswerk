@@ -70,7 +70,7 @@ Dauer, Belastung, Puls und Pulserholung stehen schon daneben. Wiederhole sie nic
 
 /** Einzelheiten zu einer Aktivität, ohne Orte. */
 export function describeWorkout(item: Item, days: Map<string, Day>): string {
-  const line = ({ workout: w, stats: s }: Item) => `${span(s.active / 60)}, Belastung ${s.strain === null ? "-" : num(s.strain, 1)}, Puls ${s.average ?? "-"} im Schnitt und ${s.peak ?? "-"} höchstens, Minuten in Zone 1 bis 5: ${s.zones.slice(1).map((z) => Math.round(z)).join("/")}, Pulserholung ${s.cooldown?.seconds ? `${timer(s.cooldown.seconds)} min` : "-"}${w.distance ? `, ${num(w.distance / 1000, 2)} km` : ""}${s.ride?.average != null ? `, ${s.ride.average} Watt im Schnitt, ${s.ride.peak} Watt höchstens, Trittfrequenz ${s.ride.cadence ?? "-"}` : ""}`;
+  const line = ({ workout: w, stats: s }: Item) => `${span(s.active / 60)}, Belastung ${s.strain === null ? "-" : num(s.strain, 1)}, Puls ${s.average ?? "-"} im Schnitt und ${s.peak ?? "-"} höchstens, Minuten in Zone 1 bis 5: ${s.zones.slice(1).map((z) => timer(Math.round(z * 60))).join(" / ")}, Pulserholung ${s.cooldown?.seconds ? `${timer(s.cooldown.seconds)} min` : "-"}${w.distance ? `, ${num(w.distance / 1000, 2)} km` : ""}${s.ride?.average != null ? `, ${s.ride.average} Watt im Schnitt, ${s.ride.peak} Watt höchstens, Trittfrequenz ${s.ride.cadence ?? "-"}` : ""}`;
   const { workout: w, stats: s } = item, same = [...days.values()].flatMap((d) => d.workouts).filter((x) => x.workout.start < w.start && nameOf(x.workout) === nameOf(w)).slice(-5), day = [...days.values()].find((d) => w.start >= d.start && w.start < d.end);
   return [
     `Die Aktivität, um die es geht: ${nameOf(w)} am ${day?.key ?? "-"}. ${line(item)}.`,

@@ -1,7 +1,7 @@
 import { ArrowRight, Check, ChartNoAxesColumn, ChevronRight, HeartPulse, Moon, Sparkles } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { describe, loadCoachKey } from "../lib/coach";
-import { hours, num, span, timer } from "../lib/format";
+import { fine, hours, num, span, timer } from "../lib/format";
 import { bandOf, type Day } from "../lib/metrics";
 import { dayKey, type Data, type DayKey, type Profile } from "../lib/model";
 import { describeWorkout, fits, nightId, nightOf, nightOver, SETTLE, tick, useReadings, workoutId, workoutOf, worthwhile, write, type Kind } from "../lib/readings";
@@ -67,7 +67,7 @@ function NightReading({ day, go, ...source }: Source & { day: Day; go: (to: stri
   const s = day.sleep, r = day.recovery?.score ?? null;
   return <Card kind="nacht" id={nightId(day)} of={nightOf(day)} title="Analyse am Morgen" facts={() => factsOf(source)} auto={!source.demo} check go={go} parts={[
     { icon: <Moon className="size-4 fill-current" aria-hidden />, name: "Schlaf", color: "var(--color-sleep)", values: [`${hours(s.asleep)} h`, day.sleepScore !== null && `Wert ${day.sleepScore}`] },
-    { icon: <HeartPulse className="size-4" aria-hidden />, name: "Erholung", color: r === null ? "var(--color-soft)" : BAND_COLOR[bandOf(r)], values: [r !== null && `${r} %`, s.hrv !== null && `HRV ${num(s.hrv)}`, s.rhr !== null && `Ruhepuls ${num(s.rhr)}`] },
+    { icon: <HeartPulse className="size-4" aria-hidden />, name: "Erholung", color: r === null ? "var(--color-soft)" : BAND_COLOR[bandOf(r)], values: [r !== null && `${r} %`, s.hrv !== null && `HRV ${fine(s.hrv)}`, s.rhr !== null && `Ruhepuls ${fine(s.rhr)}`] },
   ]} />;
 }
 

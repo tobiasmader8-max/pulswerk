@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoData } from "../lib/demo";
-import { baseline, buildDays, nightStats, planProgress, pulseCurve, goalsOf, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
+import { baseline, buildDays, nightStats, planProgress, pulseCurve, pulseTime, goalsOf, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
 import { dayKey, dayStart, DEFAULT_PROFILE, emptyData, Minutes, shiftDay, type Workout } from "../lib/model";
 import { smooth } from "../lib/smooth";
 import { validZones } from "../lib/profile";
@@ -102,6 +102,12 @@ describe("Belastung", () => {
     const c = pulseCurve(w, s.hr);
     expect([c.step, c.values.length, Math.max(...c.values.map((v) => v ?? 0)), Math.min(...c.values.map((v) => v ?? 999))]).toEqual([6, 300, 170, 110]);
   });
+  it("zählt jede Messung genau bis zur nächsten und ergänzt nur echte Lücken", () => {
+    const s = T0 + 36000, w = workout({ end: s + 300, hr: [[s, 120], [s + 3, 150], [s + 10, 160], [s + 200, 170], [s + 210, 100]], pauses: [[s + 202, s + 205]] }), m = new Minutes();
+    for (let i = 0; i < 5; i++) m.put(s + i * 60, 130 + i, 0, true);
+    // 160 gilt nur für seine Sekunde, dann bis Sekunde 200 die Minutenwerte. Nach Sekunde 210 fehlt mehr als eine Minute.
+    expect([...pulseTime(w, m)].sort((a, b) => a[0] - b[0])).toEqual([[100, 1], [120, 3], [130, 49], [131, 60], [132, 60], [133, 20 + 29], [134, 60], [150, 7], [160, 1], [170, 7]]);
+  });
   it("füllt fehlende Minuten der Kurve mit Minutenwerten und lässt Aussetzer frei", () => {
     const w = workout({ end: T0 + 36000 + 180, hr: [...Array.from({ length: 60 }, (_, i) => [T0 + 36000 + i, 120] as [number, number]), ...Array.from({ length: 30 }, (_, i) => [T0 + 36120 + i, 140] as [number, number])] });
     const { step, values } = pulseCurve(w, [120, 131, 140]);
@@ -126,6 +132,17 @@ describe("Belastung", () => {
     for (let i = 0; i < 30; i++) m.put(T0 + 36000 + i * 60, 150, 160, true);
     expect(workoutStats(workout({ hr: [] }), m, DEFAULT_PROFILE, 55)).toMatchObject({ source: "minuten", average: 150, load: expect.closeTo(full.load, 5) });
     expect(workoutStats(workout({ hr: [] }), new Minutes(), DEFAULT_PROFILE, 55)).toMatchObject({ source: null, strain: null, average: null });
+  });
+  it("zählt von angebrochenen Minuten am Rand einer Aktivität nur den Rest", () => {
+    const d = emptyData(), s = T0 + 36000, w = workout({ start: s + 600 + 30, end: s + 1200 + 15, hr: Array.from({ length: 117 }, (_, i) => [s + 630 + i * 5, 150]) });
+    for (let i = 0; i < 30; i++) d.minutes.put(s + i * 60, 150, 160, true);
+    d.workouts = [w];
+    expect(buildDays(d, DEFAULT_PROFILE, T0 + 80000).get(dayKey(T0 + 100))!.zones.reduce((a, b) => a + b, 0)).toBeCloseTo(30, 5);
+  });
+  it("nimmt die HRV aus den einzelnen Messungen, wenn sie den gerundeten Nachtwert bestätigen", () => {
+    const end = T0 + 6 * 3600, start = end - 8 * 3600;
+    const samples = Array.from({ length: 10 }, (_, i) => ({ kind: "hrv" as const, time: start + 600 + i * 1800, value: i < 4 ? 52 : 51 }));
+    expect([51, 60].map((hrv) => nightStats(night(start, 480), new Minutes(), samples, { hrv }).hrv)).toEqual([51.4, 60]);
   });
   it("zählt erhöhten Puls im Sitzen nicht, Bewegung schon, und nichts doppelt", () => {
     const load = (hr: number, steps: number, minutes: number, w: Workout[] = []) => {
