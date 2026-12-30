@@ -31,8 +31,9 @@ async function connect(gatt: BluetoothRemoteGATTServer): Promise<BluetoothRemote
 
 async function open(device: BluetoothDevice, onReading: (r: Reading) => void, onLost: () => void): Promise<BikeLink> {
   if (!device.gatt) throw new BikeError("verbinden", "Dieses Gerät lässt sich nicht verbinden");
+  const gatt = device.gatt;
   let server: BluetoothRemoteGATTServer;
-  try { server = await connect(device.gatt); } catch (e) { throw new BikeError("verbinden", e); }
+  try { server = await connect(gatt); } catch (e) { throw new BikeError("verbinden", e); }
   let closed = false;
   try {
     // Jeder Schritt hat seine eigene Frist: Manche Browser antworten auf die Frage nach einem fehlenden Dienst nie.
@@ -42,6 +43,6 @@ async function open(device: BluetoothDevice, onReading: (r: Reading) => void, on
       await c.startNotifications();
     })(), 8_000), onReading);
     device.addEventListener("gattserverdisconnected", () => { if (!closed) onLost(); }, { once: true });
-    return { close: () => { closed = true; server.disconnect(); } };
-  } catch (e) { server.disconnect(); throw new BikeError("daten", e); }
+    return { close: () => { closed = true; gatt.disconnect(); } };
+  } catch (e) { gatt.disconnect(); throw new BikeError("daten", e); }
 }
