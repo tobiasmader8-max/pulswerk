@@ -99,7 +99,7 @@ main { timeline-scope: --dock; }
 .dock, .dock-way { --way: calc(var(--big) - var(--small) + var(--more, 0px)); }
 .dock-way { height: var(--way); margin-bottom: calc(-1 * var(--way)); view-timeline: --dock block; view-timeline-inset: env(safe-area-inset-top) 0px; pointer-events: none; }
 .dock { position: relative; z-index: 20; }
-.rings-bar { position: absolute; inset: calc(-1 * env(safe-area-inset-top)) 0 auto; height: calc(4.75rem + env(safe-area-inset-top)); background: #2b373e; box-shadow: 0 0 0 100vmax #2b373e; clip-path: inset(0 -100vmax); opacity: 0; }
+.rings-bar { position: absolute; inset: calc(-1 * env(safe-area-inset-top)) 0 auto; height: calc(2.5rem + env(safe-area-inset-top)); background: #2b373e; box-shadow: 0 0 0 100vmax #2b373e; clip-path: inset(0 -100vmax); opacity: 0; }
 .age-bar { position: absolute; inset: calc(-1 * env(safe-area-inset-top)) -1rem auto; height: calc(9rem + env(safe-area-inset-top)); background: linear-gradient(var(--color-ground) 72%, transparent); opacity: 0; }
 .dock-in { opacity: 0; }
 .dock-ring { transform-origin: 50% 0; }
@@ -107,19 +107,26 @@ main { timeline-scope: --dock; }
   .dock { position: sticky; top: env(safe-area-inset-top); }
   .dock :is(.dock-ring, .dock-name, .dock-age, .dock-label, .dock-out, .dock-in, .rings-bar, .age-bar, .dock-hit) { animation-duration: auto; animation-timing-function: linear; animation-fill-mode: both; animation-timeline: --dock; animation-range: exit 0% exit 100%; }
   .dock .dock-ring { animation-name: dock-ring; }
+  .dock.rings .dock-ring { animation-name: dock-chip; }
   .dock .dock-name { animation-name: dock-name; }
   .dock .dock-age { animation-name: dock-age; }
   .dock .dock-label { animation-name: dock-label; }
   .dock .dock-out { animation-name: dock-out; }
   .dock .dock-in { animation-name: dock-in; }
   .dock :is(.rings-bar, .age-bar) { animation-name: dock-in; }
+  .dock.rings .dock-ring .dock-out { animation-name: dock-number; }
+  .dock.rings button > .dock-in { animation-name: dock-beside; }
   .dock .dock-hit { animation-name: dock-hit; animation-timing-function: step-end; }
 }
 @keyframes dock-ring { to { transform: scale(calc(var(--small) / var(--big))); } }
-@keyframes dock-name { to { transform: translate(0.5rem, calc(-1 * var(--way))); } }
+/* Kleiner Ring links neben der Zahl, zusammen etwa mittig in der schmalen Leiste. */
+@keyframes dock-chip { to { transform: translate(-1.125rem, 2px) scale(calc(var(--small) / var(--big))); } }
+@keyframes dock-name { 40% { opacity: 0; } to { opacity: 0; transform: translateY(calc(-1 * var(--way))); } }
 @keyframes dock-age { to { transform: translateY(calc(5.125rem - var(--big) / 2)) scale(0.5); } }
 @keyframes dock-label { to { transform: translateY(calc(3.625rem - var(--big) / 2)) scale(0.8); } }
 @keyframes dock-out { 35%, to { opacity: 0; } }
+@keyframes dock-number { 55% { opacity: 1; } 75%, to { opacity: 0; } }
+@keyframes dock-beside { from { transform: translateX(2.5rem); } 70% { opacity: 0; } 90% { opacity: 1; } to { opacity: 1; transform: none; } }
 @keyframes dock-in { 55% { opacity: 0; } to { opacity: 1; } }
 /* Angedockt fängt der Knopf nur noch Tipps auf der Leiste ab, nicht auf dem Inhalt darunter. */
 @keyframes dock-hit { to { clip-path: inset(-0.5rem 0 calc(var(--way) - 0.25rem) 0); } }
@@ -142,7 +149,7 @@ main { timeline-scope: --dock; }
 /* Nur in der App ab iOS 26: Bedienelemente aus dem Glas des iPhones, Karten bleiben ruhig. Der Wert gilt nur dort, wo die App ihn freischaltet. */
 html.glass-ui .bar { background: none; }
 /* Die Ringe schweben als eigene Kapsel unter der Uhrzeit. Verschobenes Glas zeichnet iOS an der falschen Stelle, darum steht sie fest und blendet nur ein. */
-html.glass-ui .rings-bar { inset: 0.25rem -0.25rem auto; height: 4.75rem; background: none; box-shadow: none; clip-path: none; }
+html.glass-ui .rings-bar { inset: 0 -0.25rem auto; height: 2.5rem; background: none; box-shadow: none; clip-path: none; }
 html.glass-ui .rings-bar > div { border-radius: 999px; }
 html.glass-ui .rings > button { top: 0.375rem; }
 /* Damit die Uhrzeit lesbar bleibt, wenn Inhalte dahinter durchlaufen. Im Browser ist der Bereich null hoch. */

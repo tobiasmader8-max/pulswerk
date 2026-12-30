@@ -76,13 +76,14 @@ export function Home({ day, days, data, profile, today, demo, hidden, recording,
   return (
     <>
       <h1 ref={head} tabIndex={-1} className="sr-only">Übersicht</h1>
-      <div className="dock-way mt-7" style={{ "--big": `${big}px`, "--small": "42px", "--more": "8px" } as CSSProperties} aria-hidden />
-      <div className="dock rings pointer-events-none grid grid-cols-3" style={{ "--big": `${big}px`, "--small": "42px", "--more": "8px" } as CSSProperties}>
+      <div className="dock-way mt-7" style={{ "--big": `${big}px`, "--small": "24px", "--more": "22px" } as CSSProperties} aria-hidden />
+      <div className="dock rings pointer-events-none grid grid-cols-3" style={{ "--big": `${big}px`, "--small": "24px", "--more": "22px" } as CSSProperties}>
         <div className="rings-bar" aria-hidden><div className="glass h-full" /></div>
         {three.map((s) => (
           <button key={s.to} type="button" className="dock-hit pointer-events-auto relative pt-1.5 pb-1 active:opacity-80" onClick={() => go(s.to)} aria-label={`${s.name} ${s.value === null ? "ohne Wert" : s.value + s.unit}, Einzelheiten öffnen`}>
-            <span className="dock-ring block"><Ring share={s.share} color={s.color} size={big} width={8} target={s.target} label={s.name}><span className="figure text-3xl">{s.value ?? "–"}{s.value !== null && <span className="text-xl">{s.unit}</span>}</span></Ring></span>
+            <span className="dock-ring block"><Ring share={s.share} color={s.color} size={big} width={8} target={s.target} label={s.name}><span className="dock-out figure text-3xl">{s.value ?? "–"}{s.value !== null && <span className="text-xl">{s.unit}</span>}</span></Ring></span>
             <span className="dock-name relative mt-3 flex items-center justify-center text-xs caps">{s.name}<ChevronRight className="dock-out size-4 text-soft" strokeWidth={3} aria-hidden /></span>
+            <span className="dock-in figure absolute top-0 left-1/2 flex h-10 items-center text-base" aria-hidden>{s.value ?? "–"}{s.unit && s.value !== null && <span className="text-sm">{s.unit}</span>}</span>
           </button>
         ))}
       </div>
