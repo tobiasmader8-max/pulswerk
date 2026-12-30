@@ -47,9 +47,10 @@ const varint = (v: number): number[] => (v < 128 ? [v] : [(v % 128) | 128, ...va
 const field = (n: number, body: number[]) => [...varint(n * 8 + 2), ...varint(body.length), ...body];
 const int = (n: number, v: number) => [...varint(n * 8), ...varint(v)];
 /** Kurzfassung und Verlauf eines Trainings. Der Puls läuft wie beim echten Strap über das Ende hinaus. */
-export function workoutRecord(o: { start: number; type: number; seconds: number; active?: number; kcal?: number; meters?: number; hr: (second: number) => number; version?: number }) {
+export function workoutRecord(o: { start: number; type: number; seconds: number; active?: number; kcal?: number; meters?: number; hr: (second: number) => number; version?: number; zones?: { limits: number[]; seconds: number[]; packed?: boolean } }) {
+  const list = (n: number, v: number[]) => (o.zones?.packed ? field(n, v.flatMap(varint)) : v.flatMap((x) => int(n, x)));
   const meters = o.meters === undefined ? [] : field(4, [0x0d, ...new Uint8Array(new Float32Array([o.meters]).buffer)]);
-  const summary = bytes(0, o.version ?? 0x80, ...field(1, [0x32, 0x2e, 0x31]), ...field(2, int(1, o.start)), ...field(3, [...int(1, o.type), ...int(2, 1)]), ...meters, ...field(7, [...int(1, o.seconds), ...int(2, o.active ?? o.seconds)]), ...(o.kcal ? field(16, int(1, o.kcal)) : []));
+  const summary = bytes(0, o.version ?? 0x80, ...field(1, [0x32, 0x2e, 0x31]), ...field(2, int(1, o.start)), ...field(3, [...int(1, o.type), ...int(2, 1)]), ...meters, ...field(7, [...int(1, o.seconds), ...int(2, o.active ?? o.seconds)]), ...(o.kcal ? field(16, int(1, o.kcal)) : []), ...(o.zones ? field(22, [...int(1, 1), ...list(2, o.zones.limits), ...list(3, o.zones.seconds)]) : []));
   const nodes: Uint8Array[] = [];
   for (let s = 0; s < o.seconds + 180; s++) {
     if (s % 30 === 0) { const ms = (o.start + s) * 1000; nodes.push(bytes(1, 12, 0, 0, 0, 0), u32le(ms % 2 ** 32), u32le(Math.floor(ms / 2 ** 32)), bytes(0x1f, 1, 0x81, 2, 9, 9)); }

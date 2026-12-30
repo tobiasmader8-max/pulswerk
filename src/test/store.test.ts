@@ -109,10 +109,10 @@ describe("Aktivitäten vom Strap", () => {
     await session.handshake(fromHex(TEST_KEY));
     const history = new History(session, strap.history);
     strap.workouts = [
-      workoutRecord({ start: t, type: 52, seconds: 600, active: 540, kcal: 66, hr: (s) => (s < 600 ? 120 : 180) }),
+      workoutRecord({ start: t, type: 52, seconds: 600, active: 540, kcal: 66, zones: { limits: [99, 119, 139, 150, 169, 190], seconds: [0, 0, 590, 10, 0, 0] }, hr: (s) => (s < 600 ? 120 : 180) }),
       workoutRecord({ start: t + 1500, type: 1, seconds: 60, hr: () => 100, version: 1 }),
       workoutRecord({ start: t + 2000, type: 5, seconds: 0, hr: () => 100 }),
-      workoutRecord({ start: t + 3100, type: 223, seconds: 800, hr: () => 140 }),
+      workoutRecord({ start: t + 3100, type: 223, seconds: 800, zones: { limits: [100, 300], seconds: [128, 5], packed: true }, hr: () => 140 }),
       workoutRecord({ start: t + 9000, type: 9999, seconds: 300, meters: 1234.4, hr: () => 255 }),
     ];
     await saveWorkout(own);
@@ -121,7 +121,14 @@ describe("Aktivitäten vom Strap", () => {
     let { workouts } = await loadData();
     expect(workouts.map((w) => [w.id, w.sport, w.name])).toEqual([[`s-${t + 9000}`, "other", "Aktivität"], ["eigene", "bike", undefined], [`s-${t}`, "strength", "Krafttraining"]]);
     expect(workouts[0]).toMatchObject({ distance: 1234, hr: [] });
-    expect(workouts[2]).toMatchObject({ end: t + 600, strap: { active: 540, kcal: 66 } });
+    expect(workouts[2]).toMatchObject({ end: t + 600, strap: { active: 540, kcal: 66, zones: { limits: [99, 119, 139, 150, 169, 190], seconds: [0, 0, 590, 10, 0, 0] } } });
+    expect(log.some((l) => l.includes("Zonen bis 100/300 bpm: 128/5 s"))).toBe(true);
+    // Ohne Zonen gespeichert, wie von früheren Fassungen: Sie kommen einmal nach.
+    const strapOnly = workouts[2];
+    await saveWorkout({ ...strapOnly, name: "Umbenannt", strap: { active: 540, kcal: 66 } }); await setMeta("zonen-gelesen", undefined);
+    await syncAll(history, await loadData(), (l) => log.push(l), () => {});
+    expect((await loadData()).workouts[2]).toMatchObject({ name: "Umbenannt", strap: { zones: { seconds: [0, 0, 590, 10, 0, 0] } } });
+    await saveWorkout(strapOnly);
     expect([workouts[2].hr.length, new Set(workouts[2].hr.map((x) => x[1])).size]).toEqual([600, 1]);
     // Der eigene Puls bleibt, wo der Strap nichts hat. Seine Nachmessung füllt, was noch in die eigene Aufzeichnung fällt.
     expect([workouts[1].hr.length, workouts[1].hr[0][1], workouts[1].hr.at(-1)![1]]).toEqual([901, 99, 140]);

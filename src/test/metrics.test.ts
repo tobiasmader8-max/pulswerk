@@ -133,6 +133,14 @@ describe("Belastung", () => {
     expect(workoutStats(workout({ hr: [] }), m, DEFAULT_PROFILE, 55)).toMatchObject({ source: "minuten", average: 150, load: expect.closeTo(full.load, 5) });
     expect(workoutStats(workout({ hr: [] }), new Minutes(), DEFAULT_PROFILE, 55)).toMatchObject({ source: null, strain: null, average: null });
   });
+  it("nimmt die Zonenzeiten des Straps nur, wenn Grenzen und Größenordnung passen", () => {
+    const p = { ...DEFAULT_PROFILE, zones: [100, 120, 140, 151, 170] }, zones = (limits: number[], seconds: number[]) => { const s = workoutStats(workout({ strap: { active: null, kcal: null, zones: { limits, seconds } } }), new Minutes(), p, 55); return [s.zonesFromStrap, s.zones[3], s.zones[2]]; };
+    const good = [0, 0, 20, 1780, 0, 0];
+    expect(zones([99, 119, 139, 150, 169, 190], good)).toEqual([true, 1780 / 60, 20 / 60]);
+    expect(zones([100, 120, 140, 151, 170], good.slice(1))).toEqual([true, 1780 / 60, 20 / 60]);
+    // Andere Grenzen, vertauschte Reihenfolge, Prozent statt Sekunden, falsche Anzahl.
+    for (const [l, s] of [[[99, 119, 139, 155, 169], good], [[100, 120, 140, 151, 170], [...good].reverse()], [[100, 120, 140, 151, 170], [0, 0, 1, 99, 0, 0]], [[100, 120, 140, 151, 170], [1800]]]) expect(zones(l, s)).toEqual([false, 30, 0]);
+  });
   it("zählt von angebrochenen Minuten am Rand einer Aktivität nur den Rest", () => {
     const d = emptyData(), s = T0 + 36000, w = workout({ start: s + 600 + 30, end: s + 1200 + 15, hr: Array.from({ length: 117 }, (_, i) => [s + 630 + i * 5, 150]) });
     for (let i = 0; i < 30; i++) d.minutes.put(s + i * 60, 150, 160, true);

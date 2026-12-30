@@ -3,7 +3,7 @@ import { renamed } from "./sports";
 import type { Night } from "../strap/history";
 import { twin, unite } from "./twins";
 import { validEffort, validSet } from "./muscles";
-import { dayKey, Minutes, type Chunk, type Data, type Journal, type Profile, type Sample, type Workout } from "./model";
+import { dayKey, Minutes, type Chunk, type Data, type Journal, type Profile, type Sample, type StrapZones, type Workout } from "./model";
 import { validProfile } from "./profile";
 
 /** Alles bleibt in der Datenbank dieses Browsers. */
@@ -79,7 +79,13 @@ export const saveWorkout = (w: Workout) => change(["workouts"], (s) => s("workou
 /** `known`: war schon einmal da. Dann wird nur der Puls danach ergänzt, damit Änderungen bleiben und Gelöschtes gelöscht bleibt. */
 export async function saveStrapWorkout(w: Workout, cursor: Cursor, known = false) {
   const old = known ? (await read<Workout>("workouts")).find((x) => x.id === w.id) : undefined;
-  await change(["workouts", "meta"], (s) => { if (!known) s("workouts").put(w); else if (old) s("workouts").put({ ...old, after: w.after }); setCursor(s, cursor); });
+  await change(["workouts", "meta"], (s) => { if (!known) s("workouts").put(w); else if (old) s("workouts").put({ ...old, after: w.after, strap: { ...old.strap, ...w.strap! } }); setCursor(s, cursor); });
+}
+/** Trägt die Zonen des Straps bei Aktivitäten nach, die ohne sie gespeichert wurden. */
+export async function addStrapZones(found: Map<string, StrapZones>) {
+  const list = (await read<Workout>("workouts")).filter((w) => w.strap && !w.strap.zones && found.has(w.id));
+  if (list.length) await change(["workouts"], (s) => list.forEach((w) => s("workouts").put({ ...w, strap: { ...w.strap!, zones: found.get(w.id)! } })));
+  return list.length;
 }
 const DELETED = "geloescht";
 export const getDeleted = async () => (await getMeta<string[]>(DELETED)) ?? [];

@@ -22,6 +22,8 @@ export type TrackPoint = [time: number, lat: number, lon: number, alt: number | 
 export type RideSample = [time: number, watt: number | null, speed: number | null, cadence: number | null];
 /** Ein Satz beim Krafttraining. Bei Übungen mit dem eigenen Körper ist `weight` das Zusatzgewicht. */
 export type StrengthSet = { exercise: string; weight: number; reps: number };
+/** Pulszonen, wie der Strap sie selbst gezählt hat: seine Grenzen in bpm und die Sekunden je Zone. */
+export type StrapZones = { limits: number[]; seconds: number[] };
 export type Workout = {
   id: string; sport: string; start: number; end: number;
   pauses: [number, number][];
@@ -38,7 +40,7 @@ export type Workout = {
   /** Beim Klettern: wie anstrengend es war, von 1 (locker) bis 4 (am Limit). */
   effort?: number;
   /** Nur bei Aktivitäten vom Strap: seine eigene Messung. */
-  strap?: { active: number | null; kcal: number | null };
+  strap?: { active: number | null; kcal: number | null; zones?: StrapZones };
 };
 
 /** Ein UTC-Tag Minutenwerte. So bleibt ein Jahr bei 365 statt einer halben Million Einträgen. */

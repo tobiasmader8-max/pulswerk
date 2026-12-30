@@ -185,6 +185,7 @@ export function Detail({ reading, item, days, profile, back, remove, change }: {
               ticks={[0, 0.5, 1].map((p) => { const at = Math.round(p * (curve.values.length - 1)); return { at, text: `${Math.round((at * curve.step) / 60)} min` }; })} />
             <h3 className="mt-5 text-sm caps">Zeit in Pulszonen</h3>
             <div className="mt-1"><Zones zones={s.zones} usual={same.map((x) => x.stats.zones)} profile={profile} /></div>
+            {s.zonesFromStrap && <p className="mt-3 text-sm text-soft">Zeiten vom Strap gezählt.</p>}
           </>
         )}
       </Section>

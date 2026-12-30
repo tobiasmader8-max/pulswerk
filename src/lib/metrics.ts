@@ -257,7 +257,7 @@ export function planProgress(days: Map<DayKey, Day>, day: DayKey, plan: Plan & {
 
 export type WorkoutStats = {
   active: number; hr: (number | null)[]; average: number | null; peak: number | null; load: number; strain: number | null;
-  zones: number[]; /** Anteil von Zone 4 und 5 an dem, was der Puls zur Belastung beiträgt. */ hard: number | null; kcal: number | null; source: "live" | "minuten" | null; cooldown: Cooldown | null;
+  zones: number[]; /** Die Zonenzeiten hat der Strap selbst gezählt. */ zonesFromStrap: boolean; /** Anteil von Zone 4 und 5 an dem, was der Puls zur Belastung beiträgt. */ hard: number | null; kcal: number | null; source: "live" | "minuten" | null; cooldown: Cooldown | null;
   /** Vom verbundenen Rad. */ ride: RideStats | null;
   /** Aus eingetragenen Sätzen, in `load` und `strain` schon enthalten. */ muscle: MuscleLoad | null;
 };
@@ -290,6 +290,16 @@ export function pulseTime(w: Workout, minutes: Minutes): Map<number, number> {
   return held;
 }
 
+/** Minuten je Zone, wie der Strap sie gezählt hat. Null, wenn seine Grenzen andere sind oder seine Zahlen nicht zur eigenen Rechnung passen. */
+export function strapZones(w: Workout, bounds: number[], own: number[]): number[] | null {
+  const z = w.strap?.zones, seconds = z?.seconds;
+  if (!Array.isArray(z?.limits) || !Array.isArray(seconds) || (seconds.length !== 5 && seconds.length !== 6)) return null;
+  // Der Strap nennt entweder den ersten Wert einer Zone oder den letzten der Zone darunter.
+  if (!bounds.slice(1).every((b) => z.limits.includes(b)) && !bounds.slice(1).every((b) => z.limits.includes(b - 1))) return null;
+  const list = (seconds.length === 6 ? seconds : [own[0] * 60, ...seconds]).map((s) => s / 60), room = Math.max(1, own.reduce((a, b) => a + b, 0) * 0.03);
+  return list.every((v, i) => Math.abs(v - own[i]) <= room) ? list : null;
+}
+
 /** Puls je Minute: zuerst aus der Aufzeichnung, sonst aus den Minutenwerten des Straps. Zonen und Belastung zählen jede einzelne Messung. */
 export function workoutStats(w: Workout, minutes: Minutes, p: Profile, rest: number, next?: number, muscle: MuscleLoad | null = null): WorkoutStats {
   const max = maxHr(p), bounds = zoneBounds(p), count = Math.max(1, Math.ceil((w.end - w.start) / 60));
@@ -310,13 +320,13 @@ export function workoutStats(w: Workout, minutes: Minutes, p: Profile, rest: num
     weighted += v * share; covered += share;
     kcal += Math.max(0, energy(v, p) ?? 0) * share;
   });
-  const ride = rideStats(w);
+  const ride = rideStats(w), counted = strapZones(w, bounds, zones);
   const active = w.strap?.active ?? Math.max(0, w.end - w.start - pausedSeconds(w.start, w.end, w.pauses));
   const values = w.hr.length ? w.hr.map((x) => x[1]) : hr.flatMap((v) => v ?? []);
   const hardShare = load > 0 ? hard / load : null;
   load += muscle?.load ?? 0;
   return {
-    active, hr, load, muscle, ride, zones, hard: hardShare, average: covered ? Math.round(weighted / covered) : null, peak: values.length ? Math.round(values.reduce((a, b) => Math.max(a, b))) : null,
+    active, hr, load, muscle, ride, zones: counted ?? zones, zonesFromStrap: counted !== null, hard: hardShare, average: covered ? Math.round(weighted / covered) : null, peak: values.length ? Math.round(values.reduce((a, b) => Math.max(a, b))) : null,
     strain: covered || muscle ? strainOf(load) : null, kcal: w.strap?.kcal ?? ride?.kcal ?? (covered && energy(120, p) !== null ? Math.round(kcal) : null),
     source: w.hr.length ? "live" : covered ? "minuten" : null, cooldown: cooldown(w, minutes, rest, max, next),
   };
