@@ -8,7 +8,7 @@ import { deleteWorkout, getMeta, loadData, saveJournal, saveWeight, saveWorkout,
 import { demoData } from "./lib/demo";
 import { clock, dateShort, dayName, timer } from "./lib/format";
 import { buildDays, restingOf, zoneBounds, type Day } from "./lib/metrics";
-import { dayKey, emptyData, type Data, type DayKey, type Journal } from "./lib/model";
+import { dayKey, DEFAULT_PROFILE, emptyData, type Data, type DayKey, type Journal } from "./lib/model";
 import { calm, go, goBack, replace, SHEET, useRoute, withoutMotion } from "./lib/nav";
 import { loadProfile, saveProfile } from "./lib/profile";
 import { activeSeconds, clearDraft, loadDraft, recorder, toWorkout, useRecording, type Draft, type Recording } from "./lib/recorder";
@@ -184,9 +184,12 @@ export function App() {
   const workouts = useMemo(() => (invented ? [...(real ?? []), ...invented.workouts].sort((a, b) => b.start - a.start) : real ?? []), [invented, real]);
   const source = invented ?? data, minutes = source?.minutes, nights = source?.nights, samples = source?.samples;
   // Ohne Tagebuch, damit ein Tipp darin nicht alle Tage neu rechnet.
-  const measured = useMemo(() => (data && minutes && nights && samples ? { minutes, nights, samples, workouts, journal: {}, weights: {} } : null), [data, minutes, nights, samples, workouts]);
+  const loadedOnce = !!data, measured = useMemo(() => (loadedOnce && minutes && nights && samples ? { minutes, nights, samples, workouts, journal: {}, weights: {} } : null), [loadedOnce, minutes, nights, samples, workouts]);
   // `today` gehört dazu: Um Mitternacht beginnt ein neuer Tag.
-  const days = useMemo(() => (measured && today ? buildDays(measured, profile) : new Map<DayKey, Day>()), [measured, profile, today]);
+  // Nur was in die Auswertung eingeht: Neue Wochenziele oder Tagebuchfragen rechnen nichts neu.
+  const { age, weight, sex, maxHr, zones, sleepGoal } = profile;
+  const body = useMemo(() => ({ ...DEFAULT_PROFILE, age, weight, sex, maxHr, zones, sleepGoal }), [age, weight, sex, maxHr, zones, sleepGoal]);
+  const days = useMemo(() => (measured && today ? buildDays(measured, body) : new Map<DayKey, Day>()), [measured, body, today]);
   const tracked = profile.habits, eaten = useMemo(() => (demo || !meals ? undefined : tagsOf(meals, days, tracked ?? FIRST)), [demo, meals, days, tracked]);
   const shown = useMemo<Data | null>(() => {
     if (!measured) return null;
@@ -320,7 +323,7 @@ export function App() {
         </button>}
       </header>
       <div ref={sign} className="pull" aria-hidden><RefreshCw className="size-5" /></div>
-      <main ref={page} className="mx-auto max-w-lg px-4 pb-[calc(10rem+env(safe-area-inset-bottom))]">
+      <main ref={page} className="mx-auto flow-root max-w-lg px-4 pb-[calc(10rem+env(safe-area-inset-bottom))]">
         {demo && name !== "mehr" && <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-raised px-4 text-sm">Beispieldaten, nicht deine Werte<button type="button" className="min-h-11 underline underline-offset-4" onClick={() => setDemo(false)}>Beenden</button></p>}
         {name !== "mehr" && (!demo || strap.phase !== "off") && <StrapStatus strap={strap} syncing={syncing} stand={dayView || name === "aktivitaeten" ? stand : null} note={note} connect={tapToConnect} now={() => { paused.current = false; resume(); }} />}
         {hint && dayView && path === "" && <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-raised px-4 py-2 text-sm"><span className="min-w-0">Wische seitlich für andere Tage, zieh die Seite herunter zum Aktualisieren. Vom linken Rand wischen geht zurück.</span><button type="button" className="min-h-11 shrink-0 underline underline-offset-4" onClick={learned}>Verstanden</button></p>}
@@ -394,7 +397,7 @@ function Missing({ title, text, to, label, back }: { title: string; text: string
 function Loading() {
   const [slow, setSlow] = useState(false);
   useEffect(() => { const t = setTimeout(() => setSlow(true), 300); return () => clearTimeout(t); }, []);
-  return <p role="status" className="mt-24 text-center text-soft">{slow && "Deine Werte werden geladen …"}</p>;
+  return <p role="status" className="pt-24 text-center text-soft">{slow && "Deine Werte werden geladen …"}</p>;
 }
 
 function Welcome({ demo }: { demo: () => void }) {

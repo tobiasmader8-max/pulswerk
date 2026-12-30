@@ -132,7 +132,11 @@ const STRESS_NIGHTS = 30, STRESS_LEAST = 5;
 export function stressZones(nights: number[][]): readonly [number, number] {
   const known = nights.filter((n) => n.length);
   if (known.length < STRESS_LEAST) return [30, 45];
-  const all = known.flat().sort((a, b) => a - b), at = (share: number) => all[Math.floor(share * (all.length - 1))], middle = clamp(at(0.8), 20, 60);
+  // Zahlenfelder sortieren sich um ein Vielfaches schneller als Listen mit Vergleichsfunktion, und das läuft für jeden Tag.
+  const all = new Float64Array(known.reduce((n, x) => n + x.length, 0));
+  known.reduce((n, x) => { all.set(x, n); return n + x.length; }, 0);
+  all.sort();
+  const at = (share: number) => all[Math.floor(share * (all.length - 1))], middle = clamp(at(0.8), 20, 60);
   return [middle, clamp(at(0.95), middle + 8, 80)];
 }
 /** Wie sich der Stress auf die Nacht verteilt, in Prozent. */
@@ -253,6 +257,15 @@ export const stressBand = (v: number): StressBand => (v < 1 ? "niedrig" : v < 2 
 export type Stress = { points: (number | null)[]; now: { value: number; time: number } | null; minutes: Record<StressBand, number>; total: number; /** Schnitt aller Minuten. */ average: number | null };
 /** Stress eines Tages von 0 bis 3, je zehn Minuten. Training und die 20 Minuten danach zählen nicht, dort sagt der Wert nichts aus. */
 export function stressOf(day: { start: number; end: number }, data: Data): Stress {
+  const old = stresses.get(day);
+  if (old && old.minutes === data.minutes && old.workouts === data.workouts) return old.value;
+  const value = measureStress(day, data);
+  stresses.set(day, { minutes: data.minutes, workouts: data.workouts, value });
+  return value;
+}
+/** Mehrere Karten und Seiten brauchen denselben Tag. */
+const stresses = new WeakMap<object, Pick<Data, "minutes" | "workouts"> & { value: Stress }>();
+function measureStress(day: { start: number; end: number }, data: Data): Stress {
   const busy = data.workouts.filter((w) => w.end + 1200 > day.start && w.start < day.end), minutes = { niedrig: 0, mittel: 0, hoch: 0 };
   const points: (number | null)[] = [];
   let now: Stress["now"] = null, total = 0, sum = 0;
@@ -396,7 +409,7 @@ function everyday(day: { start: number; end: number }, data: Data, p: Profile, r
   const n = Math.round((day.end - day.start) / 60);
   const asleep = data.nights.filter((x) => x.end > day.start && x.start < day.end), busy = data.workouts.filter((w) => w.end > day.start && w.start < day.end);
   /** Anteil der Minute außerhalb von Aktivitäten. */
-  const free = (t: number) => Math.max(0, 1 - busy.reduce((k, w) => k + Math.max(0, Math.min(t + 60, w.end) - Math.max(t, w.start)), 0) / 60);
+  const free = (t: number) => !busy.length ? 1 : Math.max(0, 1 - busy.reduce((k, w) => k + Math.max(0, Math.min(t + 60, w.end) - Math.max(t, w.start)), 0) / 60);
   // Nach einer Aktivität misst der Strap noch einige Minuten jede Sekunde weiter.
   const after = new Map<number, number[]>();
   for (const w of busy) for (const [t, v] of w.after ?? []) { const i = Math.floor((t - day.start) / 60); after.set(i, [...(after.get(i) ?? []), v]); }
@@ -411,7 +424,7 @@ function everyday(day: { start: number; end: number }, data: Data, p: Profile, r
     x[i] = reserve(hr, rest, max);
     pass[i] = s >= 1 && (x[i] >= 0.35 || (s >= 60 && x[i] >= 0.2));
   }
-  const counts = pass.map((ok, i) => ok && [0, 1, 2, 3, 4].filter((k) => pass[i - k]).length >= 3);
+  const counts = pass.map((ok, i) => ok && 1 + Number(!!pass[i - 1]) + Number(!!pass[i - 2]) + Number(!!pass[i - 3]) + Number(!!pass[i - 4]) >= 3);
   // Zehn Minuten am Stück erhöht zählen auch ohne Schritte, etwa beim Radfahren ohne Aufzeichnung.
   for (let i = 0, run = 0; i <= n; i++) {
     if (i < n && x[i] >= 0.3) { run++; continue; }
@@ -432,6 +445,13 @@ function everyday(day: { start: number; end: number }, data: Data, p: Profile, r
     for (const v of list) { load += (trimp(reserve(v, rest, max), p.sex) * share) / list.length; zones[zoneOf(v, bounds)] += share / list.length; }
   });
   return { load, zones, steps: seen || steps ? steps : null, seen, extra };
+}
+
+/** Findet die Einzelwerte eines Zeitraums, ohne für jede Nacht alle durchzusehen. Die Reihenfolge je Art bleibt. */
+function samplesBetween(list: Sample[]) {
+  const byDay = new Map<number, Sample[]>();
+  for (const s of list) { const d = Math.floor(s.time / 86400), old = byDay.get(d); if (old) old.push(s); else byDay.set(d, [s]); }
+  return (from: number, to: number) => { const out: Sample[] = []; for (let d = Math.floor(from / 86400); d <= Math.floor(to / 86400); d++) for (const s of byDay.get(d) ?? []) if (s.time >= from && s.time <= to) out.push(s); return out; };
 }
 
 /** Tageswerte des Straps. Mit `nights` nur, wenn sie für eine der letzten drei Nächte und mindestens drei insgesamt vorliegen. */
@@ -455,8 +475,8 @@ export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<
   let key = firsts.length ? dayKey(firsts.reduce((a, b) => Math.min(a, b))) : today;
   if (key > today) key = today;
 
-  const keys = data.nights.map((n) => dayKey(n.end)), scores = series(data, "strapScore", []), rhr = series(data, "strapRhr", keys) ?? series(data, "dayRhr", keys), hrv = series(data, "strapHrv", keys);
-  const stats = data.nights.map((n, i) => nightStats(n, data.minutes, data.samples, { rhr: rhr && (rhr.get(keys[i]) ?? null), hrv: hrv && (hrv.get(keys[i]) ?? null) })).filter((s) => s.asleep > 0 && s.worn);
+  const keys = data.nights.map((n) => dayKey(n.end)), scores = series(data, "strapScore", []), rhr = series(data, "strapRhr", keys) ?? series(data, "dayRhr", keys), hrv = series(data, "strapHrv", keys), between = samplesBetween(data.samples);
+  const stats = data.nights.map((n, i) => nightStats(n, data.minutes, between(n.start, n.end), { rhr: rhr && (rhr.get(keys[i]) ?? null), hrv: hrv && (hrv.get(keys[i]) ?? null) })).filter((s) => s.asleep > 0 && s.worn);
   const tense = stats.map((s) => nightStressOf(s, data.minutes));
   const byDay = new Map(stats.map((s, i) => [dayKey(s.night.end), i]));
   const rest = restingOf(stats);

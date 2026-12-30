@@ -42,7 +42,7 @@ self.addEventListener("fetch", (e) => {
     const saved = await caches.match("./", { ignoreVary: true }), live = fetch(request);
     if (!saved) return live;
     live.catch(() => {});
-    return Promise.race([live.catch(() => saved), new Promise((ok) => setTimeout(ok, 3000, saved))]);
+    return Promise.race([live.catch(() => saved), new Promise((ok) => setTimeout(ok, 1000, saved))]);
   })());
 });
 `;

@@ -10,8 +10,8 @@ export const HABIT_DAYS = 5;
 const SPAN = 90;
 /** Ein Tag, soweit bekannt, und der Morgen danach. */
 type Pair = { day: Day | null; next: Day };
-type Pick = (p: Pair) => number | null | undefined;
-const PICKS = { recovery: (p) => p.next.recovery?.score, sleep: (p) => p.next.sleepScore, strain: (p) => p.day?.strain, hrv: (p) => p.next.sleep?.hrv, rhr: (p) => p.next.sleep?.rhr, asleep: (p) => p.next.sleep?.asleep } satisfies Record<string, Pick>;
+type Choose = (p: Pair) => number | null | undefined;
+const PICKS = { recovery: (p) => p.next.recovery?.score, sleep: (p) => p.next.sleepScore, strain: (p) => p.day?.strain, hrv: (p) => p.next.sleep?.hrv, rhr: (p) => p.next.sleep?.rhr, asleep: (p) => p.next.sleep?.asleep } satisfies Record<string, Choose>;
 /** Worauf jede Sache geprüft wird, mit dem kleinsten Unterschied, der zählt. */
 const LEAST = { recovery: 3, sleep: 3, strain: 0.8 };
 export type Target = keyof typeof LEAST;
@@ -36,7 +36,7 @@ const variance = (v: number[]) => { const m = mean(v); return v.reduce((a, b) =>
 function compare(id: string, name: string, a: Pair[], b: Pair[], applied: boolean): Effect {
   const out = { id, name, applied, yes: a.length, no: b.length };
   if (a.length < HABIT_DAYS || b.length < HABIT_DAYS) return { ...out, diff: null, mean: null, clear: false, sure: { recovery: false, sleep: false, strain: false } };
-  const values = (list: Pair[], f: Pick) => list.flatMap((p) => f(p) ?? []);
+  const values = (list: Pair[], f: Choose) => list.flatMap((p) => f(p) ?? []);
   const diff = Object.fromEntries(Object.entries(PICKS).map(([k, f]) => { const x = values(a, f), y = values(b, f); return [k, x.length && y.length ? mean(x) - mean(y) : null]; })) as NonNullable<Effect["diff"]>;
   const test = (k: Target) => {
     const x = values(a, PICKS[k]), y = values(b, PICKS[k]);
@@ -63,6 +63,15 @@ const minutesOf = (t: number) => { const d = new Date(t * 1000); return (d.getHo
 type Whole = { day: Day; next: Day };
 /** Was der Strap selbst gemessen hat, verglichen mit der Erholung am Morgen danach. Von mehreren Grenzen gilt die erste, für die es auf beiden Seiten genug Tage gibt. */
 export function influences(days: Map<DayKey, Day>, data: Data, until: DayKey): Effect[] {
+  const old = found.get(days);
+  if (old && old.minutes === data.minutes && old.workouts === data.workouts && old.until === until) return old.list;
+  const list = findInfluences(days, data, until);
+  found.set(days, { minutes: data.minutes, workouts: data.workouts, until, list });
+  return list;
+}
+/** Übersicht, Erholung, Ausblick und Coach fragen dasselbe. Das Tagebuch geht hier nicht ein. */
+const found = new WeakMap<Map<DayKey, Day>, Pick<Data, "minutes" | "workouts"> & { until: DayKey; list: Effect[] }>();
+function findInfluences(days: Map<DayKey, Day>, data: Data, until: DayKey): Effect[] {
   const pairs: Whole[] = [];
   // Ohne den laufenden Tag und nur Tage, an denen der Strap überwiegend getragen wurde.
   for (let k = shiftDay(until, -SPAN); k < until; k = shiftDay(k, 1)) {

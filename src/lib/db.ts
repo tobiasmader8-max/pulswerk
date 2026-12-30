@@ -42,13 +42,66 @@ const read = async <T,>(store: Store, query?: IDBKeyRange) => done((await databa
 const KEEP_DAYS = 370;
 const JOURNAL = "journal", WEIGHTS = "gewicht";
 
+/**
+ * Einzelwerte, dicht gepackt: Zehntausende einzelne Einträge zu lesen dauert beim Öffnen mit Abstand am längsten.
+ * Das ist nur eine Abschrift. Es gelten immer die Einträge selbst. Passt die Anzahl nicht oder ändert sich etwas darin, wird sie neu angelegt.
+ */
+type Packed = { from: number; until: number; kinds: { kind: Sample["kind"]; times: Float64Array; values: Float64Array }[] };
+const PACK = "messwerte.dicht", PACK_LAG = 3 * 86400, PACK_LEAST = 2000;
+const KINDS: Sample["kind"][] = ["breath", "dayRhr", "hrv", "spo2", "strapHrv", "strapRhr", "strapScore"];
+/** Ändert sich in diesem Fenster etwas, während die Abschrift entsteht, wird sie nicht gespeichert. */
+let sampleEdits = 0;
+function unpack({ kinds }: Packed, since: number, fresh: Sample[][]): Sample[] {
+  const out: Sample[] = [];
+  KINDS.forEach((kind, k) => {
+    const p = kinds.find((x) => x.kind === kind);
+    if (p) for (let i = 0; i < p.times.length; i++) if (p.times[i] >= since) out.push({ kind, time: p.times[i], value: p.values[i] });
+    for (const s of fresh[k]) if (s.time >= since) out.push(s);
+  });
+  return out;
+}
+async function loadSamples(since: number, now: number): Promise<Sample[]> {
+  const t = (await database()).transaction(["samples", "meta"]), store = t.objectStore("samples"), pack = await done(t.objectStore("meta").get(PACK) as IDBRequest<Packed | undefined>);
+  if (pack && pack.from <= since) {
+    const [counts, fresh] = await Promise.all([
+      Promise.all(KINDS.map((k) => done(store.count(IDBKeyRange.bound([k, pack.from], [k, pack.until]))))),
+      Promise.all(KINDS.map((k) => done(store.getAll(IDBKeyRange.bound([k, pack.until], [k, Infinity], true)) as IDBRequest<Sample[]>))),
+    ]);
+    if (counts.every((n, i) => n === (pack.kinds.find((x) => x.kind === KINDS[i])?.times.length ?? 0))) {
+      if (now - pack.until > 14 * 86400) repack(since, now);
+      return unpack(pack, since, fresh);
+    }
+  }
+  const all = (await Promise.all(KINDS.map((k) => done(store.getAll(IDBKeyRange.bound([k, since], [k, Infinity])) as IDBRequest<Sample[]>)))).flat();
+  if (all.length >= PACK_LEAST) repack(since, now);
+  return all;
+}
+let packing: ReturnType<typeof setTimeout> | undefined;
+/** Erst wenn die Seite steht. Misslingt es, wird beim nächsten Mal wieder einzeln gelesen. */
+function repack(since: number, now: number) {
+  clearTimeout(packing);
+  packing = setTimeout(() => void (async () => {
+    const until = now - PACK_LAG, before = sampleEdits, store = (await database()).transaction("samples").objectStore("samples");
+    const lists = await Promise.all(KINDS.map((k) => done(store.getAll(IDBKeyRange.bound([k, since], [k, until])) as IDBRequest<Sample[]>)));
+    if (before !== sampleEdits) return;
+    await setMeta(PACK, { from: since, until, kinds: KINDS.map((kind, i) => ({ kind, times: Float64Array.from(lists[i], (s) => s.time), values: Float64Array.from(lists[i], (s) => s.value) })) } satisfies Packed);
+  })().catch(() => {}), 4000);
+}
+/** Neue Werte liegen hinter der Abschrift. Kommt etwas davor dazu, gilt sie nicht mehr. */
+function writeSamples(s: (x: Store) => IDBObjectStore, list: Sample[]) {
+  sampleEdits++;
+  const first = list.reduce((n, x) => Math.min(n, x.time), Infinity), meta = s("meta"), r = meta.get(PACK) as IDBRequest<Packed | undefined>;
+  r.onsuccess = () => { if (r.result && first <= r.result.until) meta.delete(PACK); };
+  list.forEach((x) => s("samples").put(x));
+}
+
 export async function loadData(now = Date.now() / 1000): Promise<Data> {
   await writing;
   const since = now - KEEP_DAYS * 86400;
   const [chunks, nights, samples, workouts, journal, weights] = await Promise.all([
     read<Chunk>("minutes", IDBKeyRange.lowerBound(Math.floor(since / 86400))),
     read<{ day: string; night: Night }>("nights", IDBKeyRange.lowerBound(dayKey(since))),
-    read<Sample>("samples"),
+    loadSamples(since, now),
     read<Workout>("workouts"),
     getMeta<Journal>(JOURNAL),
     getMeta<Weights>(WEIGHTS),
@@ -56,7 +109,7 @@ export async function loadData(now = Date.now() / 1000): Promise<Data> {
   return {
     minutes: new Minutes(new Map(chunks.map((c) => [c.day, c.stress ? c : { ...c, stress: new Uint8Array(1440) }]))),
     nights: nights.map((n) => n.night).sort((a, b) => a.end - b.end),
-    samples: samples.filter((s) => s.time >= since),
+    samples,
     workouts: unite(workouts.map(renamed)).sort((a, b) => b.start - a.start),
     journal: journal ?? {},
     weights: weights ?? {},
@@ -72,7 +125,7 @@ export const saveMinutes = (m: Minutes, cursor: Cursor) => change(["minutes", "m
   for (const day of m.changed) s("minutes").put(m.chunks.get(day)!);
   setCursor(s, cursor);
 }).then(() => m.changed.clear());
-export const saveSamples = (list: Sample[], cursor: Cursor) => change(["samples", "meta"], (s) => { list.forEach((x) => s("samples").put(x)); setCursor(s, cursor); });
+export const saveSamples = (list: Sample[], cursor: Cursor) => change(["samples", "meta"], (s) => { writeSamples(s, list); setCursor(s, cursor); });
 export const saveNights = (list: Night[], cursor: Cursor) => change(["nights", "meta"], (s) => {
   list.forEach((night) => s("nights").put({ day: dayKey(night.end), night }));
   setCursor(s, cursor);
@@ -189,7 +242,7 @@ export async function importBackup(b: Backup) {
       s("minutes").put({ day: c.day, hr: Uint8Array.from(minute("hr")), steps: Uint8Array.from(minute("steps")), seen: Uint8Array.from(minute("seen")), temp: Int16Array.from(c.temp.map((v, i) => own?.temp[i] || v)), stress: Uint8Array.from(stress.map((v, i) => own?.stress?.[i] || v)) });
     }
     for (const x of b.nights) if (!days.has(x.day)) s("nights").put(x);
-    for (const x of b.samples) if (!known.has(`${x.kind} ${x.time}`)) s("samples").put(x);
+    writeSamples(s, b.samples.filter((x) => !known.has(`${x.kind} ${x.time}`)));
     for (const x of b.workouts) if (!ids.has(x.id)) s("workouts").put(x);
   });
 }
