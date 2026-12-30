@@ -237,4 +237,9 @@ describe("Schlafkonstanz und Stress im Schlaf", () => {
     expect(nightStress(n, m)).toEqual({ niedrig: 75, mittel: 0, hoch: 25 });
     expect(nightStress(n, new Minutes())).toBeNull();
   });
+  it("trennt den Stress der Nacht an den Grenzen der Zepp-App", () => {
+    const n = night(0), m = new Minutes();
+    for (let i = 0; i < 40; i++) m.putStress(n.night.start + i * 60, [59, 60, 79, 80][i % 4]);
+    expect(nightStress(n, m)).toEqual({ niedrig: 25, mittel: 50, hoch: 25 });
+  });
 });

@@ -3,7 +3,7 @@
 /* static: Einige Farben kommen nur über ihren Namen zum Einsatz. */
 @theme static {
   --color-ground: #101518;
-  --color-panel: rgb(255 255 255 / 0.085);
+  --color-panel: rgb(255 255 255 / 0.06);
   --color-raised: rgb(255 255 255 / 0.13);
   --color-ink: #ffffff;
   --color-soft: #b5bfc4;

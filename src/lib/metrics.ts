@@ -123,7 +123,7 @@ export function sleepRhythm(s: NightStats, earlier: NightStats[]): number | null
 export function nightStress({ night }: NightStats, minutes: Minutes): Record<StressBand, number> | null {
   const out = { niedrig: 0, mittel: 0, hoch: 0 };
   let n = 0;
-  for (let t = night.start; t < night.end; t += 60) { const v = minutes.stress(t); if (v !== null) { n++; out[stressBand((v * 3) / 100)]++; } }
+  for (let t = night.start; t < night.end; t += 60) { const v = minutes.stress(t); if (v !== null) { n++; out[nightBand((v * 3) / 100)]++; } }
   return n < 30 ? null : { niedrig: (out.niedrig / n) * 100, mittel: (out.mittel / n) * 100, hoch: (out.hoch / n) * 100 };
 }
 
@@ -235,6 +235,9 @@ export function vitals(night: NightStats | null, earlier: NightStats[]): Vital[]
 
 export type StressBand = "niedrig" | "mittel" | "hoch";
 export const stressBand = (v: number): StressBand => (v < 1 ? "niedrig" : v < 2 ? "mittel" : "hoch");
+/** Ab hier zählt Stress im Schlaf als mittel und als hoch, von 0 bis 3. Es sind die Grenzen der Zepp-App (60 und 80 von 100): Was sie „normal“ nennt, ist auch hier noch niedrig. */
+export const NIGHT_STRESS = [1.8, 2.4] as const;
+const nightBand = (v: number): StressBand => (v < NIGHT_STRESS[0] ? "niedrig" : v < NIGHT_STRESS[1] ? "mittel" : "hoch");
 export type Stress = { points: (number | null)[]; now: { value: number; time: number } | null; minutes: Record<StressBand, number>; total: number; /** Schnitt aller Minuten. */ average: number | null };
 /** Stress eines Tages von 0 bis 3, je zehn Minuten. Training und die 20 Minuten danach zählen nicht, dort sagt der Wert nichts aus. */
 export function stressOf(day: { start: number; end: number }, data: Data): Stress {

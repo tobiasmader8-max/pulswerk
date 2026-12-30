@@ -17,17 +17,25 @@ const dips = (values: (number | null)[], i: number) => { const near = [values[i 
 
 export const Legend = ({ items, right = false }: { items: Item[]; right?: boolean }) => <span className={`flex flex-wrap gap-x-5 gap-y-1 text-xs caps text-ink ${right ? "justify-end" : ""}`}>{items.map((s) => <span key={s.name} className="flex items-center gap-2"><span className={s.ring ? "size-2.5 rounded-full border-2" : "size-2.5"} style={s.ring ? { borderColor: s.color } : { background: s.color }} aria-hidden />{s.name}</span>)}</span>;
 
+/** Drei Tage gewichtet gemittelt, damit ein ganzer Monat ruhig zu lesen ist. Erster und letzter Tag bleiben genau. */
+const calm = (values: (number | null)[]) => values.map((v, i) => { const a = values[i - 1], b = values[i + 1]; return v === null || a == null || b == null ? v : (a + 2 * v + b) / 4; });
+/** Weiche Linie durch alle Punkte, die nie über einen Wert hinausschießt. */
+function curve(p: [number, number][]) {
+  const d = p.slice(1).map((q, i) => (q[1] - p[i][1]) / (q[0] - p[i][0])), at = (i: number) => (i === 0 ? d[0] : i === p.length - 1 ? d[i - 1] : d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i]));
+  return `M${p[0].map((v) => v.toFixed(1)).join(" ")}${p.slice(1).map(([x, y], i) => { const [a, b] = p[i], w = (x - a) / 3; return `C${(a + w).toFixed(1)} ${(b + at(i) * w).toFixed(1)} ${(x - w).toFixed(1)} ${(y - at(i + 1) * w).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`; }).join("")}`;
+}
+
 /** Säulen und Linien über gleich breiten Zeitabschnitten: gestapelt, schwebend oder mit Verlauf darüber. `plain` ist die Karte im Wochentrend, ohne Achse und ohne Antippen. */
 export function ColumnChart({ columns, tracks = [], min, max, ticks, axis, down = false, lit, band, avg, legend, label, plain = false }: Axis & { columns: Column[]; tracks?: Track[]; /** Hervorgehobener Tag. */ lit?: string; /** Schmales Band um den Schnitt. */ band?: readonly [number, number] | null; /** Schnitt als gestrichelte Linie mit Schild an der Achse. */ avg?: number | null; legend?: Item[]; label: string; plain?: boolean }) {
   const id = useId(), n = columns.length, left = plain ? 0 : LEFT, height = plain ? 300 : 420, top = 24, bottom = 42, [ref, width] = useWidth(), plot = Math.max(1, width - left - (n > 7 ? 9 : 0)), [at, touch] = usePick(n, left, plot);
   const h = height - top - bottom, slot = plot / n, w = n <= 7 ? Math.min(18, slot * 0.38) : Math.max(1.5, slot - 1.6), x = (i: number) => left + (i + 0.5) * slot, share = (v: number) => (Math.max(min, Math.min(max, v)) - min) / (max - min), y = (v: number) => top + (down ? share(v) : 1 - share(v)) * h, chosen = at === null ? null : columns[at];
-  const path = (values: (number | null)[]) => { let on = false; return values.map((v, i) => { if (v === null) return ""; const p = `${on ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; on = true; return p; }).join(""); };
+  const long = n > 7, path = (values: (number | null)[]) => { if (long) { const p = calm(values).flatMap((v, i): [number, number][] => (v === null ? [] : [[x(i), y(v)]])); return p.length ? curve(p) : ""; } let on = false; return values.map((v, i) => { if (v === null) return ""; const p = `${on ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; on = true; return p; }).join(""); };
   const said = `${label}. ${columns.map((c) => `${c.label}: ${c.text ?? "keine Messung"}`).join(". ")}`, size = slot < 42 ? "text-xs" : "text-sm";
   return (
     <div>
-      {plain ? legend && <p className="mb-1"><Legend items={legend} right /></p> : <Readout>{chosen ? <><b className="font-semibold text-ink">{chosen.text ?? "keine Messung"}</b> {chosen.label}</> : legend && <Legend items={legend} />}</Readout>}
+      {plain ? legend && <p className="mb-1"><Legend items={legend} right /></p> : <Readout>{chosen ? <><b className="font-semibold text-ink">{chosen.text ?? "keine Messung"}</b> {chosen.label}</> : <span className="flex justify-between gap-3">{legend && <Legend items={legend} />}{long && tracks.length === 1 && <span className="ml-auto text-right">Geglättet, tippe für den Tag</span>}</span>}</Readout>}
       <div ref={ref}>{width > 0 && <svg width={width} height={height} role="img" aria-label={n <= 7 ? said : label} {...(plain ? {} : touch)}>
-        <defs>{plain && tracks.length === 1 && <linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={tracks[0].color} stopOpacity={0.09} /><stop offset="1" stopColor={tracks[0].color} stopOpacity={0} /></linearGradient>}</defs>
+        <defs>{tracks.length === 1 && <linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--color-sleep)" stopOpacity={0.26} /><stop offset="1" stopColor="var(--color-sleep)" stopOpacity={0} /></linearGradient>}</defs>
         {columns.map((c, i) => c.key === lit && <rect key={c.key} x={x(i) - Math.min(slot, 24) / 2} width={Math.min(slot, 24)} y={top - 4} height={height - top + 3} rx={4} fill="#fff" opacity={0.04} />)}
         {band && <rect x={left} width={plot} y={y(band[1])} height={Math.max(0, y(band[0]) - y(band[1]))} fill="#fff" opacity={0.1} />}
         {ticks.map((v) => <g key={v}><line x1={left} x2={width} y1={y(v)} y2={y(v)} stroke="var(--color-line)" />{!plain && <text x={0} y={y(v) + 4} className="fill-soft text-xs font-medium tabular-nums">{axis(v)}</text>}</g>)}
@@ -43,8 +51,8 @@ export function ColumnChart({ columns, tracks = [], min, max, ticks, axis, down 
           );
         })}
         {avg != null && <line x1={left} x2={width} y1={y(avg)} y2={y(avg)} stroke="var(--color-ink)" strokeWidth={1.5} strokeDasharray="4 3" />}
-        {plain && tracks.length === 1 && tracks.map((t) => { const known = t.values.flatMap((v, i) => (v === null ? [] : [i])); return known.length > 1 && <path key={t.name} d={`${path(t.values)}L${x(known.at(-1)!)} ${top + h}L${x(known[0])} ${top + h}Z`} fill={`url(#${id})`} />; })}
-        {tracks.map((t) => <path key={t.name} d={path(t.values)} fill="none" stroke={t.color} strokeOpacity={0.75} strokeWidth={2} strokeLinejoin="round" />)}
+        {tracks.length === 1 && tracks.map((t) => { const known = t.values.flatMap((v, i) => (v === null ? [] : [i])); return known.length > 1 && <path key={t.name} d={`${path(t.values)}L${x(known.at(-1)!)} ${top + h}L${x(known[0])} ${top + h}Z`} fill={`url(#${id})`} />; })}
+        {tracks.map((t) => <path key={t.name} d={path(t.values)} fill="none" stroke={t.color} strokeOpacity={0.75} strokeWidth={long ? 1.5 : 2} strokeLinecap="round" strokeLinejoin="round" />)}
         {tracks.map((t, k) => t.values.map((v, i) => {
           // Über eine Woche hinaus steht nur am letzten Wert eine Zahl.
           if (v === null || (n > 7 && (tracks.length > 1 || i !== t.values.findLastIndex((o) => o !== null)))) return null;

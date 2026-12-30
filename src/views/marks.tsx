@@ -1,7 +1,7 @@
 import { Activity, BedDouble, ChevronDown, ChevronLeft, ChevronRight, Clock3, Gauge, Hourglass, MoonStar, Repeat, Sparkles, Star, Timer, Zap, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { clock, dateShort, dayName, hours, num, shortDay } from "../lib/format";
-import { bedSpan, type Day, type StressBand } from "../lib/metrics";
+import { bedSpan, NIGHT_STRESS, type Day, type StressBand } from "../lib/metrics";
 import { shiftDay, type Data, type DayKey } from "../lib/model";
 import { ColumnChart } from "../ui/columns";
 import { SignalChart, useWidth, type Signal } from "../ui/charts";
@@ -104,7 +104,7 @@ export function EfficiencyCard({ day, past, go }: { day: Day; past: Day[]; go: (
   const { night, asleep, awake } = day.sleep!, whole = night.end - night.start, usual = average(past.map((d) => (d.sleep!.night.stages.length ? waking(d) : null))), row = "flex items-baseline justify-between text-sm caps";
   const bits = (up: boolean) => night.stages.filter((s) => (s.kind === "wach") === up).map((s) => <span key={s.start} className="absolute inset-y-0 min-w-0.5" style={{ left: `${((s.start - night.start) / whole) * 100}%`, width: `${((s.end - s.start) / whole) * 100}%`, background: up ? "var(--color-wach)" : "var(--color-sleep)" }} />);
   return (
-    <section className="mt-9">
+    <section className="mt-3 rounded-2xl bg-panel p-4">
       <Title id="effizienz" day={day} usual={average(past.map(MARKS.effizienz.pick))} go={go} />
       <p className={`${row} mt-5`}>Geschlafen<span className="figure text-xl"><Value text={`${hours(asleep)} h`} /></span></p>
       {night.stages.length > 0 && <><span className="relative mt-1.5 block h-6 overflow-hidden rounded-md" aria-hidden>{bits(false)}</span><span className="relative mt-4 block h-6 overflow-hidden rounded-md hatch" aria-hidden>{bits(true)}</span></>}
@@ -119,11 +119,11 @@ export function StressCard({ day, data, past, go }: { day: Day; data: Data; past
   const { start, end } = day.sleep!.night, shares = day.nightStress, from = start - 1800, to = end + 1800, points: Signal = [];
   for (let t = from; t < to; t += 300) { const v = [0, 60, 120, 180, 240].flatMap((s) => data.minutes.stress(t + s) ?? []); if (v.length) points.push([t + 120, (average(v)! * 3) / 100]); }
   return (
-    <section className="mt-9">
+    <section className="mt-3 rounded-2xl bg-panel p-4">
       <Title id="nachtstress" day={day} usual={average(past.map(MARKS.nachtstress.pick))} go={go} />
       {!shares ? <p className="mt-3 text-soft">{MARKS.nachtstress.missing}</p> : <>
         <div className="mt-1"><SignalChart key={start} from={from} to={to} points={points} scale={[0, 1, 2, 3]} color={STRESS_COLOR.niedrig} label={`Stress in der Nacht von ${clock(start)} bis ${clock(end)}`} idle="" format={(v) => num(v, 1)} asleep={[start, end]} edges={[{ time: to, text: clock(to) }]}
-          steps={[[0, STRESS_COLOR.niedrig], [0.9, STRESS_COLOR.niedrig], [1.1, STRESS_COLOR.mittel], [1.9, STRESS_COLOR.mittel], [2.1, STRESS_COLOR.hoch], [3, STRESS_COLOR.hoch]]} /></div>
+          steps={[[0, STRESS_COLOR.niedrig], [NIGHT_STRESS[0] - 0.1, STRESS_COLOR.niedrig], [NIGHT_STRESS[0] + 0.1, STRESS_COLOR.mittel], [NIGHT_STRESS[1] - 0.1, STRESS_COLOR.mittel], [NIGHT_STRESS[1] + 0.1, STRESS_COLOR.hoch], [3, STRESS_COLOR.hoch]]} /></div>
         <ul className="mt-6 space-y-4">{[...STRESS].reverse().map((s) => <li key={s.name}><p className="flex items-baseline gap-2.5 text-sm caps">{s.name}<span className="figure text-base" style={{ color: s.color }}>{Math.round(shares[s.band])}%</span><span className="figure ml-auto text-xl"><Value text={`${hours((shares[s.band] / 100) * ((end - start) / 60))} h`} /></span></p><Track className="mt-1" share={shares[s.band] / 100} color={s.color} /></li>)}</ul>
       </>}
     </section>
