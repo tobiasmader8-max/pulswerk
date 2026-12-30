@@ -1,34 +1,49 @@
-import { maxHr, median, type Day } from "./metrics";
+import { maxHr, median, weekOf, type Day } from "./metrics";
 import { shiftDay, type DayKey, type Profile } from "./model";
 
 /**
  * Körperalter und Alterungsfaktor, aufgebaut wie bei Whoop: Gewohnheiten der letzten sechs Monate ergeben Jahre über oder unter dem
- * echten Alter, die letzten 30 Tage zeigen die Richtung. Whoops Formel ist nicht öffentlich. Die Kurven unten sind eine eigene,
- * vorsichtige Schätzung nach dem, was große Beobachtungsstudien an Zusammenhängen zeigen. Kein medizinischer Wert.
+ * echten Alter, die letzten 30 Tage zeigen die Richtung. Whoops Formel ist nicht öffentlich.
+ *
+ * Grundlage hier sind Sterberisiken aus großen Studien. Das Risiko zu sterben verdoppelt sich bei Erwachsenen etwa alle acht
+ * Lebensjahre (Gompertz). Ein Risiko von 1,09 entspricht damit rund einem Jahr: Jahre = ln(Risiko) / ln(2) × 8. Jeder Wert zählt nur
+ * halb, denn die Werte überschneiden sich, und Beobachtungsstudien messen auch Krankheiten mit. Kein medizinischer Wert.
  */
 export const AGE_NIGHTS = 21;
 const average = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 const LONG = 180, SHORT = 30, LEAST = 7;
 
 export type AgeId = "sleep" | "rhythm" | "steps" | "easy" | "hard" | "strength" | "rhr" | "vo2max";
-/** Stützpunkte aus Wert und Jahren, dazwischen linear, außerhalb gleichbleibend. Weniger Jahre sind besser. */
-const CURVES: Record<Exclude<AgeId, "vo2max">, [number, number][]> = {
-  sleep: [[300, 2], [360, 1], [420, 0], [450, -0.7], [480, -0.7], [540, 0.3], [600, 1]],
-  rhythm: [[50, 2], [70, 1], [80, 0], [90, -0.9], [95, -1]],
-  steps: [[2000, 2.5], [5000, 0.8], [7000, 0], [10000, -1.2], [13000, -1.6]],
-  easy: [[0, 1], [150, 0], [300, -0.8], [600, -1.2]],
-  hard: [[0, 0.4], [30, 0], [75, -0.9], [150, -1.2]],
-  strength: [[0, 0.4], [30, 0], [60, -0.7], [120, -0.9]],
-  rhr: [[40, -1.8], [50, -1], [60, 0], [70, 1.2], [85, 3]],
+type Curve = [number, number][];
+/** Stützpunkte aus Wert und relativem Risiko, dazwischen linear, außerhalb gleichbleibend. Zuerst der Wert, der als üblich gilt und nichts ändert. */
+const RISKS: Record<Exclude<AgeId, "vo2max">, { usual: number; risk: Curve }> = {
+  // Yin 2017: je Stunde unter 7 Stunden 1,06, je Stunde darüber 1,13. Langer Schlaf ist oft Folge einer Krankheit, darum zählt er erst ab 8 Stunden und halb.
+  sleep: { usual: 390, risk: [[300, 1.12], [360, 1.06], [420, 1], [480, 1], [540, 1.065], [600, 1.13]] },
+  // Cribb 2023: 1,53 bei den unregelmäßigsten 5 %, 0,90 bei den regelmäßigsten 5 %. Unser Wert liegt höher als dort, weil er nächtliches Wachsein nicht zählt. Übertragen ist darum die Verteilung, nicht die Zahl.
+  rhythm: { usual: 80, risk: [[55, 1.53], [80, 1], [92, 0.9]] },
+  // Ding 2025: 0,53 bei 7.000 gegenüber 2.000 Schritten. Form dazwischen und darüber nach Paluch 2022, ab etwa 10.000 flach.
+  steps: { usual: 6000, risk: [[2000, 1], [3550, 0.81], [5800, 0.58], [7000, 0.53], [8000, 0.5], [10900, 0.46]] },
+  // Lee 2022: 150 bis 299 Minuten mäßige Bewegung etwa 20 %, 300 bis 599 Minuten 26 bis 31 % niedriger, darüber kein klarer Gewinn mehr.
+  easy: { usual: 150, risk: [[0, 1], [150, 0.82], [300, 0.74], [450, 0.71]] },
+  // Ahmadi 2022, mit Sensor am Handgelenk: 0,82 bei 15 und 0,64 bei 54 Minuten in der Woche.
+  hard: { usual: 10, risk: [[2, 1], [15, 0.82], [54, 0.64]] },
+  // Momma 2022: 0,85, am günstigsten bei 30 bis 60 Minuten. Darüber ist der Nutzen unsicher, darum zählt er nur noch teilweise.
+  strength: { usual: 10, risk: [[0, 1], [30, 0.85], [60, 0.85], [140, 0.92]] },
+  // Zhang 2016: 1,09 je 10 Schläge. Nachts liegt der Puls tiefer als beim Messen in der Praxis, daher 60 als üblich.
+  rhr: { usual: 60, risk: [40, 50, 60, 70, 80, 90].map((v) => [v, 1.09 ** ((v - 60) / 10)]) },
 };
+const DOUBLING = 8, WEIGHT = 0.5;
+export const yearsOfRisk = (risk: number) => (Math.log(risk) / Math.LN2) * DOUBLING * WEIGHT;
+const CURVES = Object.fromEntries(Object.entries(RISKS).map(([id, { usual, risk }]) => [id, risk.map(([v, r]) => [v, yearsOfRisk(r / curve(risk, usual))])])) as Record<keyof typeof RISKS, Curve>;
 /** Mittlere VO₂max je Lebensjahrzehnt, Laufband, FRIEND-Register. */
 const VO2: Record<"m" | "w", [number, number][]> = {
   m: [[25, 48], [35, 42.4], [45, 37.8], [55, 32.6], [65, 28.2], [75, 24.4]],
   w: [[25, 37.6], [35, 30.9], [45, 27.9], [55, 24.2], [65, 20.7], [75, 18.3]],
 };
-const VO2_YEARS = 3;
+/** Lang 2024, Übersicht über 26 Auswertungen: je Stufe (3,5 ml/kg/min) 11 bis 17 % niedrigeres Risiko. */
+const VO2_STEP = -yearsOfRisk(0.86), VO2_YEARS = 3 * VO2_STEP;
 
-function curve(points: [number, number][], v: number) {
+function curve(points: Curve, v: number) {
   if (v <= points[0][0]) return points[0][1];
   for (let i = 1; i < points.length; i++) {
     const [x0, y0] = points[i - 1], [x1, y1] = points[i];
@@ -45,12 +60,11 @@ export function limits(id: AgeId): [best: number, worst: number] {
 /** Ab hier (bei der Schlafdauer: in diesem Bereich) ist ein Wert so günstig, wie er sein sollte. */
 export function goal(id: AgeId, p: Profile): readonly [number, number?] {
   if (id === "vo2max") return [curve(VO2[p.sex!], p.age!) + 3.5];
-  return ({ sleep: [440, 495], rhythm: [90], steps: [10000], easy: [300], hard: [75], strength: [60], rhr: [50] } as const)[id];
+  return ({ sleep: [420, 480], rhythm: [90], steps: [8000], easy: [300], hard: [50], strength: [30, 60], rhr: [50] } as const)[id];
 }
 export function yearsOf(id: AgeId, v: number, p: Profile) {
   if (id !== "vo2max") return curve(CURVES[id], v);
-  // Eine Stufe (3,5 ml/kg/min) über dem Üblichen für Alter und Geschlecht zählt 0,7 Jahre.
-  return Math.max(-VO2_YEARS, Math.min(VO2_YEARS, ((curve(VO2[p.sex!], p.age!) - v) / 3.5) * 0.7));
+  return Math.max(-VO2_YEARS, Math.min(VO2_YEARS, ((curve(VO2[p.sex!], p.age!) - v) / 3.5) * VO2_STEP));
 }
 
 /** Der jüngste Wert, den der Strap zu einer Aktivität nennt. */
@@ -101,4 +115,12 @@ export function bodyAge(days: Map<DayKey, Day>, day: DayKey, p: Profile): BodyAg
   // Hielten die letzten 30 Tage fünf Monate an, bestünde das ganze halbe Jahr daraus. Der Faktor sagt, wie schnell das Körperalter bis dahin liefe.
   const both = factors.filter((f) => f.years !== null && f.recent !== null), drift = both.reduce((n, f) => n + f.recent! - f.years!, 0);
   return { nights, age: delta === null ? null : Math.max(10, p.age! + delta), delta, pace: ready && all - recent.filter((d) => d.sleep).length >= 14 ? Math.max(-1, Math.min(3, 1 + drift / (5 / 12))) : null, factors };
+}
+
+export type WeekAge = BodyAge & { /** Letzter Tag, der mitzählt. */ until: DayKey; /** An diesem Montag kommt der nächste Wert. */ next: DayKey };
+/** Der Wert der Woche: Er rechnet bis zum Sonntag davor und bleibt bis zum nächsten Montag. Nur der allererste erscheint, sobald genug Nächte da sind. */
+export function weekAge(days: Map<DayKey, Day>, day: DayKey, p: Profile): WeekAge {
+  const next = shiftDay(weekOf(day)[0], 7);
+  for (let until = shiftDay(next, -8); until < day; until = shiftDay(until, 1)) { const a = bodyAge(days, until, p); if (a.age !== null) return { ...a, until, next }; }
+  return { ...bodyAge(days, day, p), until: day, next };
 }

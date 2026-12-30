@@ -6,7 +6,8 @@ import { GROUPS } from "./muscles";
 import { nameOf } from "./sports";
 
 /** Kurze Einordnung durch die KI, zur Nacht oder zu einer Aktivität. Die Zahlen dazu zeigt die App aus den eigenen Werten. */
-export type Reading = { fazit: string; teile: [string, string]; tipps: string[] };
+export type Point = { stichwort: string; text: string };
+export type Reading = { fazit: string; teile: [Point[], Point[]]; tipps: Point[] };
 export type Kind = "nacht" | "training";
 type Item = Day["workouts"][number];
 /** `of` sagt, zu welchem Stand der Werte der Text gehört. */
@@ -16,16 +17,18 @@ type State = { stored: Record<string, Stored>; read: string[]; /** Was gerade en
 const PLACE = "pulswerk.einblicke", KEEP = 40;
 const KEYS: Record<Kind, [string, string]> = { nacht: ["schlaf", "erholung"], training: ["einheit", "vergleich"] };
 const text = (x: unknown): x is string => typeof x === "string" && x.trim().length > 0;
+const points = (x: unknown): x is Point[] => Array.isArray(x) && x.length > 0 && x.every((p: Point | null) => text(p?.stichwort) && text(p?.text));
+const tidy = (list: Point[]) => list.slice(0, 2).map((p) => ({ stichwort: p.stichwort.trim().replace(/:$/, ""), text: p.text.trim() }));
 export function parseReading(raw: string, kind: Kind): Reading | null {
   try {
     const m = JSON.parse(raw) as Record<string, unknown>, [a, b] = KEYS[kind], tips = m.tipps;
-    return text(m.fazit) && text(m[a]) && text(m[b]) && Array.isArray(tips) && tips.length > 0 && tips.every(text) ? { fazit: m.fazit.trim(), teile: [m[a].trim(), m[b].trim()], tipps: tips.slice(0, 2).map((t) => t.trim()) } : null;
+    return text(m.fazit) && points(m[a]) && points(m[b]) && points(tips) ? { fazit: m.fazit.trim(), teile: [tidy(m[a]), tidy(m[b])], tipps: tidy(tips) } : null;
   } catch { return null; }
 }
 
 const load = (): Pick<State, "stored" | "read"> => {
   try {
-    const s = JSON.parse(localStorage.getItem(PLACE) ?? "null") as State | null, whole = Object.entries(s?.stored ?? {}).filter(([, x]) => text(x?.of) && text(x.reading?.fazit) && x.reading.teile?.length === 2 && Array.isArray(x.reading.tipps));
+    const s = JSON.parse(localStorage.getItem(PLACE) ?? "null") as State | null, whole = Object.entries(s?.stored ?? {}).filter(([, x]) => text(x?.of) && text(x.reading?.fazit) && x.reading.teile?.length === 2 && x.reading.teile.every(points) && points(x.reading.tipps));
     return { stored: Object.fromEntries(whole), read: Array.isArray(s?.read) ? s.read.filter(text) : [] };
   } catch { return { stored: {}, read: [] }; }
 };
@@ -49,22 +52,25 @@ export const SETTLE = 600;
 /** Lohnt einen Einblick von selbst: lang genug und mit Puls oder eingetragener Muskelarbeit. */
 export const worthwhile = ({ stats: s }: Item) => s.active >= 600 && s.strain !== null;
 
+const list = { type: "array", items: { type: "object", additionalProperties: false, required: ["stichwort", "text"], properties: { stichwort: { type: "string" }, text: { type: "string" } } } };
 const schema = (kind: Kind) => ({
   type: "object", additionalProperties: false, required: ["fazit", ...KEYS[kind], "tipps"],
-  properties: { fazit: { type: "string" }, ...Object.fromEntries(KEYS[kind].map((k) => [k, { type: "string" }])), tipps: { type: "array", items: { type: "string" } } },
+  properties: { fazit: { type: "string" }, ...Object.fromEntries(KEYS[kind].map((k) => [k, list])), tipps: list },
 });
 const TASK: Record<Kind, string> = {
   nacht: `Schreib die Morgenanalyse zur letzten Nacht als JSON.
 - fazit: ein Satz mit höchstens 12 Wörtern, das Wichtigste zuerst.
-- schlaf: ein bis zwei kurze Sätze, zusammen höchstens 30 Wörter. Was an der Nacht auffällt, verglichen mit dem Üblichen.
-- erholung: ein bis zwei kurze Sätze, zusammen höchstens 30 Wörter. Was Erholung, HRV und Ruhepuls erklärt, etwa die Belastung gestern oder das Tagebuch.
-- tipps: genau zwei Tipps für heute, je höchstens 14 Wörter, einer zum Training und einer zum Schlaf heute Abend.
+- schlaf: ein bis zwei Punkte. Was an der Nacht auffällt, verglichen mit dem Üblichen.
+- erholung: ein bis zwei Punkte. Was Erholung, HRV und Ruhepuls erklärt, etwa die Belastung gestern oder das Tagebuch.
+- tipps: genau zwei Punkte für heute, einer zum Training und einer zum Schlaf heute Abend.
+Jeder Punkt hat ein stichwort aus ein bis zwei Wörtern, etwa "Tiefschlaf", und einen text mit höchstens 14 Wörtern, der das Stichwort nicht wiederholt.
 Dauer, Schlafwert, Erholung, HRV und Ruhepuls stehen schon daneben. Wiederhole sie nicht bloß, sondern ordne sie ein. Fehlt ein Wert, sag das kurz. Kein Markdown.`,
   training: `Schreib den Einblick zur genannten Aktivität als JSON.
 - fazit: ein Satz mit höchstens 12 Wörtern, das Wichtigste zuerst.
-- einheit: ein bis zwei kurze Sätze, zusammen höchstens 30 Wörter. Was diese Einheit trainiert hat, nach Zonen, Muskeln und Verlauf.
-- vergleich: ein bis zwei kurze Sätze, zusammen höchstens 30 Wörter. Wie sie zu früheren derselben Sportart und zur Erholung an dem Tag passt. Gibt es keine früheren, sag das kurz.
-- tipps: genau zwei Tipps, je höchstens 14 Wörter, einer zur Erholung danach und einer zur nächsten Einheit.
+- einheit: ein bis zwei Punkte. Was diese Einheit trainiert hat, nach Zonen, Muskeln und Verlauf.
+- vergleich: ein bis zwei Punkte. Wie sie zu früheren derselben Sportart und zur Erholung an dem Tag passt. Gibt es keine früheren, sag das kurz.
+- tipps: genau zwei Punkte, einer zur Erholung danach und einer zur nächsten Einheit.
+Jeder Punkt hat ein stichwort aus ein bis zwei Wörtern, etwa "Tiefschlaf", und einen text mit höchstens 14 Wörtern, der das Stichwort nicht wiederholt.
 Dauer, Belastung, Puls und Pulserholung stehen schon daneben. Wiederhole sie nicht bloß, sondern ordne sie ein. Bei Kraft und Klettern zeigt der Puls nur einen Teil der Arbeit. Kein Markdown.`,
 };
 

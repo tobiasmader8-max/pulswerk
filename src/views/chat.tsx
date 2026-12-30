@@ -1,6 +1,6 @@
 import { ArrowUp, Square } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { blocksOf } from "../lib/briefing";
+import { blocksOf, type Block } from "../lib/briefing";
 import { ask, askAgain, describe, loadCoachKey, newChat, openChat, stopCoach, useCoach } from "../lib/coach";
 import { focusOf } from "../lib/focus";
 import type { Day } from "../lib/metrics";
@@ -11,10 +11,26 @@ import { primary, quiet, secondary } from "../ui/parts";
 /** Zum Nachhaken, falls die Antwort keine eigenen Vorschläge mitbringt. */
 const MORE = ["Was heißt das für heute?", "Welche Zahlen stützen das?", "Was soll ich als Erstes ändern?"];
 
-/** Der erste Satz trägt die Aussage, der Rest erklärt sie. */
-function Lead({ text }: { text: string }) {
-  const [, first, rest] = /^(.{20,}?[.!?])\s+(?=[A-ZÄÖÜ])(.*)$/s.exec(text) ?? [null, text, ""];
-  return <><p className="text-xl leading-snug font-semibold">{first}</p>{rest && <p>{rest}</p>}</>;
+/** Setzt `**fett**` um. Beim Mitlesen kann das Ende noch fehlen. */
+const Rich = ({ text }: { text: string }) => <>{text.split("**").map((part, i) => (i % 2 ? <b key={i} className="font-semibold text-ink">{part}</b> : part))}</>;
+/** Ein Punkt mit Stichwort steht zweizeilig, damit sich die Stichwörter allein lesen lassen. */
+function Item({ text }: { text: string }) {
+  const [, word, rest] = /^\*\*(.+?):?\*\*:?\s*(.+)$/s.exec(text) ?? [null, null, text];
+  return <li className="flex gap-3"><span className="mt-2.5 size-1.5 shrink-0 rounded-full bg-curve" aria-hidden /><span className="min-w-0">{word && <b className="block leading-snug font-semibold">{word}</b>}<span className={`block leading-snug text-pretty ${word ? "text-soft" : ""}`}><Rich text={rest} /></span></span></li>;
+}
+/** Oben das Ergebnis, dann die Zahlen, dann je Überschrift eine Karte. */
+function Answer({ text }: { text: string }) {
+  const blocks = blocksOf(text), parts: { head: string | null; rest: Block[] }[] = [];
+  blocks.forEach((b, i) => { if (i === 0 && "text" in b) return; if ("facts" in b || "head" in b || !parts.length || parts.at(-1)!.rest.some((x) => "facts" in x)) parts.push({ head: "head" in b ? b.head : null, rest: "head" in b ? [] : [b] }); else if ("text" in b && parts.at(-1)!.head !== null && i === blocks.length - 1) parts.push({ head: null, rest: [b] }); else parts.at(-1)!.rest.push(b); });
+  const first = blocks[0];
+  return (
+    <>
+      {first && "text" in first && <p className="text-xl leading-snug font-semibold text-pretty"><Rich text={first.text} /></p>}
+      {parts.map((p, i) => { const facts = p.rest.find((b) => "facts" in b); return facts && "facts" in facts
+        ? <dl key={i} className="grid auto-cols-fr grid-flow-col divide-x divide-line rounded-2xl bg-panel py-3 text-center">{facts.facts.map((f) => <div key={f.name} className="min-w-0 px-2"><dt className="text-xs text-soft hyphens-auto">{f.name}</dt><dd><span className="figure block text-xl leading-tight">{f.value}</span>{f.note && <span className="block text-xs text-soft">{f.note}</span>}</dd></div>)}</dl>
+        : <div key={i} className={p.head ? "rounded-2xl bg-panel p-4" : "space-y-3"}>{p.head && <h3 className="text-sm caps">{p.head}</h3>}{p.rest.map((b, n) => ("list" in b ? <ul key={n} className={`space-y-3 ${p.head ? "mt-3" : ""}`}>{b.list.map((x, m) => <Item key={m} text={x} />)}</ul> : "text" in b ? <p key={n} className={`leading-snug text-pretty ${p.head ? "mt-3" : ""}`}><Rich text={b.text} /></p> : null))}</div>; })}
+    </>
+  );
 }
 
 /** Das Gespräch samt Vorschlägen zum Antippen unter der letzten Antwort. */
@@ -25,7 +41,7 @@ export function Turns({ facts, send }: { facts: () => string; send: (question: s
       <ol className="mt-3 space-y-5" aria-live="polite" aria-busy={busy}>
         {turns.map((t, i) => t.who === "du"
           ? <li key={i} className="ml-10 w-fit max-w-full justify-self-end rounded-2xl bg-raised px-4 py-3 wrap-anywhere whitespace-pre-wrap">{t.text}</li>
-          : <li key={i} className="space-y-3 text-lg leading-relaxed text-pretty wrap-anywhere select-text">{blocksOf(t.text).map((b, n) => ("list" in b ? <ul key={n} className="list-disc space-y-1.5 pl-5 marker:text-soft">{b.list.map((x, m) => <li key={m}>{x}</li>)}</ul> : n === 0 ? <Lead key={n} text={b.text} /> : <p key={n}>{b.text}</p>))}{!t.text && !t.note && <p className="text-soft">Schaut sich deine Werte an …</p>}{t.note && <p className="text-base text-soft">{t.note}</p>}{t.failed && !busy && i === turns.length - 1 && <button type="button" className={secondary} onClick={() => askAgain(facts)}>Erneut fragen</button>}</li>)}
+          : <li key={i} className="space-y-3 wrap-anywhere select-text"><Answer text={t.text} />{!t.text && !t.note && <p className="text-soft">Schaut sich deine Werte an …</p>}{t.note && <p className="text-base text-soft">{t.note}</p>}{t.failed && !busy && i === turns.length - 1 && <button type="button" className={secondary} onClick={() => askAgain(facts)}>Erneut fragen</button>}</li>)}
       </ol>
       {!busy && last?.who === "coach" && !last.failed && next.length > 0 && <ul className="mt-5 flex flex-wrap gap-2" aria-label="Vorschläge">{next.map((q) => <li key={q}><button type="button" className="min-h-11 rounded-2xl bg-ink px-4 py-2 text-left font-medium text-ground active:opacity-80" onClick={() => send(q)}>{q}</button></li>)}</ul>}
     </>

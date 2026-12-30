@@ -50,13 +50,19 @@ export function briefing(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
   return { steps, shifts, questions };
 }
 
-/** Antworten kommen als reiner Text. Zeilen mit Strich werden zur Liste, Sternchen fallen weg. */
-export function blocksOf(text: string): ({ list: string[] } | { text: string })[] {
-  const out: ({ list: string[] } | { text: string })[] = [];
-  for (const raw of text.replace(/\*\*/g, "").split("\n")) {
-    const line = raw.trim(), item = /^(?:[-•*]|\d+[.)])\s+(.+)$/.exec(line)?.[1], last = out.at(-1);
-    if (!line) continue;
-    if (item === undefined) out.push({ text: line }); else if (last && "list" in last) last.list.push(item); else out.push({ list: [item] });
+/** Zerlegt eine Antwort des Coachs in Überschriften, Zahlen, Listen und Sätze. `**Stichwort**` bleibt stehen, das setzt die Anzeige fett. */
+export type Block = { head: string } | { facts: { name: string; value: string; note?: string }[] } | { list: string[] } | { text: string };
+export function blocksOf(raw: string): Block[] {
+  const out: Block[] = [];
+  for (const each of raw.split("\n")) {
+    const line = each.trim(), item = /^(?:[-•]|\*(?!\*)|\d+[.)])\s+(.+)$/.exec(line)?.[1], last = out.at(-1), head = /^#{1,6}\s+(.+)$/.exec(line)?.[1], facts = /^\**Werte:\**\s*(.*)$/.exec(line)?.[1];
+    if (!line || /^#+$/.test(line)) continue;
+    if (head) out.push({ head: head.replace(/\*\*|:$/g, "") });
+    else if (facts !== undefined) {
+      const list = facts.split("|").flatMap((f) => { const m = /^(.+?)\s*=\s*([^()]+?)\s*(?:\((.+)\))?$/.exec(f.replace(/\*\*/g, "").trim()); return m ? [{ name: m[1], value: m[2], note: m[3] }] : []; }).slice(0, 3);
+      if (list.length) out.push({ facts: list });
+    } else if (item === undefined) out.push({ text: line });
+    else if (last && "list" in last) last.list.push(item); else out.push({ list: [item] });
   }
   return out;
 }

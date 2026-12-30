@@ -60,7 +60,7 @@ const loadRead = (): Read => { try { return JSON.parse(localStorage.getItem(READ
 const saveRead = (r: Read) => { try { localStorage.setItem(READ, JSON.stringify(Object.fromEntries(Object.entries(r).sort().slice(-30)))); } catch { /* gilt nur jetzt */ } };
 
 /** Teile der Übersicht, die sich in den Einstellungen abwählen lassen. */
-export const HOME_PARTS: [string, string][] = [["hinweise", "Hinweise des Tages"], ["monitore", "Gesundheits- und Stressmonitor"], ["aktivitaeten", "Aktivitäten"], ["einblicke", "Einblicke der KI"], ["coach", "Tagesausblick"], ["tag", "Schlaf heute Nacht und Tagebuch"], ["plan", "Mein Plan"], ["werte", "Mein Dashboard"]];
+export const HOME_PARTS: [string, string][] = [["hinweise", "Hinweise des Tages"], ["monitore", "Health Monitor und Stressmonitor"], ["aktivitaeten", "Aktivitäten"], ["einblicke", "Einblicke der KI"], ["coach", "Tagesausblick"], ["tag", "Schlaf heute Nacht und Tagebuch"], ["plan", "Mein Plan"], ["werte", "Mein Dashboard"]];
 
 export function Home({ day, days, data, profile, today, demo, hidden, recording, board, go }: { /** Das eigene Dashboard. */ board: ReactNode; demo: boolean; /** Es läuft gerade eine Aktivität. */ recording: boolean; /** Abgewählte Teile. */ hidden: string[]; day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean; go: (to: string) => void }) {
   const [seen, setSeen] = useState(loadRead), [stuck, setStuck] = useState(false), [wide, setWide] = useState(false), rings = useRef<HTMLDivElement>(null), head = useRef<HTMLHeadingElement>(null), ticks = useRef<HTMLDivElement>(null);
@@ -102,12 +102,12 @@ export function Home({ day, days, data, profile, today, demo, hidden, recording,
         </div>
       ) }))} /></div>
 
-      {today && show("einblicke") && <ReadingStack day={day} latest={latest} days={days} data={data} profile={profile} demo={demo} go={go} />}
-
       {show("monitore") && <div className={`${cards.length ? "mt-3" : "mt-7"} grid grid-cols-2 gap-3`}>
-        <Tile title="Gesundheits&shy;monitor" onClick={() => go("gesundheit")} badge={known.length ? (fine === known.length ? <Check className="size-5" strokeWidth={3} /> : known.length - fine) : "–"} color={!known.length ? "var(--color-soft)" : fine === known.length ? "var(--color-gut)" : "var(--color-warm)"} head={!known.length ? "Lernt noch" : fine === known.length ? "Im Bereich" : "Auffällig"} note={known.length ? `${fine}/${known.length} Werte` : "Ab 7 Nächten"} />
-        <Tile title="Stress&shy;monitor" onClick={() => go("stress")} badge={stressValue === null ? "–" : num(stressValue, 1)} color={band ? STRESS_COLOR[band] : "var(--color-soft)"} head={band ?? "Kein Wert"} note={today && stress.now ? clock(stress.now.time) : band ? "Schnitt" : "Nicht gemessen"} />
+        <Tile title="Health Monitor" onClick={() => go("gesundheit")} badge={known.length ? (fine === known.length ? <Check className="size-5" strokeWidth={3} /> : known.length - fine) : "–"} color={!known.length ? "var(--color-soft)" : fine === known.length ? "var(--color-gut)" : "var(--color-warm)"} head={!known.length ? "Lernt noch" : fine === known.length ? "Im Bereich" : "Auffällig"} note={known.length ? `${fine}/${known.length} Werte` : "Ab 7 Nächten"} />
+        <Tile title="Stressmonitor" onClick={() => go("stress")} badge={stressValue === null ? "–" : num(stressValue, 1)} color={band ? STRESS_COLOR[band] : "var(--color-soft)"} head={band ?? "Kein Wert"} note={today && stress.now ? clock(stress.now.time) : band ? "Schnitt" : "Nicht gemessen"} />
       </div>}
+
+      {today && show("einblicke") && <ReadingStack day={day} latest={latest} days={days} data={data} profile={profile} demo={demo} go={go} />}
 
       {(show("aktivitaeten") || (today && show("coach"))) && <div className="mt-8 mb-4 flex items-center justify-between"><h2 className="text-2xl font-medium">{today ? "Mein Tag" : "Der Tag"}</h2><button type="button" className="grid size-11 place-items-center rounded-xl bg-ink text-ground active:opacity-80" aria-label="Aktivität nachtragen" onClick={() => go("nachtragen")}><Plus className="size-6" aria-hidden /></button></div>}
 
@@ -155,7 +155,7 @@ export function Home({ day, days, data, profile, today, demo, hidden, recording,
 function Tile({ title, badge, color, head, note, onClick }: { title: string; badge: ReactNode; color: string; head: string; note: string; onClick: () => void }) {
   return (
     <button type="button" className="flex flex-col justify-between gap-5 rounded-2xl bg-panel p-4 text-left active:opacity-80 max-[350px]:px-3" onClick={onClick}>
-      <span className="flex w-full items-start justify-between gap-1 text-sm leading-tight caps"><span className="hyphens-manual">{title}</span><ChevronRight className="size-5 shrink-0 text-soft" aria-hidden /></span>
+      <span className="flex w-full items-start justify-between gap-1 text-sm leading-tight caps"><span className="whitespace-nowrap max-[380px]:text-xs max-[380px]:tracking-normal">{title}</span><ChevronRight className="size-5 shrink-0 text-soft" aria-hidden /></span>
       <span className="flex items-center gap-2.5 max-[350px]:gap-1.5"><span className="figure relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg text-lg"><span className="absolute inset-0 opacity-20" style={{ background: color }} /><span className="relative">{badge}</span></span><span className="min-w-0 leading-tight"><span className="block text-sm caps max-[350px]:text-xs" style={{ color }}>{head}</span><span className="text-sm text-soft tabular-nums">{note}</span></span></span>
     </button>
   );

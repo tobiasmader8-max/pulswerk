@@ -114,6 +114,7 @@ describe("Plan des Coachs", () => {
     expect([none.steps, none.shifts]).toEqual([[], []]);
   });
   it("macht aus Strichen eine Liste", () => {
-    expect(blocksOf("Heute **locker**.\n\n- Gehen\n- Dehnen\nMorgen mehr.")).toEqual([{ text: "Heute locker." }, { list: ["Gehen", "Dehnen"] }, { text: "Morgen mehr." }]);
+    expect(blocksOf("Heute **locker**.\n\n- Gehen\n- Dehnen\nMorgen mehr.")).toEqual([{ text: "Heute **locker**." }, { list: ["Gehen", "Dehnen"] }, { text: "Morgen mehr." }]);
+    expect(blocksOf("Gut erholt.\nWerte: HRV = 62 ms (üblich 58) | Ruhepuls = 48 bpm | kaputt\n## Warum\n- **Schlaf:** Lang.\n* Ruhig\n##")).toEqual([{ text: "Gut erholt." }, { facts: [{ name: "HRV", value: "62 ms", note: "üblich 58" }, { name: "Ruhepuls", value: "48 bpm", note: undefined }] }, { head: "Warum" }, { list: ["**Schlaf:** Lang.", "Ruhig"] }]);
   });
 });

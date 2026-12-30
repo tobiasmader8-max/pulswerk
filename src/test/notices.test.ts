@@ -43,13 +43,13 @@ describe("Mitteilungen", () => {
 
 describe("Einblicke der KI", () => {
   it("nimmt nur vollständige Antworten an", () => {
-    const good = { fazit: " Gut erholt. ", schlaf: "Lang.", erholung: "Hoch.", tipps: ["a", "b", "c"] };
-    expect(parseReading(JSON.stringify(good), "nacht")).toEqual({ fazit: "Gut erholt.", teile: ["Lang.", "Hoch."], tipps: ["a", "b"] });
-    for (const bad of ["", "{", "null", JSON.stringify({ ...good, schlaf: "" }), JSON.stringify({ ...good, tipps: [] })]) expect(parseReading(bad, "nacht")).toBeNull();
+    const good = { fazit: " Gut erholt. ", schlaf: [{ stichwort: "Dauer:", text: "Lang." }], erholung: [{ stichwort: "HRV", text: "Hoch." }], tipps: ["a", "b", "c"].map((text) => ({ stichwort: "Heute", text })) };
+    expect(parseReading(JSON.stringify(good), "nacht")).toEqual({ fazit: "Gut erholt.", teile: [[{ stichwort: "Dauer", text: "Lang." }], [{ stichwort: "HRV", text: "Hoch." }]], tipps: [{ stichwort: "Heute", text: "a" }, { stichwort: "Heute", text: "b" }] });
+    for (const bad of ["", "{", "null", JSON.stringify({ ...good, schlaf: "Lang." }), JSON.stringify({ ...good, tipps: [] })]) expect(parseReading(bad, "nacht")).toBeNull();
     expect(parseReading(JSON.stringify(good), "training")).toBeNull();
   });
   it("gehört zu einem Stand der Werte und nennt keine Orte", () => {
-    const item = [...days.values()].flatMap((d) => d.workouts).filter((w) => w.workout.track.length > 1).at(-1)!, reading = { fazit: "a", teile: ["b", "c"] as [string, string], tipps: ["d"] };
+    const item = [...days.values()].flatMap((d) => d.workouts).filter((w) => w.workout.track.length > 1).at(-1)!, reading = { fazit: "a", teile: [[], []] as [[], []], tipps: [] };
     expect([fits({ of: "1000", reading }, "1900"), fits({ of: "1000", reading }, "9000"), fits(undefined, "1")]).toEqual([true, false, false]);
     expect(fits({ of: workoutOf(item), reading }, workoutOf({ ...item, workout: { ...item.workout, sport: "climb" } }))).toBe(false);
     const told = describeWorkout(item, days), [, lat, lon] = item.workout.track[0];

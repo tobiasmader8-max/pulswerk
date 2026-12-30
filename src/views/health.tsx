@@ -1,20 +1,17 @@
-import { Scale } from "lucide-react";
 import { clock, num, span } from "../lib/format";
 import { goalsOf, NIGHTS_NEEDED, planProgress, stressBand, stressOf, type Day, type StressBand } from "../lib/metrics";
-import { type Data, type DayKey, type Profile, type Weights } from "../lib/model";
-import { latestWeight, weightTrend } from "../lib/weight";
+import { type Data, type DayKey, type Profile } from "../lib/model";
 import { LineChart } from "../ui/charts";
-import { Card, Empty, Insight, Section, Stat, Value, STRESS_COLOR } from "../ui/parts";
-import { WayIcon } from "./weight";
+import { Card, Empty, Insight, Value, STRESS_COLOR } from "../ui/parts";
 import { NORMAL, RangeKey, Track, typical, vitalLook, vitalShare } from "../ui/sheet";
 import { Back } from "./activities";
-import { before, METRICS, MetricRow, PlanList, vitalsOf } from "./home";
+import { before, METRICS, PlanList, vitalsOf } from "./home";
 
-export function Health({ day, days, weights, today, go }: { weights: Weights; today: DayKey; day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
-  const list = vitalsOf(day, days), known = list.filter((v) => v.state), odd = known.filter((v) => v.state === "auffällig"), last = latestWeight(weights), trend = weightTrend(weights, today);
+export function Health({ day, days, go }: { day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
+  const list = vitalsOf(day, days), known = list.filter((v) => v.state), odd = known.filter((v) => v.state === "auffällig");
   return (
     <>
-      <h1 className="mt-6 text-center text-xl caps">Gesundheits­monitor</h1>
+      <h1 className="mt-6 text-center text-xl caps">Health Monitor</h1>
       <p className="mt-1 text-center text-soft">{known.length ? `${known.length - odd.length} von ${known.length} Werten in deiner normalen Spanne` : `Braucht ${NIGHTS_NEEDED} Nächte zum Vergleich`}</p>
       <div className="mt-6 space-y-2">
         {list.map((v) => {
@@ -29,8 +26,6 @@ export function Health({ day, days, weights, today, go }: { weights: Weights; to
         })}
       </div>
       <p className="mt-3 text-sm text-soft">Deine normale Spanne folgt aus den letzten 60 Tagen. „Am Rand“ kommt immer wieder vor, „Auffällig“ nur selten. Kein medizinischer Befund.</p>
-      <Section title="Alltag"><div className="space-y-2"><MetricRow id="asleep" day={day} days={days} go={go} /><MetricRow id="steps" day={day} days={days} go={go} />
-        <Stat icon={Scale} name="Gewicht" value={last ? `${num(last.kg, 1)} kg` : "Eintragen"} arrow={trend !== null && <WayIcon perWeek={trend} className="size-4 text-soft" />} onClick={() => go("gewicht")} /></div></Section>
     </>
   );
 }

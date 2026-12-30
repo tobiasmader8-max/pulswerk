@@ -1,7 +1,7 @@
 import { adviceFor } from "./rest";
 import { weightTrend } from "./weight";
 import { useSyncExternalStore } from "react";
-import { bodyAge } from "./age";
+import { weekAge } from "./age";
 import { clock, hours, num } from "./format";
 import { behavior, yesOf } from "./behaviors";
 import { effects, influences } from "./habits";
@@ -25,7 +25,7 @@ const minuteClock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padSt
 /** Alles, was der Coach über dich erfährt. Ohne Orte, Strecken, Geräteschlüssel und Kennungen. */
 export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: DayKey, now = Date.now() / 1000): string {
   const list = [...days.values()].filter((d) => d.key > shiftDay(today, -DAYS) && d.key <= today), current = days.get(today), score = current?.recovery?.score ?? null;
-  const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), p.sleepGoal, current?.strain ?? 0, p.wake), age = bodyAge(days, today, p);
+  const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), p.sleepGoal, current?.strain ?? 0, p.wake), age = weekAge(days, today, p);
   const known = effects(days, data.journal, today).filter((e) => e.diff), week = list.filter((d) => d.key > shiftDay(today, -7)).flatMap((d) => d.workouts.flatMap((w) => w.stats.muscle ?? []));
   const month = [...days.values()].filter((d) => d.key > shiftDay(today, -30) && d.key < today), mean = (f: (d: Day) => number | null | undefined, digits = 0) => { const all = month.flatMap((d) => f(d) ?? []); return all.length ? v(all.reduce((a, b) => a + b, 0) / all.length, digits) : "-"; };
   const advice = current && adviceFor(current, days, now);
@@ -49,6 +49,14 @@ export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
   ].join("\n");
 }
 
+/** So kommt die Antwort gegliedert an. `blocksOf` liest genau diese Zeilen. */
+const SHAPE = `
+
+Aufbau jeder Antwort, Zeile für Zeile:
+1. Ein Satz mit höchstens 14 Wörtern: das Ergebnis.
+2. Höchstens eine Zeile "Werte:" mit zwei oder drei Zahlen, die es tragen, in der Form "Werte: HRV = 62 ms (üblich 58) | Ruhepuls = 48 bpm (üblich 50)". Ohne passende Zahlen entfällt sie.
+3. Ein bis drei Abschnitte. Jeder beginnt mit "## " und einer Überschrift aus ein bis drei Wörtern, etwa "## Warum" oder "## Heute". Darunter ein bis drei Punkte, jeder in der Form "- **Stichwort:** ein kurzer Satz mit höchstens 16 Wörtern".
+Keine Absätze, keine Tabellen, kein anderes Markdown. Auf eine kleine Frage reicht Zeile 1 mit ein bis zwei Punkten ohne Überschrift. Insgesamt höchstens 110 Wörter, außer es wird mehr verlangt.`;
 const system = (facts: string) => `Du bist der Coach in Pulswerk, einer privaten App, die einen Amazfit Helio Strap ausliest. Du sprichst mit der Person, die ihn trägt, auf Deutsch und per du.
 
 So antwortest du:
@@ -56,8 +64,7 @@ So antwortest du:
 - Suche die Ursache in den Daten: Belastung am Vortag, Schlafdauer und Schlafzeiten, Tagebuch, Trend der letzten Tage. Sag, wie sicher du dir bist. Passt nichts, sag das.
 - Ende mit einem konkreten Schritt samt Dauer, Uhrzeit oder Pulszone, wenn einer sinnvoll ist. Halte dich dabei an Belastungsziel, Pause und Schlafplan aus den Messwerten.
 - Nenne nur Zahlen, die unten stehen oder die du daraus ausrechnest. Fehlt etwas, sag das, statt zu schätzen. Kleine Schwankungen sind normal, mach daraus kein Problem.
-- Zwei bis sechs Sätze, außer es wird mehr verlangt. Einfache Worte, kein Lob als Floskel, keine Wiederholung der Frage.
-- Reiner Text ohne Markdown, Aufzählungen nur mit "- " am Zeilenanfang. Zeiten als "7:22 Stunden", Tage als "gestern" oder Wochentag, nicht als Datum mit Jahr.
+- Einfache Worte, kein Lob als Floskel, keine Wiederholung der Frage. Zeiten als "7:22 Stunden", Tage als "gestern" oder Wochentag, nicht als Datum mit Jahr.
 - Fragt die Person nach etwas ohne Bezug zu Training, Schlaf, Erholung oder Gesundheit, antworte kurz und führ zurück.
 
 Erholung, Belastung, Schlafbedarf und Körperalter sind Schätzungen dieser App, Phasen und HRV Messungen am Arm mit Ungenauigkeit. Unterschiede im Tagebuch sind Zusammenhänge, keine bewiesenen Ursachen. Du stellst keine Diagnosen. Bei Beschwerden wie Brustschmerz, Atemnot, Ohnmacht oder dauerhaft auffälligen Werten rätst du zu ärztlicher Hilfe.
@@ -136,7 +143,7 @@ export function splitAnswer(raw: string): { text: string; next: string[] } {
   return { text: last && "Weiter:".startsWith(last) ? raw.slice(0, cut).trimEnd() : raw, next: [] };
 }
 
-const OPENING = `Eröffne das Gespräch zu dem, was gerade offen ist. Zwei bis drei Sätze: Was fällt an genau diesen Werten auf, was steckt nach den Daten wahrscheinlich dahinter, und was heißt das für heute? Zähl nicht auf, was ohnehin auf der Seite steht. Schließ mit einer kurzen Frage, wenn dir eine Angabe fehlt, die nur die Person kennt. Die drei Vorschläge sollen auch Antworten auf deine Frage sein können.`;
+const OPENING = `Eröffne das Gespräch zu dem, was gerade offen ist. Zeile 1 sagt, was an genau diesen Werten auffällt. Dann "## Warum" mit ein bis zwei Punkten, was nach den Daten wahrscheinlich dahintersteckt, und "## Heute" mit ein bis zwei Punkten, was daraus folgt. Zähl nicht auf, was ohnehin auf der Seite steht. Schließ mit einer kurzen Frage als eigener Zeile, wenn dir eine Angabe fehlt, die nur die Person kennt. Die drei Vorschläge sollen auch Antworten auf deine Frage sein können.`;
 /** Beginnt ein Gespräch zur offenen Seite. Läuft dazu schon eines, bleibt es stehen. */
 export function openChat(about: string, facts: () => string) {
   if (chat.about === about && chat.turns.length) return;
@@ -154,7 +161,7 @@ export async function ask(question: string, facts: () => string, opening = false
   show(true);
   stop = () => control.abort();
   try {
-    if (!prompt) prompt = system(facts()) + NEXT;
+    if (!prompt) prompt = system(facts()) + SHAPE + NEXT;
     const asked: Message[] = [...history, { role: "user", content: question }];
     const send = async (again: boolean): Promise<Response> => {
       // Der Schlüssel gehört der Person am Gerät und geht nur an Groq. Darum ist der Aufruf aus dem Browser hier vertretbar.

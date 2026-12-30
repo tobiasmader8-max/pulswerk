@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
-import { bodyAge } from "../lib/age";
+import { weekAge } from "../lib/age";
 import { dateShort, num } from "../lib/format";
 import type { Day } from "../lib/metrics";
 import { shiftDay, type DayKey, type Profile } from "../lib/model";
@@ -18,7 +18,7 @@ export const factor = (p: number) => `${num(p, 1).replace("-", "−")}x`;
 
 /** Körperalter oder Alterungsfaktor zu mehreren Tagen, der letzte ist `end`. */
 export const ageSeries = (days: Map<DayKey, Day>, end: DayKey, count: number, step: number, profile: Profile, kind: Kind = "alter"): Point[] =>
-  Array.from({ length: count }, (_, i) => shiftDay(end, (i - count + 1) * step)).map((key) => ({ key, y: bodyAge(days, key, profile)[kind === "alter" ? "age" : "pace"] }));
+  Array.from({ length: count }, (_, i) => shiftDay(end, (i - count + 1) * step)).map((key) => ({ key, y: weekAge(days, key, profile)[kind === "alter" ? "age" : "pace"] }));
 
 const Swatch = ({ name, mixed = false }: { name: string; mixed?: boolean }) => <span className="flex items-center gap-2"><span className={`size-3 rounded-xs ${mixed ? "bg-linear-to-br from-warm via-curve to-gut" : "bg-ink"}`} aria-hidden />{name}</span>;
 

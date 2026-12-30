@@ -1,11 +1,13 @@
-import { ChevronDown, MoveRight } from "lucide-react";
+import { ChevronDown, MoveRight, Scale } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { AGE_NIGHTS, bodyAge, goal, limits, yearsOf, type AgeFactor, type AgeId, type BodyAge, vo2Source } from "../lib/age";
-import { fine, num, span } from "../lib/format";
+import { AGE_NIGHTS, goal, limits, yearsOf, type AgeFactor, type AgeId, type BodyAge, vo2Source, weekAge } from "../lib/age";
+import { dateShort, fine, num, span } from "../lib/format";
 import type { Day } from "../lib/metrics";
-import { shiftDay, type DayKey, type Profile } from "../lib/model";
-import { Card, Insight, primary, secondary, Section } from "../ui/parts";
+import { shiftDay, type DayKey, type Profile, type Weights } from "../lib/model";
+import { latestWeight, weightTrend } from "../lib/weight";
+import { Card, Insight, primary, secondary, Section, Stat } from "../ui/parts";
 import { AgeChart, ageSeries, factor } from "./agetrend";
+import { WayIcon } from "./weight";
 
 type Mood = "jung" | "alt" | "leer";
 const TONES: Record<Mood, [string, string, string]> = { jung: ["#1fe08f", "#12b5a6", "#c9ff7a"], alt: ["#ff8a3d", "#ff4d5e", "#ffd45c"], leer: ["#7f8c93", "#55626a", "#b5bfc4"] };
@@ -122,6 +124,18 @@ function AgeBar({ age, mood, shown }: { age: BodyAge; mood: Mood; shown: boolean
   );
 }
 
+/** Woher die Kurven kommen. Die Zahlen stehen genauso in lib/age. */
+const SOURCES: [string, string, string][] = [
+  ["Schlafkonstanz", "Die unregelmäßigsten 5 % hatten ein 53 % höheres Risiko als die Mitte, die regelmäßigsten 5 % ein 10 % niedrigeres. Auf unsere Prozentwerte ist das übertragen, nicht gemessen.", "Cribb 2023, eLife, 88.975 Menschen"],
+  ["Geschlafene Stunden", "Am günstigsten sind etwa 7 Stunden. Je Stunde weniger 6 %, je Stunde mehr 13 % höheres Risiko. Langer Schlaf ist oft Folge einer Krankheit, er zählt darum erst ab 8 Stunden und halb.", "Yin 2017, J Am Heart Assoc"],
+  ["Pulszonen 1–3", "150 bis 299 Minuten in der Woche gingen mit etwa 20 % niedrigerem Risiko einher, 300 bis 599 Minuten mit 26 bis 31 %.", "Lee 2022, Circulation"],
+  ["Pulszonen 4–5", "15 Minuten in der Woche gingen mit 18 % niedrigerem Risiko einher, 54 Minuten mit 36 %.", "Ahmadi 2022, Eur Heart J, 71.893 Menschen mit Sensor am Handgelenk"],
+  ["Krafttraining", "15 % niedrigeres Risiko, am meisten bei 30 bis 60 Minuten in der Woche. Ob mehr noch hilft, ist unsicher.", "Momma 2022, Br J Sports Med"],
+  ["Schritte", "7.000 statt 2.000 Schritte am Tag: 47 % niedrigeres Risiko. Ab etwa 8.000 bis 10.000 kommt wenig dazu.", "Ding 2025 und Paluch 2022, Lancet Public Health"],
+  ["VO₂max", "Je Stufe von 3,5 ml/kg/min 11 bis 17 % niedrigeres Risiko. Verglichen mit dem Mittel für Alter und Geschlecht.", "Lang 2024, Br J Sports Med"],
+  ["Ruhepuls", "Je 10 Schläge mehr 9 % höheres Risiko.", "Zhang 2016, CMAJ, 1,2 Millionen Menschen"],
+];
+
 function advice(a: BodyAge, p: Profile) {
   const open = a.factors.filter((f) => f.years !== null).map((f) => ({ id: f.id, gain: (f.recent ?? f.years!) - limits(f.id)[0] })).filter((f) => f.id !== "rhr" && f.id !== "vo2max").sort((x, y) => y.gain - x.gain)[0];
   if (!open || open.gain < 0.3) return "Deine Gewohnheiten liegen überall im günstigen Bereich. Halte sie so.";
@@ -130,8 +144,8 @@ function advice(a: BodyAge, p: Profile) {
   return `${what}, ideal ${goalText(open.id, p)}${{ steps: " am Tag", easy: " pro Woche", hard: " pro Woche", strength: " pro Woche", sleep: " pro Nacht" }[open.id as string] ?? ""}.${open.id === "strength" ? " Es zählt, wenn die Aktivität als Kraft eingetragen ist." : ""}`;
 }
 
-export function AgeView({ day, days, profile, go }: { day: Day; days: Map<DayKey, Day>; profile: Profile; go: (to: string) => void }) {
-  const a = bodyAge(days, day.key, profile), mood = moodOf(a), before = bodyAge(days, shiftDay(day.key, -7), profile).pace, vo2 = vo2Source(days, day.key, profile), missing = a.age === null || a.delta === null;
+export function AgeView({ day, days, profile, weights, today, go }: { day: Day; days: Map<DayKey, Day>; profile: Profile; weights: Weights; today: DayKey; go: (to: string) => void }) {
+  const a = weekAge(days, day.key, profile), last = latestWeight(weights), slope = weightTrend(weights, today), mood = moodOf(a), before = weekAge(days, shiftDay(day.key, -7), profile).pace, vo2 = vo2Source(days, a.until, profile), missing = a.age === null || a.delta === null;
   const history = missing ? [] : ageSeries(days, day.key, 26, 7, profile), [small, setSmall] = useState(false), orb = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Sobald die große Zahl oben hinausläuft, übernimmt die kleine Kugel.
@@ -151,6 +165,7 @@ export function AgeView({ day, days, profile, go }: { day: Day; days: Map<DayKey
           {!missing && <p className="mt-1 text-lg leading-tight font-medium" style={{ color: mood === "jung" ? "var(--color-gut)" : "var(--color-warm)" }}>{difference(a.delta!)}</p>}
         </div>
       </div>
+      {!missing && <p className="mt-1 text-center text-sm text-soft">{a.next > today ? `Gilt diese Woche, der nächste Wert kommt am Montag, ${dateShort(a.next)}` : `Wert der Woche ab ${dateShort(shiftDay(a.next, -7))}`}</p>}
       {missing && (profile.age === null
         ? <div className="text-center"><p className="text-soft">Trag im Profil dein Alter ein, dann rechnet Pulswerk los.</p><button type="button" className={`${primary} mt-4`} onClick={() => go("mehr/profil")}>Alter eintragen</button></div>
         : <p className="text-center text-pretty text-soft">Es braucht {AGE_NIGHTS} Nächte aus den letzten 31 Tagen. Trage den Strap nachts, dann erscheint hier dein Körperalter.</p>)}
@@ -160,10 +175,15 @@ export function AgeView({ day, days, profile, go }: { day: Day; days: Map<DayKey
         {GROUPS.map(([title, ids]) => <Section key={title} title={title} aside={<LegendRow />}><ul className="divide-y divide-line rounded-2xl bg-panel">{ids.map((id) => <Factor key={id} f={a.factors.find((x) => x.id === id)!} profile={profile} vo2={vo2} go={go} />)}</ul></Section>)}
       </div>
       {history.filter((h) => h.y !== null).length > 1 && <Section title="Trend"><Card title="Körperalter-Trend" onClick={() => go("alter/trend")}><div className="mt-3"><AgeChart plain points={history} real={profile.age!} /></div></Card></Section>}
+      <Section title="Gewicht"><Stat icon={Scale} name="Gewicht" value={last ? `${num(last.kg, 1)} kg` : "Eintragen"} arrow={slope !== null && <WayIcon perWeek={slope} className="size-4 text-soft" />} onClick={() => go("gewicht")} />
+        <p className="mt-2 px-1 text-sm text-soft">Zählt nicht zum Körperalter, denn das Gewicht allein sagt nichts über Muskeln und Fett.</p></Section>
       <details className="mt-8 rounded-2xl bg-panel p-4 text-soft"><summary className="-m-4 cursor-pointer p-4 font-medium text-ink">So wird gerechnet</summary>
-        <p className="mt-3">Jeder Wert der letzten sechs Monate, oder der Zeit seit deinem ersten Abruf, zählt ein paar Zehntel bis wenige Jahre zu deinem Alter dazu oder zieht sie ab. Fehlt ein Wert, bleibt er außen vor. Muskelmasse, die Whoop auch nutzt, misst der Strap nicht.</p>
-        <p className="mt-2">Der Alterungsfaktor zeigt, wie schnell sich dein Körperalter ändert, wenn du so weitermachst wie in den letzten 30 Tagen. Verglichen sind die letzten 30 Tage mit den letzten sechs Monaten. Bei 1,0x altert es mit der Zeit, bei 0 bleibt es stehen, darunter sinkt es.</p>
-        <p className="mt-2">Whoops Formel ist nicht öffentlich. Das hier ist eine eigene Schätzung und kann von Whoop abweichen. Kein medizinischer Befund.</p></details>
+        <p className="mt-3">Grundlage sind Sterberisiken aus großen Studien. Dieses Risiko verdoppelt sich bei Erwachsenen etwa alle acht Lebensjahre. So wird aus jedem Risiko eine Zahl an Jahren: 9 % mehr entsprechen rund einem Jahr.</p>
+        <p className="mt-2">Jeder Wert zählt nur zur Hälfte. Die Werte überschneiden sich, denn wer viel geht, hat oft auch einen niedrigeren Ruhepuls. Und solche Studien zeigen Zusammenhänge, keine bewiesenen Ursachen. Was bei Erwachsenen als üblich gilt, zählt null Jahre.</p>
+        <ul className="mt-4 divide-y divide-line border-y border-line">{SOURCES.map(([name, text, from]) => <li key={name} className="py-3"><p className="font-medium text-ink">{name}</p><p className="mt-0.5 text-pretty">{text}</p><p className="mt-0.5 text-sm">{from}</p></li>)}</ul>
+        <p className="mt-4">Das Körperalter rechnet mit den letzten sechs Monaten, oder der Zeit seit deinem ersten Abruf, immer bis zum Sonntag. Es ändert sich darum nur montags. Fehlt ein Wert, bleibt er außen vor. Muskelmasse, die Whoop auch nutzt, misst der Strap nicht.</p>
+        <p className="mt-2">Der Alterungsfaktor vergleicht die letzten 30 Tage mit den sechs Monaten: Bei 1,0x altert dein Körper im Takt der Zeit, bei 0 bleibt er stehen, darunter wird er jünger.</p>
+        <p className="mt-2">Wie Whoop rechnet, ist nicht öffentlich, die Werte können abweichen. Kein medizinischer Befund.</p></details>
     </>
   );
 }

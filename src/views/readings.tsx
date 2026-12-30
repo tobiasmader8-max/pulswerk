@@ -4,7 +4,7 @@ import { describe, loadCoachKey } from "../lib/coach";
 import { fine, hours, num, span, timer } from "../lib/format";
 import { bandOf, type Day } from "../lib/metrics";
 import { dayKey, type Data, type DayKey, type Profile } from "../lib/model";
-import { describeWorkout, fits, nightId, nightOf, nightOver, SETTLE, tick, useReadings, workoutId, workoutOf, worthwhile, write, type Kind } from "../lib/readings";
+import { describeWorkout, fits, nightId, nightOf, nightOver, SETTLE, tick, useReadings, workoutId, workoutOf, worthwhile, write, type Kind, type Point } from "../lib/readings";
 import { nameOf } from "../lib/sports";
 import { BAND_COLOR, secondary, SportIcon } from "../ui/parts";
 import { Stack } from "../ui/stack";
@@ -15,6 +15,9 @@ type Source = { days: Map<DayKey, Day>; data: Data; profile: Profile; demo: bool
 
 /** Ohne Coach steht auf der Karte nur ein Hinweis. Der bleibt nach dem Abhaken für immer weg. */
 const tickId = (kind: Kind, id: string) => (loadCoachKey() ? id : `hinweis-${kind}`);
+
+/** Links das Stichwort, rechts der kurze Satz dazu. */
+const Points = ({ list, arrow = false }: { list: Point[]; arrow?: boolean }) => <ul className="mt-2 space-y-2">{list.map((p) => <li key={p.stichwort + p.text} className="flex gap-2.5">{arrow ? <ArrowRight className="mt-1 size-4 shrink-0" aria-hidden /> : <span className="mt-2.5 ml-1.5 mr-1 size-1.5 shrink-0 rounded-full bg-field" aria-hidden />}<span className="min-w-0"><b className="block leading-snug font-medium">{p.stichwort}</b><span className="block leading-snug text-pretty text-soft">{p.text}</span></span></li>)}</ul>;
 
 /** `auto`: entsteht von selbst, sonst auf Tipp. `check`: lässt sich abhaken und ist dann weg. */
 function Card({ kind, id, of, title, parts, facts, auto, check, go }: { kind: Kind; id: string; of: string; title: string; parts: [Part, Part]; facts: () => string; auto: boolean; check: boolean; go: (to: string) => void }) {
@@ -36,10 +39,10 @@ function Card({ kind, id, of, title, parts, facts, auto, check, go }: { kind: Ki
             {parts.map((p, i) => (
               <div key={p.name} className="py-3 first:pt-0">
                 <p className="flex flex-wrap items-center gap-x-2 text-sm font-semibold"><span style={{ color: p.color }}>{p.icon}</span>{p.name}<span className="ml-auto font-normal text-soft tabular-nums">{p.values.filter(Boolean).join(" · ")}</span></p>
-                <p className="mt-1.5 text-pretty text-soft">{reading.teile[i]}</p>
+                <Points list={reading.teile[i]} />
               </div>
             ))}
-            <div className="pt-3"><p className="text-sm font-semibold">{kind === "nacht" ? "Für heute" : "Wie es weitergeht"}</p><ul className="mt-1.5 space-y-1.5">{reading.tipps.map((t) => <li key={t} className="flex gap-2 text-pretty text-soft"><ArrowRight className="mt-1 size-4 shrink-0 text-ink" aria-hidden />{t}</li>)}</ul></div>
+            <div className="pt-3"><p className="text-sm font-semibold">{kind === "nacht" ? "Für heute" : "Wie es weitergeht"}</p><Points list={reading.tipps} arrow /></div>
           </div>
         </>
       ) : running ? <p className="mt-1 text-soft" role="status">{kind === "nacht" ? "Schaut sich deine Nacht an …" : "Schaut sich deine Aktivität an …"}</p>

@@ -280,7 +280,7 @@ function DataTools({ app, setApp, demo, weights, days, reload, profile, setProfi
         <button type="button" className={secondary} onClick={() => void save()}>Sicherung speichern</button>
         <label className={`${secondary} cursor-pointer focus-within:outline-2`}>Sicherung laden<input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ""; }} /></label>
       </div>
-      <p className="mt-3 text-sm text-soft">In der Sicherung stecken alle Messwerte, Aktivitäten, das Tagebuch, dein Gewicht, dein Profil, Zonen und Ziele. Der Schlüssel des Straps und der des Coachs fehlen absichtlich, heb sie getrennt auf.</p>
+      <p className="mt-3 text-sm text-soft">In der Sicherung stecken alle Messwerte, Aktivitäten, das Tagebuch, dein Gewicht, dein Profil, Zonen und Ziele. Der Schlüssel des Straps und der des Coachs fehlen absichtlich, heb sie getrennt auf. Auch das Profilbild ist nicht dabei.</p>
       {pending && (
         <div className="mt-4 rounded-2xl bg-panel p-4" role="group" aria-label="Sicherung laden">
           <h3 className="font-medium">Sicherung {pending.backup.created ? `vom ${dayName(dayKey(pending.backup.created)).replace(/^(Heute|Gestern)$/, (d) => (d === "Heute" ? "heutigen Tag" : "gestrigen Tag"))}, ${clock(pending.backup.created)} Uhr` : "ohne Datum"}</h3>

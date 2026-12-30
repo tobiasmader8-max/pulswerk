@@ -1,9 +1,11 @@
-import { bodyAge } from "./age";
+import { itemsOf } from "./activities";
+import { recordsOf, topStrain } from "./records";
+import { weekAge } from "./age";
 import { clock, dayName, fine, hours, num, span } from "./format";
 import { stressOf, vitals, type Day } from "./metrics";
 import { shiftDay, type Data, type DayKey, type Profile } from "./model";
 import { describeWorkout } from "./readings";
-import { nameOf } from "./sports";
+import { nameOf, sportOf } from "./sports";
 import { weightTrend } from "./weight";
 
 /** Was gerade offen ist, damit der Coach darüber spricht statt über irgendetwas. `id` wechselt mit Seite und Tag. */
@@ -41,10 +43,11 @@ export function focusOf(path: string, day: Day, days: Map<DayKey, Day>, data: Da
     const item = [...days.values()].flatMap((d) => d.workouts).find((w) => w.workout.id === id);
     if (item) return { id: path, title: nameOf(item.workout), facts: describeWorkout(item, days) };
   }
-  if (name === "gesundheit") return at("Gesundheit", `Nachtwerte mit normaler Spanne: ${vitals(s, [...days.values()].filter((d) => d.key < day.key && d.key > shiftDay(day.key, -61)).flatMap((d) => d.sleep ?? [])).map((v) => `${VITAL[v.id]} ${v.value === null ? "-" : num(v.value, 1)}${v.range ? ` (normal ${num(v.range[0], 1)} bis ${num(v.range[1], 1)})` : ""}`).join(", ")}.`, t("hrv"), t("rhr"));
+  if (name === "gesundheit") return at("Health Monitor", `Nachtwerte mit normaler Spanne: ${vitals(s, [...days.values()].filter((d) => d.key < day.key && d.key > shiftDay(day.key, -61)).flatMap((d) => d.sleep ?? [])).map((v) => `${VITAL[v.id]} ${v.value === null ? "-" : num(v.value, 1)}${v.range ? ` (normal ${num(v.range[0], 1)} bis ${num(v.range[1], 1)})` : ""}`).join(", ")}.`, t("hrv"), t("rhr"));
   if (name === "stress") { const x = stressOf(day, data); return at("Stress", x.average !== null && `Stress von 0 bis 3: im Schnitt ${num(x.average, 1)}, Minuten niedrig ${x.minutes.niedrig}, mittel ${x.minutes.mittel}, hoch ${x.minutes.hoch}. Je Stunde: ${Array.from({ length: 24 }, (_, h) => { const v = mean(x.points.slice(h * 6, h * 6 + 6)); return v === null ? null : `${h} Uhr ${num(v, 1)}`; }).filter(Boolean).join(", ")}.`); }
-  if (name === "alter") { const a = bodyAge(days, day.key, p); return at("Körperalter", a.age !== null && `Körperalter ${num(a.age, 1)}, Unterschied zum echten Alter ${num(a.delta ?? 0, 1)} Jahre, Alterungsfaktor ${a.pace === null ? "-" : num(a.pace, 1)}.`); }
+  if (name === "alter") { const a = weekAge(days, day.key, p); return at("Körperalter", a.age !== null && `Körperalter ${num(a.age, 1)}, Unterschied zum echten Alter ${num(a.delta ?? 0, 1)} Jahre, Alterungsfaktor ${a.pace === null ? "-" : num(a.pace, 1)}.`); }
   if (name === "gewicht") { const w = Object.entries(data.weights).sort().slice(-10), slope = weightTrend(data.weights, today); return { id: `${path}@${today}`, title: "Gewicht", facts: list([w.length > 0 && `Letzte Einträge: ${w.map(([k, v]) => `${k} ${num(v, 1)} kg`).join(", ")}.`, slope !== null && `Trend ${num(slope, 1)} kg je Woche.`]) }; }
+  if (name === "profil") { const top = topStrain(days.values()); return { id: `${path}@${today}`, title: "Mein Profil", facts: list([!!top && `Höchste Belastung eines Tages ${num(top.value, 1)} am ${top.day}, ${top.level} oder mehr an ${top.times} von ${top.of} Tagen.`, `Bestwerte je Sportart: ${recordsOf(itemsOf(days)).map((s) => `${sportOf(s.sport).name} ${s.count} Mal: ${s.best.map((b) => ({ tempo: `schnellster Kilometer ${span(b.value / 60)}`, strecke: `längste Strecke ${num(b.value / 1000, 1)} km`, aufstieg: `meiste Höhenmeter ${num(b.value)}`, dauer: `längste Dauer ${span(b.value / 60)}`, belastung: `höchste Belastung ${num(b.value, 1)}` })[b.kind]).join(", ")}`).join("; ") || "noch keine"}.`]) }; }
   if (name === "aktivitaeten") return { id: `${path}@${today}`, title: "Aktivitäten", facts: `Die Übersicht aller Aktivitäten. In den letzten 28 Tagen: ${[...days.values()].filter((d) => d.key > shiftDay(today, -28)).flatMap((d) => d.workouts.map(({ workout: w, stats: x }) => `${d.key} ${nameOf(w)} ${span(x.active / 60)}${x.strain === null ? "" : ` Belastung ${num(x.strain, 1)}`}`)).slice(-30).join("; ") || "keine"}.` };
   return { ...at("Dein Tag"), id: `@${day.key}` };
 }

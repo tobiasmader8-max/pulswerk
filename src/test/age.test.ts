@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGE_NIGHTS, bodyAge } from "../lib/age";
+import { AGE_NIGHTS, bodyAge, limits, weekAge, yearsOf } from "../lib/age";
 import type { Day } from "../lib/metrics";
 import { dayStart, DEFAULT_PROFILE, shiftDay, type DayKey } from "../lib/model";
 
@@ -23,7 +23,7 @@ describe("Körperalter", () => {
   });
   it("macht gute Gewohnheiten jünger und schlechte älter", () => {
     expect(bodyAge(days(180, () => good), END, profile).delta).toBeLessThan(-3);
-    expect(bodyAge(days(180, () => bad), END, profile).delta).toBeGreaterThan(4);
+    expect(bodyAge(days(180, () => bad), END, profile).delta).toBeGreaterThan(2.5);
   });
   it("zeigt mit dem Alterungsfaktor die Richtung", () => {
     expect(bodyAge(days(180, () => good), END, profile).pace).toBeCloseTo(1, 1);
@@ -42,5 +42,22 @@ describe("Körperalter", () => {
     const gaps = days(60, () => good);
     for (const d of gaps.values()) d.seen = 0;
     expect(of("steps", profile, gaps).years).toBeNull();
+  });
+  it("rechnet Risiken aus Studien in Jahre um", () => {
+    // 9 % mehr Risiko sind rund ein Jahr, es zählt zur Hälfte.
+    expect(yearsOf("rhr", 70, profile)).toBeCloseTo((Math.log(1.09) / Math.log(2)) * 4, 5);
+    for (const [id, usual] of [["sleep", 390], ["rhythm", 80], ["steps", 6000], ["easy", 150], ["hard", 10], ["strength", 10], ["rhr", 60]] as const) expect(yearsOf(id, usual, profile)).toBeCloseTo(0, 1);
+    expect(yearsOf("steps", 2000, profile) - yearsOf("steps", 7000, profile)).toBeCloseTo((-Math.log(0.53) / Math.log(2)) * 4, 5);
+    expect(limits("vo2max")[0]).toBeCloseTo(-2.6, 1);
+  });
+  it("ändert sich nur montags", () => {
+    // Der 20.12.2026 ist ein Sonntag, die Woche beginnt am 14.
+    const list = days(180, (b) => (b < 7 ? bad : good)), week = Array.from({ length: 7 }, (_, i) => weekAge(list, shiftDay(END, -i), profile));
+    expect(new Set(week.map((a) => a.age)).size).toBe(1);
+    expect(week[0]).toMatchObject({ until: "2026-12-13", next: "2026-12-21" });
+    expect(weekAge(list, shiftDay(END, -7), profile).until).toBe("2026-12-06");
+    // Der erste Wert erscheint, sobald genug Nächte da sind, und bleibt dann ebenso stehen.
+    const first = days(AGE_NIGHTS + 2, () => good);
+    expect([weekAge(first, END, profile).until, weekAge(first, shiftDay(END, -3), profile).age]).toEqual([shiftDay(END, -2), null]);
   });
 });

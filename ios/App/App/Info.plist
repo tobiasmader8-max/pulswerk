@@ -22,6 +22,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Pulswerk verbindet sich mit deinem Helio Strap und liest deine Werte aus.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Damit kannst du ein Profilbild aufnehmen. Es bleibt auf dem iPhone.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Pulswerk zeichnet damit Strecke und Tempo deiner Aktivitäten auf, auch bei gesperrtem iPhone. Die Daten bleiben auf dem iPhone.</string>
 	<key>CFBundleDocumentTypes</key>

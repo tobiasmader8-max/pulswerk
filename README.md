@@ -5,7 +5,7 @@ Liest den Amazfit Helio Strap direkt per Bluetooth aus, im Browser oder als iPho
 - **Erholung:** Vergleich der Nacht mit deinem eigenen Üblichen, ab 7 Nächten
 - **Schlaf:** Phasen, Effizienz, Schlafmangel, Puls in der Nacht
 - **Belastung:** 0 bis 21 aus Training und Alltag, Pulszonen, Zielbereich
-- **Gesundheit und Stress:** Nachtwerte gegen den üblichen Bereich, Stress je Tag von 0 bis 3
+- **Health Monitor und Stress:** Nachtwerte gegen den üblichen Bereich, Stress je Tag von 0 bis 3
 - **Schlafplaner:** Bedarf aus Ziel, Belastung und Schlafmangel, dazu eine Bettzeit
 - **Tagebuch und Wochenplan:** Gewohnheiten antippen und sehen, wie sie mit der Erholung zusammenhängen, eigene Ziele
 - **Muskelbelastung:** Sätze beim Krafttraining eintragen, sie zählen zur Belastung
