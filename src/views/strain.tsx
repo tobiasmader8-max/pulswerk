@@ -49,7 +49,9 @@ export function StrainView({ day, days, data, profile, go, today, ask }: { /** �
       <Hero title={today ? "Belastung heute" : "Belastung an diesem Tag"} name="Belastung" value={v === null ? null : num(v, 1)} share={v === null ? null : v / 21} color={blue} target={target ? [target[0] / 21, target[1] / 21] : undefined} usual={usual === null ? null : num(usual, 1)} />
       <KeyRows ids={["zonen13", "zonen45", "kraft", "steps"]} day={day} days={days} past={past} today={today} go={go} />
       {advice ? <CoachCard title={advice.title} text={advice.text} ask={ask} /> : target && v !== null && <CoachCard title={v < target[0] ? "Unter dem Ziel" : v <= target[1] ? "Im Zielbereich" : "Über dem Ziel"} text={`Zu deiner Erholung an diesem Tag passte eine Belastung von ${target[0]} bis ${target[1]}.`} ask={ask} />}
-      <Sheet title="Puls und Zonen" usual={null} format={(x) => num(x, 1)} good={0} least={0.5} info="Die Belastung geht von 0 bis 21 und wächst mit Puls und Dauer. In den Zonen zählen Trainings und Minuten, in denen dein Puls bei Bewegung oder länger erhöht ist. Der gestrichelte Bereich umfasst die mittlere Hälfte der letzten 30 Tage. Tippe auf einen Kreis, um eine Zone in der Kurve zu sehen.">
+      <Section title={today ? "Heutige Aktivitäten" : "Aktivitäten"}>{day.workouts.length ? <Events day={day} go={go} sleep={false} /> : <Empty>An diesem Tag gibt es keine Aufzeichnung.</Empty>}</Section>
+      <WeekTrends group="belastung" day={day} days={days} go={go} />
+      <div className="mt-9"><Sheet title="Puls und Zonen" usual={null} format={(x) => num(x, 1)} good={0} least={0.5} info="Die Belastung geht von 0 bis 21 und wächst mit Puls und Dauer. In den Zonen zählen Trainings und Minuten, in denen dein Puls bei Bewegung oder länger erhöht ist. Der gestrichelte Bereich umfasst die mittlere Hälfte der letzten 30 Tage. Tippe auf einen Kreis, um eine Zone in der Kurve zu sehen.">
         <div className="mt-3">{hr.length > 1 ? <SignalChart key={day.key} from={day.start} to={day.end} points={hr} scale={pulseScale(hr)} color="var(--color-curve)" label="Puls über den Tag" idle={day.workouts.length ? "Puls über den Tag, Aktivitäten hinterlegt" : "Puls über den Tag"} format={(x) => `${num(x)} bpm`}
           edges={[]} hoursAt={[0, 0.25, 0.5, 0.75, 1].map((p) => day.start + p * (day.end - day.start))} spans={day.workouts.map(({ workout: w }) => ({ start: w.start, end: Math.min(w.end, day.end), color: "#fff" }))}
           band={range ?? undefined} steps={zoneSteps(bounds)} chosen={range ? { color: zoneColor(chosen!), match: (_, x) => zoneOf(x, bounds) === chosen } : undefined} /> : <p className="grid min-h-32 place-content-center text-center text-soft">Für diesen Tag liegt kein Puls je Minute vor.</p>}</div>
@@ -60,10 +62,8 @@ export function StrainView({ day, days, data, profile, go, today, ask }: { /** �
           {target && <li className="flex min-h-18 items-center gap-3"><span className="size-4 shrink-0 rounded-xs bg-field" aria-hidden /><span className="flex-1 text-sm caps">Zielbereich</span><span className="figure text-2xl">{target[0] ? `${target[0]}–${target[1]}` : `bis ${target[1]}`}</span></li>}
           <Line {...row} name="Höchster Puls" mark={blue} pick={peak} format={(x) => num(x)} good={0} least={3} />
         </Lines>
-      </Sheet>
-      <Section title="Aktivitäten">{day.workouts.length ? <Events day={day} go={go} sleep={false} /> : <Empty>An diesem Tag gibt es keine Aufzeichnung.</Empty>}</Section>
+      </Sheet></div>
       <MuscleWeek days={days} day={day.key} />
-      <WeekTrends group="belastung" day={day} days={days} go={go} />
     </>
   );
 }

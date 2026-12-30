@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoData } from "../lib/demo";
-import { baseline, buildDays, nightStats, nightStress, nightStressOf, stressZones, sleepRhythm, planProgress, pulseCurve, pulseTime, goalsOf, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
+import { baseline, buildDays, nightStats, nightStress, nightStressOf, stressZones, sleepRhythm, planProgress, pulseCurve, pulseTime, goalsOf, restingEnergy, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
 import { dayKey, dayStart, DEFAULT_PROFILE, emptyData, Minutes, shiftDay, type Workout } from "../lib/model";
 import { smooth } from "../lib/smooth";
 import { validZones } from "../lib/profile";
@@ -24,6 +24,22 @@ describe("Erholung", () => {
     expect(bad).toBeLessThan(45);
   });
   it("gibt ohne HRV und Puls keinen Wert aus", () => expect(recovery(stat(14, { valid: false }), usual, 480, null).score).toBeNull());
+});
+
+describe("Kalorien", () => {
+  const p = { ...DEFAULT_PROFILE, age: 30, weight: 75, sex: "m" as const };
+  it("rechnet den Grundumsatz nach Schofield und braucht dafür ein Profil", () => {
+    expect(restingEnergy(p)! * 1440).toBeCloseTo(11.472 * 75 + 873.1, 5);
+    expect(restingEnergy(DEFAULT_PROFILE)).toBeNull();
+  });
+  it("liegt am vollen Tag über dem Grundumsatz und zählt heute nur bis jetzt", () => {
+    const now = T0 + 12 * 3600, days = [...buildDays(demoData(now), p, now).values()], full = days.at(-2)!, today = days.at(-1)!;
+    expect(full.kcal!).toBeGreaterThan(1733);
+    expect(full.kcal!).toBeLessThan(4500);
+    expect(today.kcal!).toBeGreaterThan(866);
+    expect(today.kcal!).toBeLessThan(full.kcal!);
+    expect([...buildDays(demoData(now), DEFAULT_PROFILE, now).values()].every((d) => d.kcal === null)).toBe(true);
+  });
 });
 
 describe("Nacht", () => {

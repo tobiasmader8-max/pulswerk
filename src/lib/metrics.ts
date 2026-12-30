@@ -380,8 +380,18 @@ function energy(hr: number, p: Profile): number | null {
 
 export type Day = {
   key: DayKey; start: number; end: number; /** Minuten mit gemessenem Puls. */ seen: number; sleep: NightStats | null; /** Wie gleichmäßig die Schlafzeiten sind, in Prozent. */ rhythm: number | null; /** Anteile der Nacht mit niedrigem, mittlerem und hohem Stress, zusammen 100. */ nightStress: Record<StressBand, number> | null; /** Die eigenen Grenzen zu mittel und hoch, von 0 bis 100. */ nightZones: readonly [number, number]; /** Punkte von 0 bis 100 für Dauer und Güte. */ sleepScore: number | null; /** Schlafbedarf in Minuten und wie viel Prozent davon erreicht sind. */ need: number; /** Der Bedarf nach Gründen. */ needs: Need; covered: number | null; /** Erholungswert des Straps zum Vergleich. */ strapScore: number | null; shortfall: number | null; recovery: Recovery | null;
-  load: number; strain: number | null; steps: number | null; zones: number[]; workouts: { workout: Workout; stats: WorkoutStats }[];
+  load: number; strain: number | null; steps: number | null; /** Geschätzter Gesamtverbrauch, am laufenden Tag bis jetzt. */ kcal: number | null; zones: number[]; workouts: { workout: Workout; stats: WorkoutStats }[];
 };
+
+/** Grundumsatz in kcal je Minute nach Schofield, er kommt ohne Körpergröße aus. */
+export function restingEnergy(p: Profile): number | null {
+  if (!p.age || !p.weight) return null;
+  const at = p.age < 18 ? 0 : p.age < 30 ? 1 : p.age < 60 ? 2 : 3, of = ([slope, base]: number[]) => slope * p.weight! + base;
+  const m = of([[17.686, 658.2], [15.057, 692.2], [11.472, 873.1], [11.711, 587.7]][at]), w = of([[13.384, 692.6], [14.818, 486.6], [8.126, 845.6], [9.082, 658.5]][at]);
+  return (p.sex === "m" ? m : p.sex === "w" ? w : (m + w) / 2) / 1440;
+}
+/** Gehen kostet rund 0,5 kcal je Kilo und Kilometer über der Ruhe, bei etwa 1400 Schritten je Kilometer. */
+const STEP_COST = 0.5 / 1400;
 
 /** Belastung des Tages: alle Trainingsminuten, dazu Alltag, wenn der Puls bei Bewegung oder über längere Zeit erhöht ist. */
 function everyday(day: { start: number; end: number }, data: Data, p: Profile, rest: number) {
@@ -411,13 +421,20 @@ function everyday(day: { start: number; end: number }, data: Data, p: Profile, r
     if (run >= 10) counts.fill(true, i - run, i);
     run = 0;
   }
+  // Verbrauch über dem Grundumsatz, je Minute der größere Wert aus Schritten und erhöhtem Puls.
+  const idle = restingEnergy(p) ?? 0;
+  let extra = 0;
+  for (let i = 0; i < n; i++) {
+    const t = day.start + i * 60, hr = counts[i] ? data.minutes.hr(t) : null;
+    extra += free(t) * Math.max(data.minutes.steps(t) * STEP_COST * (p.weight ?? 0), hr === null ? 0 : (energy(hr, p) ?? 0) - idle);
+  }
   let load = 0;
   counts.forEach((ok, i) => {
     if (!ok) return;
     const share = free(day.start + i * 60), list = after.get(i) ?? [data.minutes.hr(day.start + i * 60)!];
     for (const v of list) { load += (trimp(reserve(v, rest, max), p.sex) * share) / list.length; zones[zoneOf(v, bounds)] += share / list.length; }
   });
-  return { load, zones, steps: seen || steps ? steps : null, seen };
+  return { load, zones, steps: seen || steps ? steps : null, seen, extra };
 }
 
 /** Tageswerte des Straps. Mit `nights` nur, wenn sie für eine der letzten drei Nächte und mindestens drei insgesamt vorliegen. */
@@ -447,12 +464,14 @@ export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<
   const byDay = new Map(stats.map((s, i) => [dayKey(s.night.end), i]));
   const rest = restingOf(stats);
 
-  const loads: { key: DayKey; load: number }[] = [];
+  const loads: { key: DayKey; load: number }[] = [], idle = restingEnergy(p);
   for (; key <= today; key = shiftDay(key, 1)) {
     const start = dayStart(key), end = dayStart(key, 1);
     const base = everyday({ start, end }, data, p, rest);
     const workouts = data.workouts.filter((w) => w.start >= start && w.start < end).map((workout) => ({ workout, stats: workoutStats(workout, data.minutes, p, rest, data.workouts.reduce((n, o) => (o.start >= workout.end ? Math.min(n, o.start) : n), Infinity), muscleLoad(workout, data.workouts, p.weight)) }));
     const load = base.load + workouts.reduce((n, w) => n + w.stats.load, 0);
+    // Ohne genug Puls fehlt ein Teil des Tages, dann bleibt der Verbrauch offen.
+    const worn = base.seen >= (key === today ? 1 : 480), kcal = idle === null || !worn ? null : Math.round((Math.min(now, end) - start) / 60 * idle + base.extra + workouts.reduce((n, w) => n + Math.max(0, (w.stats.kcal ?? 0) - (w.stats.active / 60) * idle), 0));
     const measured = base.seen > 0 || workouts.some((w) => w.stats.strain !== null);
     const i = byDay.get(key), sleep = i === undefined ? null : stats[i], earlier = i === undefined ? [] : stats.slice(0, i);
     const zones = stressZones(i === undefined ? [] : tense.slice(Math.max(0, i + 1 - STRESS_NIGHTS), Math.max(i + 1, STRESS_LEAST)));
@@ -465,7 +484,7 @@ export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<
       need, needs, covered: sleep && Math.round((sleep.asleep / need) * 100), strapScore: scores?.get(key) ?? null,
       shortfall: sleep && shortfall([...earlier, sleep], p.sleepGoal),
       recovery: sleep && recovery(sleep, earlier.filter((n) => sleep.night.end - n.night.end < 61 * 86400), p.sleepGoal, yesterday !== null && usual.length >= 7 ? { yesterday, usual: mean(usual)! } : null),
-      load, strain: measured ? strainOf(load) : null, steps: base.steps, seen: base.seen, zones: base.zones.map((z, k) => z + workouts.reduce((n, w) => n + w.stats.zones[k], 0)), workouts,
+      load, strain: measured ? strainOf(load) : null, steps: base.steps, kcal, seen: base.seen, zones: base.zones.map((z, k) => z + workouts.reduce((n, w) => n + w.stats.zones[k], 0)), workouts,
     });
     // Tage ohne ausreichend Puls sagen nichts über das Übliche aus.
     if (base.seen >= 480 || workouts.length) loads.push({ key, load });
