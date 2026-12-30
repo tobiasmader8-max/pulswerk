@@ -20,6 +20,7 @@ export function Health({ day, days, go }: { day: Day; days: Map<DayKey, Day>; go
               <span className="flex flex-wrap items-center gap-x-3"><Icon className="size-5 text-soft" aria-hidden /><span className="flex-[1_0_auto] max-w-[80%] text-sm caps">{m.name}</span><span className="figure text-2xl">{v.value === null ? "–" : m.format(v.value)}<span className="ml-1 text-sm text-soft">{m.unit}</span></span></span>
               {v.range && <Track className="mt-3" share={vitalShare(v)} range={NORMAL} color={color} />}
               <span className="mt-2 flex justify-between text-sm text-soft"><span style={{ color }}>{word}</span>{v.range && <span className="tabular-nums">normal {m.format(v.range[0])} bis {m.format(v.range[1])}</span>}</span>
+              {v.id === "spo2" && day.oxygen && <span className="mt-1 block text-sm text-soft">Zuletzt gemessen: {day.oxygen.value} % um {clock(day.oxygen.time)} Uhr</span>}
             </button>
           );
         })}

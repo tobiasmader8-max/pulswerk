@@ -6,7 +6,7 @@ import { DEFAULT_PROFILE } from "../lib/model";
 import { recorder, toWorkout, loadDraft } from "../lib/recorder";
 import { syncAll } from "../lib/sync";
 import { fromHex } from "../strap/bytes";
-import { decodeTime, encodeTime, History, HistoryType } from "../strap/history";
+import { decodeTime, encodeTime, History, HistoryType, parseSpo2 } from "../strap/history";
 import { Session } from "../strap/session";
 import { hrvRecord, minuteRecord, readinessRecord, SimStrap, sleepRecord, temperatureRecord, TEST_KEY, workoutRecord } from "./sim-strap";
 
@@ -14,6 +14,14 @@ const now = Math.floor(Date.now() / 60_000) * 60, d = new Date(), midnight = new
 
 describe("Abruf und Speicher", () => {
   it("liest die Startzeit eines Blocks zurück", () => expect(decodeTime(encodeTime(now))).toBe(now));
+
+  it("liest Sauerstoff aus derselben Reihe wie Zepp, mit und ohne Fassungsbyte", () => {
+    const row = (t: number, v: number, size: number) => { const b = new Uint8Array(size); new DataView(b.buffer).setUint32(0, t, true); b[4] = v; return [...b]; };
+    const old = Uint8Array.from([...row(now, 97, 5), ...row(now + 60, 0x80 | 95, 5), ...row(now + 120, 127, 5)]), fresh = Uint8Array.from([2, ...row(now, 0x80 | 96, 65), ...row(now + 60, 98, 65)]), block = (data: Uint8Array) => ({ data, time: now, size: data.length });
+    expect(HistoryType.SPO2).toBe(37);
+    expect(parseSpo2(old, block(old))).toEqual([{ time: now, value: 97 }, { time: now + 60, value: 95 }]);
+    expect(parseSpo2(fresh, block(fresh))).toEqual([{ time: now, value: 96 }, { time: now + 60, value: 98 }]);
+  });
 
   it("holt alles, macht beim nächsten Mal dort weiter und übersteht eine Sicherung", async () => {
     const strap = new SimStrap(fromHex(TEST_KEY)), session = new Session(strap);

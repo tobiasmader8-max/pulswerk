@@ -13,7 +13,8 @@ export const dayStart = (key: DayKey, offset = 0) => {
 export const shiftDay = (key: DayKey, days: number) => dayKey(dayStart(key, days) + 43200);
 
 /** `dayRhr` gilt je Tag, die drei `strap…` sind Nachtwerte, die der Strap selbst berechnet. */
-export type SampleKind = "hrv" | "breath" | "spo2" | "dayRhr" | "strapRhr" | "strapHrv" | "strapScore";
+/** `spo2` stammt aus früheren Fassungen und zählt nicht mehr, es gilt `oxygen`. */
+export type SampleKind = "hrv" | "breath" | "spo2" | "oxygen" | "dayRhr" | "strapRhr" | "strapHrv" | "strapScore";
 export type Sample = { kind: SampleKind; time: number; value: number };
 
 /** Zeit in Sekunden, Breite, Länge, Höhe in Metern, Genauigkeit in Metern. */

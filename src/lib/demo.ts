@@ -29,7 +29,7 @@ export function demoData(now = Date.now() / 1000, days = 45): Data {
       const night: Night = { time: end + 60, start, end, stages, score: null, heartRate: rest + 5, minutes: { ...sums } };
       data.nights.push(night);
       for (let s = start; s < end; s += 300) data.samples.push({ kind: "hrv", time: s, value: Math.round(hrv + around(18)) });
-      for (let s = start; s < end; s += 600) data.samples.push({ kind: "breath", time: s, value: Math.round(14.5 - form * 0.4 + around(1.6)) }, { kind: "spo2", time: s, value: Math.min(100, Math.round(96.5 + around(2))) });
+      for (let s = start; s < end; s += 600) data.samples.push({ kind: "breath", time: s, value: Math.round(14.5 - form * 0.4 + around(1.6)) }, { kind: "oxygen", time: s, value: Math.min(100, Math.round(96.5 + around(2))) });
       const warm = 33.6 + around(0.3);
       for (const g of stages) for (let s = g.start; s < g.end; s += 60) {
         const p = (s - start) / (end - start), dip = Math.sin(p * Math.PI) * 6;

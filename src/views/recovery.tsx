@@ -25,7 +25,7 @@ function signal(id: SignalId, data: Data, from: number, to: number): Signal {
   if (id === "rhr") return data.minutes.pulse(from, to);
   if (id === "temperature") { const out: Signal = []; for (let t = from; t <= to; t += 60) { const v = data.minutes.temperature(t); if (v !== null) out.push([t, v]); } return out; }
   const [low, high] = { hrv: [5, 200], breath: [5, 40], spo2: [80, 100] }[id];
-  return data.samples.filter((s) => s.kind === (id satisfies SampleKind) && s.time >= from && s.time <= to && s.value >= low && s.value <= high).map((s): Signal[number] => [s.time, s.value]).sort((a, b) => a[0] - b[0]);
+  return data.samples.filter((s) => s.kind === ((id === "spo2" ? "oxygen" : id) satisfies SampleKind) && s.time >= from && s.time <= to && s.value >= low && s.value <= high).map((s): Signal[number] => [s.time, s.value]).sort((a, b) => a[0] - b[0]);
 }
 
 export function RecoveryView({ day, days, data, today, go, ask }: { /** Öffnet das Gespräch zu dieser Seite. */ ask: () => void; day: Day; days: Map<DayKey, Day>; data: Data; today: boolean; go: (to: string) => void }) {

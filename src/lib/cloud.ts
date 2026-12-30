@@ -73,7 +73,7 @@ type Values = { v: 1; minutes: ({ day: number } & Record<Field, string>)[]; nigh
 type Listed = { v: 1; items: Items };
 
 const monthRange = (part: string) => { const [, y, m] = part.split("-").map(Number); return [Date.UTC(y, m - 1, 1) / 1000, Date.UTC(y, m, 1) / 1000]; };
-const KINDS: Sample["kind"][] = ["breath", "dayRhr", "hrv", "spo2", "strapHrv", "strapRhr", "strapScore"];
+const KINDS: Sample["kind"][] = ["breath", "dayRhr", "hrv", "oxygen", "spo2", "strapHrv", "strapRhr", "strapScore"];
 async function values(part: string) {
   const [from, to] = monthRange(part), month = part.slice(2);
   const [minutes, nights, ...samples] = await Promise.all([

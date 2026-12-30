@@ -50,7 +50,7 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
     });
   await samples("HRV", "hrv", T.HRV, (s) => history.all(T.HRV, s, (b) => parseHrv(b).map((x) => ({ time: x.time, value: x.rmssd }))));
   await samples("Atmung", "breath", T.BREATH, (s) => history.all(T.BREATH, s, parseBreath));
-  await samples("Sauerstoff", "spo2", T.SPO2, (s) => history.all(T.SPO2, s, parseSpo2));
+  await samples("Sauerstoff", "oxygen", T.SPO2, (s) => history.all(T.SPO2, s, parseSpo2));
   await samples("Ruhepuls", "dayRhr", T.RESTING, (s) => history.all(T.RESTING, s, parseResting));
   await part("Nachtwerte des Straps", READINESS_CURSOR, FIRST.workouts, async (since) => {
     // Der Strap ergänzt die letzten Tage noch, darum werden sie jedes Mal neu geholt.

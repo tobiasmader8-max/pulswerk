@@ -53,7 +53,7 @@ export const MARKS: Record<MarkId, Mark> = {
   rhr: vital("rhr", "Dein niedrigster ruhiger Puls in der Nacht. Mit besserer Ausdauer sinkt er über Wochen, nach Alkohol, spätem Essen, hartem Training oder bei einem Infekt liegt er höher."),
   breath: vital("breath", "So oft atmest du im Schlaf pro Minute. Der Wert ist von Nacht zu Nacht sehr stabil, ein deutlicher Anstieg passt oft zu einem Infekt oder starker Belastung."),
   temperature: vital("temperature", "Die Temperatur deiner Haut im Schlaf, nicht die des Körpers. Zimmer, Decke, Alkohol, Zyklus und Infekte verschieben sie."),
-  spo2: vital("spo2", "Der Anteil des Bluts, der Sauerstoff trägt, im Schnitt der Nacht. Am Arm ist die Messung ungenau, ein locker sitzender Strap oder große Höhe senken sie."),
+  spo2: vital("spo2", "Der Anteil des Bluts, der Sauerstoff trägt, im Schnitt der Nacht. Zepp zeigt stattdessen groß die letzte Einzelmessung. Am Arm ist die Messung ungenau, ein locker sitzender Strap oder große Höhe senken sie."),
   last: { name: "Belastung", icon: Zap, good: 0, color: "var(--color-strain)", scale: { max: 21 }, own: { format: (v) => num(v, 1), short: (v) => num(v, 1), digits: 1 }, pick: (d) => d.strain, about: "Die Belastung geht von 0 bis 21 und wächst mit Puls und Dauer. Je höher sie schon ist, desto mehr braucht es für den nächsten Punkt.", missing: "Dafür fehlt der Puls am Tag." },
   zonen13: zoneMark("Pulszonen 1–3", Heart, [1, 2, 3], "Lockere bis mittlere Zeit. Sie baut Ausdauer auf und erholt dich zwischen harten Einheiten.", "Ziel für Pulszonen im Wochenplan setzen"),
   zonen45: zoneMark("Pulszonen 4–5", HeartPulse, [4, 5], "Harte Zeit nahe am Maximalpuls. Sie steigert deine VO₂max, braucht danach aber am meisten Erholung.", "Ziele im Wochenplan setzen"),
@@ -383,6 +383,7 @@ export function MarkView({ id, day, days, go, open }: { id: MarkId; day: Day; da
         <div className="mt-3 flex h-4 gap-0.5 overflow-hidden rounded-md" aria-hidden>{counts.filter((c) => c.n).map((c) => <span key={c.l} style={{ flexGrow: c.n, background: levels[c.l][1] }} />)}</div>
         <ul className="mt-3">{counts.map((c) => <li key={c.l} className="flex min-h-10 items-center gap-3 text-lg"><span className="size-3 rounded-xs" style={{ background: levels[c.l][1] }} aria-hidden /><b className="figure min-w-9">{c.n}×</b><span>{levels[c.l][0]}</span><span className="text-soft">{rangeText(m.steps!, c.l)}</span></li>)}</ul></section>}
       {range?.range && <p className="mt-6">Deine normale Spanne: {m.own!.short(range.range[0])} bis {m.own!.format(range.range[1])}. <span className="font-medium" style={{ color: vitalLook(range)[1] }}>{dayName(day.key)}: {vitalLook(range)[0]}</span></p>}
+      {id === "spo2" && day.oxygen && <p className="mt-6 rounded-2xl bg-panel p-4">Zuletzt gemessen: <strong className="font-semibold">{day.oxygen.value} %</strong> um {clock(day.oxygen.time)} Uhr</p>}
       {m.about && <p className="mt-6 text-pretty text-soft">{m.about}</p>}
     </>
   );

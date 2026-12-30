@@ -4,7 +4,7 @@ import { Emitter } from "./emitter";
 import { Endpoint, type Log, type Session } from "./session";
 
 /** Abruf gespeicherter Werte. Die Steuerung läuft über den Dienst 004b, die Daten kommen auf 0005. */
-export const HistoryType = { MINUTES: 1, WORKOUT: 5, WORKOUT_DETAIL: 6, STRESS: 19, SPO2: 38, TEMPERATURE: 46, BREATH: 56, RESTING: 58, SLEEP: 72, HRV: 73 } as const;
+export const HistoryType = { MINUTES: 1, WORKOUT: 5, WORKOUT_DETAIL: 6, STRESS: 19, SPO2: 37, TEMPERATURE: 46, BREATH: 56, RESTING: 58, SLEEP: 72, HRV: 73 } as const;
 const START = 1, TRANSFER = 2, ACK = 3;
 const OK = 1, FAILED = 4, GAP = 6, BAD_CRC = 8, INFLATE_FAILED = 13, BAD_SIZE = 14;
 const TIMEOUT = 20_000, TRAILING = 300;
@@ -214,11 +214,14 @@ export const parseHrv = (b: Uint8Array) => split(b, 6).map((x) => ({ time: readU
 
 export const parseBreath = (b: Uint8Array) => split(b, 8).map((x) => ({ time: readU32(x, 0), value: x[5] })).filter((x) => x.value >= 5 && x.value <= 40);
 
-/** Sauerstoff im Schlaf. Je nach Fassung steht ein Versionsbyte davor, erkennbar an der Zeit dahinter. */
+/**
+ * Einzelmessungen des Sauerstoffs, bei Tag und Nacht. Dieselbe Reihe zeigt Zepp. Die eigene Schlafreihe (Art 38) ist unbrauchbar, sie nennt fast immer 100 %.
+ * Je nach Fassung steht ein Versionsbyte davor, erkennbar an der Zeit dahinter. Das oberste Bit sagt nur, ob der Strap von selbst gemessen hat.
+ */
 export function parseSpo2(b: Uint8Array, block: Block) {
   const near = (at: number) => b.length >= at + 4 && Math.abs(readU32(b, at) - block.time) <= 2 * 86400;
   const version = (b[0] === 1 || b[0] === 2) && near(1) && !near(0) ? b[0] : 0;
-  return split(version ? b.subarray(1) : b, version === 2 ? 30 : 6).map((x) => ({ time: readU32(x, 0), value: x[4] })).filter((x) => x.value >= 80 && x.value <= 100);
+  return split(version ? b.subarray(1) : b, version === 2 ? 65 : 5).map((x) => ({ time: readU32(x, 0), value: x[4] & 0x7f })).filter((x) => x.value >= 80 && x.value <= 100);
 }
 
 export type Minute = { time: number; hr: number | null; steps: number; worn: boolean };
