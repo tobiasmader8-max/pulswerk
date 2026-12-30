@@ -160,7 +160,8 @@ body::after { content: ""; position: fixed; inset: 0 0 auto; z-index: 15; height
 @keyframes veil { to { opacity: 0.92; } }
 @supports (-apple-visual-effect: -apple-system-glass-material) {
   html.glass-ui :is(.glass, .pull) { -apple-visual-effect: -apple-system-glass-material; background: none; box-shadow: none; }
-  html.glass-ui header .glass:not(.day-nav) { padding-inline: 0.75rem; }
+  /* Nur der Strap-Knopf mit Akkustand. In runden Knöpfen schöbe der Abstand den Inhalt zur Seite. */
+  html.glass-ui header .glass:not(.day-nav, .size-11) { padding-inline: 0.75rem; }
   html.glass-ui .day-nav span[aria-live] { background: none; padding-inline: 0; }
   /* Auf Blättern steht Text, dafür bleibt das Glas dunkel getönt. */
   html.glass-ui .drawer { background: rgb(16 21 24 / 0.55); }

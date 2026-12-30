@@ -211,12 +211,12 @@ export const fitScale = (points: Signal) => { const v = points.map((p) => p[1]),
  * Große Messkurve über einen Zeitraum. `edges` sind gestrichelte Zeitpunkte, zwischen `solid` ist die Kurve kräftig und gefüllt.
  * `chosen` hebt einen Teil hervor, `spans` hinterlegt Zeiten, `band` einen Wertebereich.
  */
-export function SignalChart({ from, to, points, scale, color, label, idle, format, edges, solid, spans = [], band, chosen, hoursAt, steps: colors, span = 1, asleep }: {
-    /** Schlafzeit: hinterlegt, mit Mond darüber. Die Achse bekommt dann Linien und Uhrzeiten. */ asleep?: [number, number];
+export function SignalChart({ from, to, points, scale, color, label, idle, format, edges, solid, spans = [], band, chosen, hoursAt, steps: colors, span = 1, asleep, flat = false }: {
+    flat?: boolean; /** Schlafzeit: hinterlegt, mit Mond darüber. Die Achse bekommt dann Linien und Uhrzeiten. */ asleep?: [number, number];
   from: number; to: number; points: Signal; scale?: number[]; color: string; label: string; idle: ReactNode; format: (v: number) => string;
   edges: { time: number; text?: string }[]; solid?: [number, number]; spans?: { start: number; end: number; color: string }[]; band?: readonly [number, number]; chosen?: { color: string; match: (time: number, value: number) => boolean }; hoursAt?: number[]; /** Farbe der Kurve nach Höhe des Werts. */ steps?: [number, string][]; /** So viel zeigt die Achse mindestens, damit kleines Rauschen klein aussieht. */ span?: number;
 }) {
-  const [ref, width] = useWidth(), id = useId(), height = asleep ? 280 : 290, top = asleep ? 34 : 8, h = height - top - 28, left = 34, plot = Math.max(1, width - left - (asleep ? 5 : 0)), count = Math.max(1, Math.round((to - from) / 60)), [at, touch] = usePick(count, left, plot);
+  const [ref, width] = useWidth(), id = useId(), height = flat ? 230 : asleep ? 280 : 290, top = asleep ? 34 : 8, h = height - top - 28, left = 34, plot = Math.max(1, width - left - (asleep ? 5 : 0)), count = Math.max(1, Math.round((to - from) / 60)), [at, touch] = usePick(count, left, plot);
   const values = points.map((p) => p[1]), least = values.reduce((a, b) => Math.min(a, b), Infinity), most = values.reduce((a, b) => Math.max(a, b), -Infinity), pad = Math.max((most - least) * 0.12, (span - most + least) / 2);
   const [min, max] = scale ? [scale[0], scale.at(-1)!] : [least - pad, most + pad], ticks = scale ?? niceTicks(min, max);
   const x = (t: number) => left + ((t - from) / (to - from)) * plot, y = (v: number) => top + h - ((Math.max(min, Math.min(max, v)) - min) / (max - min)) * h;

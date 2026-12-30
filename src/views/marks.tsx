@@ -141,7 +141,7 @@ export function StressCard({ day, data, past, go }: { day: Day; data: Data; past
     <section className="mt-3 rounded-2xl bg-panel p-4">
       <Title id="nachtstress" day={day} usual={average(past.map(MARKS.nachtstress.pick))} go={go} />
       {!shares ? <p className="mt-3 text-soft">{MARKS.nachtstress.missing}</p> : <>
-        <div className="mt-1"><SignalChart key={start} from={from} to={to} points={points} scale={[0, 1, 2, 3]} color={STRESS_COLOR.niedrig} label={`Stress in der Nacht von ${clock(start)} bis ${clock(end)}`} idle="" format={(v) => num(v, 1)} asleep={[start, end]} edges={[{ time: to, text: clock(to) }]}
+        <div className="mt-1"><SignalChart flat key={start} from={from} to={to} points={points} scale={[0, 1, 2, 3]} color={STRESS_COLOR.niedrig} label={`Stress in der Nacht von ${clock(start)} bis ${clock(end)}`} idle="" format={(v) => num(v, 1)} asleep={[start, end]} edges={[{ time: to, text: clock(to) }]}
           steps={[[0, STRESS_COLOR.niedrig], [middle - 0.1, STRESS_COLOR.niedrig], [middle + 0.1, STRESS_COLOR.mittel], [high - 0.1, STRESS_COLOR.mittel], [high + 0.1, STRESS_COLOR.hoch], [3, STRESS_COLOR.hoch]]} /></div>
         <ul className="mt-6 space-y-4">{[...STRESS].reverse().map((s) => <li key={s.name}><p className="flex items-baseline gap-2.5 text-sm caps">{s.name}<span className="figure text-base" style={{ color: s.color }}>{Math.round(shares[s.band])}%</span><span className="figure ml-auto text-xl"><Value text={`${hours((shares[s.band] / 100) * ((end - start) / 60))} h`} /></span></p><Track className="mt-1" share={shares[s.band] / 100} color={s.color} /></li>)}</ul>
       </>}
@@ -151,7 +151,7 @@ export function StressCard({ day, data, past, go }: { day: Day; data: Data; past
 
 /** Schlafzeiten der letzten fünf Nächte, gestrichelt der Schnitt der jeweils vier Nächte davor. */
 export function RhythmCard({ day, days, past, go }: { day: Day; days: Map<DayKey, Day>; past: Day[]; go: (to: string) => void }) {
-  const [ref, width] = useWidth(), height = 300, top = 24, bottom = 26, left = 44, h = height - top - bottom;
+  const [ref, width] = useWidth(), height = 240, top = 24, bottom = 26, left = 44, h = height - top - bottom;
   const at = (key: DayKey) => { const n = days.get(key)?.sleep?.night; return n ? bedSpan(n) : null; };
   const list = Array.from({ length: 5 }, (_, i) => { const key = shiftDay(day.key, i - 4), before = [1, 2, 3, 4].flatMap((b) => { const x = at(shiftDay(key, -b)); return x ? [x] : []; }); return { key, own: at(key), usual: before.length >= 3 ? ([average(before.map((b) => b[0]))!, average(before.map((b) => b[1]))!] as const) : null }; });
   const all = list.flatMap((l) => [...(l.own ?? []), ...(l.usual ?? [])]), lo = Math.floor((Math.min(...all) - 60) / 240) * 240, hi = Math.ceil((Math.max(...all) + 60) / 240) * 240, step = 240;
@@ -181,7 +181,7 @@ function HalfYear({ id, slots }: { id: MarkId; slots: Slot[] }) {
   // Bei Prozent und Grad führt ein Anteil in die Irre, darum steht dort der Abstand.
   const change = (from: number, to: number) => { const plain = percents || id === "temperature" || id === "spo2", digits = id === "temperature" || id === "spo2" ? 1 : 0, v = plain ? to - from : from ? ((to - from) / from) * 100 : 0, size = num(Math.abs(v), digits); if (time && from < 20) { const m = Math.round(to) - Math.round(from); return m ? `${m > 0 ? "+" : "−"}${Math.abs(m)} min` : ""; }
     return Number(Math.abs(v).toFixed(digits)) === 0 ? "" : `${v > 0 ? "+" : "−"}${size}${plain ? "" : "%"}`; };
-  return <MonthChart values={values} ticks={ticks} axis={(v) => (time ? hours(v) : percents ? `${num(v)}%` : num(v, v % 1 ? 1 : 0))} brief={short} format={time ? (v) => `${hours(v)} h` : formatOf(m)} change={change} good={m.good} label={`${m.name} im halben Jahr`} />;
+  return <MonthChart flat={groupOf(id) === "schlaf"} values={values} ticks={ticks} axis={(v) => (time ? hours(v) : percents ? `${num(v)}%` : num(v, v % 1 ? 1 : 0))} brief={short} format={time ? (v) => `${hours(v)} h` : formatOf(m)} change={change} good={m.good} label={`${m.name} im halben Jahr`} />;
 }
 
 /** Schon in der Woche eine Linie: Sie bewegen sich in einem engen Bereich oder zählen als Verlauf. */
@@ -226,7 +226,7 @@ function WeekChart({ id, weeks, mean }: { id: MarkId; weeks: Week[]; mean: numbe
 }
 
 function MarkChart({ id, slots, lit, band: banded = false, plain = false }: { id: MarkId; slots: Slot[]; band?: boolean; lit?: string; plain?: boolean }) {
-  const m = MARKS[id], own = m.color ?? "var(--color-sleep)", few = slots.length <= 7, base = { label: `${m.long ?? m.name} von ${dateShort(slots[0].key)} bis ${slots.at(-1)!.label}`, lit, plain };
+  const m = MARKS[id], own = m.color ?? "var(--color-sleep)", few = slots.length <= 7, base = { label: `${m.long ?? m.name} von ${dateShort(slots[0].key)} bis ${slots.at(-1)!.label}`, lit, plain, flat: groupOf(id) === "schlaf" };
   const value = (s: Slot, f: (d: Day) => number | null | undefined) => (s.day ? f(s.day) ?? null : null), time = (v: number) => `${hours(v)} h`, head = (s: Slot) => ({ key: s.key, tick: s.tick, sub: s.sub, label: s.label });
   const hourAxis = (top: number) => { const step = top > 360 ? 120 : top > 150 ? 60 : 30, max = Math.max(step * 2, Math.ceil(top / step) * step); return { min: 0, max, ticks: Array.from({ length: max / step + 1 }, (_, i) => i * step), axis: hours }; };
   const most = (v: (number | null)[]) => v.reduce<number>((a, b) => Math.max(a, b ?? 0), 0), hundred = { min: 0, max: 100, ticks: [0, 25, 50, 75, 100], axis: (v: number) => `${num(v)}%` };

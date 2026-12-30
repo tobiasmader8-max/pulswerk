@@ -7,8 +7,8 @@ import { halo, LEFT } from "./columns";
 import { Fade, Readout, Table, usePick, useWidth } from "./charts";
 
 /** Ein halbes Jahr: der geglättete Verlauf dahinter, davor je 30 Tage ein Strich mit Schnitt und Veränderung. */
-export function MonthChart({ values, ticks, axis, brief, format, change, good, label }: { values: { key: DayKey; value: number | null }[]; ticks: number[]; axis: (v: number) => string; brief: (v: number) => string; format: (v: number) => string; /** Veränderung in Worten, leer wenn keine. */ change: (from: number, to: number) => string; good: 1 | -1 | 0; label: string }) {
-  const id = useId(), height = 420, top = 24, bottom = 26, [ref, width] = useWidth(), plot = Math.max(1, width - LEFT), [at, touch] = usePick(BLOCKS, LEFT, plot), blocks = blocksOf(values), slot = plot / BLOCKS, h = height - top - bottom;
+export function MonthChart({ values, ticks, axis, brief, format, change, good, label, flat = false }: { values: { key: DayKey; value: number | null }[]; ticks: number[]; axis: (v: number) => string; brief: (v: number) => string; format: (v: number) => string; /** Veränderung in Worten, leer wenn keine. */ change: (from: number, to: number) => string; good: 1 | -1 | 0; label: string; flat?: boolean }) {
+  const id = useId(), height = flat ? 330 : 420, top = 24, bottom = 26, [ref, width] = useWidth(), plot = Math.max(1, width - LEFT), [at, touch] = usePick(BLOCKS, LEFT, plot), blocks = blocksOf(values), slot = plot / BLOCKS, h = height - top - bottom;
   const min = ticks[0], max = ticks.at(-1)!, y = (v: number) => top + (1 - (Math.max(min, Math.min(max, v)) - min) / (max - min)) * h, x = (i: number) => LEFT + ((i + 0.5) / (BLOCK * BLOCKS)) * plot;
   // Lücken bis drei Tage überbrückt die Linie, längere bleiben offen.
   const runs: [number, number][][] = [], soft = drift(values.map((v) => v.value), 6);
