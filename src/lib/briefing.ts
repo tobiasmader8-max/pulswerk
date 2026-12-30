@@ -2,7 +2,7 @@ import { clock, dayName, fine, hours, num } from "./format";
 import { effects, influences } from "./habits";
 import { bandOf, tonight, type Day } from "./metrics";
 import { dayStart, shiftDay, type Data, type DayKey, type Profile } from "./model";
-import { adviceFor } from "./rest";
+import { adviceFor, dayOver } from "./rest";
 import { nameOf } from "./sports";
 
 /** Ein Punkt im Plan für heute. `to` ist die Seite mit den Einzelheiten. */
@@ -34,14 +34,16 @@ export function briefing(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
   const day = days.get(today), steps: Step[] = [], questions: string[] = [], advice = day && adviceFor(day, days, now), score = day?.recovery?.score ?? null;
   if (advice) steps.push({ id: "training", title: advice.title, text: advice.text, to: "belastung" });
   const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), p.sleepGoal, day?.strain ?? 0, p.wake);
-  if (night) steps.push({ id: "schlaf", title: `Um ${minutes(night.bed)} Uhr ins Bett`, text: `So kommst du bis ${minutes(night.wake)} Uhr auf etwa ${hours(night.asleep)} Stunden Schlaf. Dein Bedarf heute Nacht liegt bei ${hours(night.need.total)}.`, to: "schlafplaner" });
+  const at = new Date(now * 1000), clockNow = at.getHours() * 60 + at.getMinutes(), late = night !== null && dayOver(now) && (clockNow - night.bed + 1440) % 1440 < 720;
+  if (night && late) steps.push({ id: "schlaf", title: "Jetzt ins Bett", text: `Deine empfohlene Bettzeit war ${minutes(night.bed)} Uhr. Bis ${minutes(night.wake)} Uhr sind es noch ${hours((night.wake - clockNow + 1440) % 1440)} Stunden.`, to: "schlafplaner" });
+  else if (night) steps.push({ id: "schlaf", title: `Um ${minutes(night.bed)} Uhr ins Bett`, text: `So kommst du bis ${minutes(night.wake)} Uhr auf etwa ${hours(night.asleep)} Stunden Schlaf. Dein Bedarf heute Nacht liegt bei ${hours(night.need.total)}.`, to: "schlafplaner" });
   // Nur was sich klar vom üblichen Auf und Ab abhebt, taugt als Rat.
   const lever = [...effects(days, data.journal, today), ...influences(days, data, today)].filter((e) => e.clear && e.diff?.recovery != null).sort((a, b) => Math.abs(b.diff!.recovery!) - Math.abs(a.diff!.recovery!))[0];
   if (lever) { const d = lever.diff!.recovery!; steps.push({ id: "hebel", title: lever.name, text: `An den Morgen danach war deine Erholung im Schnitt ${num(Math.abs(d))} Punkte ${d > 0 ? "höher" : "niedriger"}. Das ist ein Zusammenhang, kein Beweis.`, to: "einfluss" }); }
 
   const shifts = shiftsOf(days, today);
   if (score !== null) questions.push(bandOf(score) === "gut" ? `Warum ist meine Erholung heute mit ${score} % so gut?` : `Was drückt meine Erholung heute auf ${score} %?`);
-  questions.push(advice?.wait ? "Welches lockere Training passt heute?" : "Welches Training passt heute zu mir?");
+  questions.push(dayOver(now) ? "Welches Training passt morgen?" : advice?.wait ? "Welches lockere Training passt heute?" : "Welches Training passt heute zu mir?");
   const size = (s: Shift) => Math.abs(s.now - s.usual) / s.least, moved = shifts.filter((s) => size(s) >= 1).sort((a, b) => size(b) - size(a))[0];
   if (moved) questions.push(moved.ask[moved.now > moved.usual ? 0 : 1]);
   const last = [...days.values()].flatMap((d) => d.workouts).filter((w) => w.workout.end > dayStart(shiftDay(today, -3))).reduce<Day["workouts"][number] | null>((a, b) => (a && a.workout.end > b.workout.end ? a : b), null);

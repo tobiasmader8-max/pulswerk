@@ -63,7 +63,6 @@ export function demoData(now = Date.now() / 1000, days = 45): Data {
   return data;
 }
 
-const lifts = [["squat", 90], ["bench", 70], ["row", 60], ["press", 40], ["pullup", 0]] as const;
 function workout(sport: string, start: number, seconds: number, rnd: () => number): Workout {
   const top = { run: 166, bike: 148, strength: 132, walk: 104 }[sport]!, hr: Workout["hr"] = [], track: TrackPoint[] = [];
   for (let s = 0; s <= seconds; s += 5) {
@@ -80,7 +79,5 @@ function workout(sport: string, start: number, seconds: number, rnd: () => numbe
   }
   const last = hr.at(-1)![1], slow = 150 + rnd() * 130, after: Workout["hr"] = [];
   for (let s = 5; s < 840; s += 5) after.push([start + seconds + s, Math.round(76 + (last - 76) * Math.exp(-s / slow) + (rnd() - 0.5) * 3)]);
-  const heavier = 1 + ((start / 86400) % 40) / 400;
-  const sets = sport === "strength" ? lifts.flatMap(([exercise, kg]) => [8, 8, 7].map((reps) => ({ exercise, weight: Math.round((kg * heavier) / 2.5) * 2.5, reps }))) : undefined;
-  return { id: `demo-${start}`, sets, sport, start, end: start + seconds, pauses: [], hr, after, track, distance: track.length ? Math.round(trackDistance(track, [])) : null };
+  return { id: `demo-${start}`, sport, start, end: start + seconds, pauses: [], hr, after, track, distance: track.length ? Math.round(trackDistance(track, [])) : null };
 }

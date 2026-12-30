@@ -19,7 +19,6 @@
   --color-tief: #fa95fa;
   --color-leicht: #a6a3f5;
   --color-rem: #b05cf0;
-  --color-muskel: #b3a7cc;
   --color-wach: #d0d4d6;
   --color-warm: #ffab3d;
   --color-zone0: #7f8c93;
@@ -50,6 +49,11 @@ button:disabled { cursor: default; opacity: 0.5; }
 
 @utility figure { font-family: var(--font-figure); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0; }
 @utility caps { font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; }
+/* Gestrichelte Kanten als Verlauf: Als Rahmen zeichnet Safari sie je nach Breite unvollständig. Drei Striche, immer symmetrisch. */
+@utility band {
+  --edge: repeating-linear-gradient(color-mix(in srgb, var(--color-ink) 85%, transparent) 0 20%, transparent 20% 40%);
+  background: var(--edge) left / 2px 100% no-repeat, var(--edge) right / 2px 100% no-repeat, color-mix(in srgb, var(--color-ink) 20%, transparent);
+}
 @utility hatch { background: repeating-linear-gradient(-45deg, #39434a 0 4px, #2c343a 4px 9px); }
 
 /* Wie eine App: nichts zoomt beim Doppeltipp, Knöpfe geben nach, Beschriftungen lassen sich nicht versehentlich markieren. */

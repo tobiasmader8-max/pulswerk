@@ -5,7 +5,7 @@ import { adviceFor, readyText, restAfter, restHours, waitText } from "../lib/res
 
 const at = (day: number, hour: number) => new Date(2026, 11, day, hour).getTime() / 1000;
 const w = (o: Partial<Workout> = {}): Workout => ({ id: "a", sport: "run", start: at(10, 17), end: at(10, 18), pauses: [], hr: [], track: [], distance: null, ...o });
-const s = (o: Partial<WorkoutStats> = {}) => ({ strain: 14, hard: 0.4, active: 3600, muscle: null, zones: [0, 0, 60, 0, 0, 0], ...o }) as WorkoutStats;
+const s = (o: Partial<WorkoutStats> = {}) => ({ strain: 14, hard: 0.4, active: 3600, zones: [0, 0, 60, 0, 0, 0], ...o }) as WorkoutStats;
 const days = (...list: { w: Workout; s: WorkoutStats; score?: number; woke?: number }[]) => new Map(list.map((x, i) => [String(i), { workouts: [{ workout: x.w, stats: x.s }], recovery: x.score === undefined ? null : { score: x.score }, sleep: x.woke === undefined ? null : { night: { end: x.woke } } } as unknown as Day]));
 
 describe("Pause bis zur nächsten harten Einheit", () => {
@@ -21,9 +21,8 @@ describe("Pause bis zur nächsten harten Einheit", () => {
     const of = (z4: number, z5: number) => restHours(w(), s({ strain: 7, zones: [0, 5, 0, 0, z4, z5] }));
     expect([of(1, 1), of(10, 10), of(20, 20), of(60, 60)]).toEqual([0, 24, 38, 48]);
   });
-  it("rechnet Klettern nach Anstrengung und die Erholung am Morgen ein", () => {
-    const climb = (effort: number) => restHours(w({ sport: "climb", effort }), s({ strain: 5 }));
-    expect([1, 2, 3, 4].map(climb)).toEqual([12, 24, 36, 48]);
+  it("gibt Klettern und Kraft eine Mindestpause und rechnet die Erholung am Morgen ein", () => {
+    expect(["climb", "strength", "walk"].map((sport) => restHours(w({ sport }), s({ strain: 5 })))).toEqual([24, 36, 0]);
     expect(restHours(w(), s(), 20)).toBeGreaterThan(restHours(w(), s()));
     expect(restHours(w(), s(), 90)).toBeLessThan(restHours(w(), s()));
   });
@@ -54,6 +53,9 @@ describe("Pause bis zur nächsten harten Einheit", () => {
     const later = adviceFor(today(2, 90), days({ w: w({ start: at(11, 6), end: at(11, 7) }), s: s({ strain: 8, hard: 0.5 }) }), at(11, 9));
     expect([later.easy, later.target, later.title]).toEqual([false, [14, 18], "Erst locker"]);
     expect([[2, 90], [15, 90], [20, 90], [2, 20]].map(([v, r]) => adviceFor(today(v, r), none, at(11, 9)).title)).toEqual(["Unter dem Ziel", "Im Zielbereich", "Über dem Ziel", "Unter dem Ziel"]);
+    // Abends und nachts kein Training mehr für heute.
+    for (const h of [21, 22, 23, 25]) for (const list of [none, hard]) for (const v of [0, 2, 15]) { const a = adviceFor(today(v, 90), list, at(11, h)); expect(`${a.title} ${a.text}`).not.toMatch(/fehlen noch|passt heute|Lockeres/); }
+    expect([adviceFor(today(2, 90), none, at(11, 22)).title, adviceFor(today(0, null), none, at(12, 1)).title, adviceFor(today(2, 90), none, at(11, 20)).title]).toEqual(["Genug für heute", "Zeit zu schlafen", "Unter dem Ziel"]);
     expect(adviceFor(today(2, null), none, at(11, 9))).toMatchObject({ target: null, wait: null, title: "Noch kein Ziel" });
   });
 });

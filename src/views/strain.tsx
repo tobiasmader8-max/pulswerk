@@ -14,26 +14,29 @@ const zoneColor = (z: number) => `var(--color-zone${z})`;
 /** Stunden und Minuten groß, Sekunden klein dahinter. */
 export function Exact({ minutes }: { minutes: number }) { const t = Math.round(minutes * 60), two = (v: number) => String(v).padStart(2, "0"); return <>{Math.floor(t / 3600)}:{two(Math.floor(t / 60) % 60)}<span className="text-[0.7em] font-medium text-soft">:{two(t % 60)}</span></>; }
 
-/** Jede Zone eine Karte, leere sind nur eine Zeile. Antippen hebt die Zone in der Kurve hervor. `usual`: Zonen früherer Aktivitäten derselben Sportart. */
-export function Zones({ zones, usual, profile, active, chosen, choose }: { zones: number[]; usual: number[][]; profile: Profile; /** Dauer in Minuten. */ active: number; chosen: number | null; choose: (z: number | null) => void }) {
-  const share = (list: number[], z: number) => list[z] / Math.max(1, list.reduce((a, b) => a + b, 0)), ranges = [0, 1, 2, 3, 4, 5].map((z) => typical(usual.map((u) => share(u, z)))), first = zoneRange(1, profile)[0];
+/** Jede Zone eine Karte mit Balken, auch wenn sie leer blieb. Antippen hebt die Zone in der Kurve hervor. `usual`: Zonen früherer Aktivitäten derselben Sportart. */
+export function Zones({ name, zones, usual, profile, active, chosen, choose }: { /** Sportart. */ name: string; zones: number[]; usual: number[][]; profile: Profile; /** Dauer in Minuten. */ active: number; chosen: number | null; choose: (z: number | null) => void }) {
+  const share = (list: number[], z: number) => list[z] / Math.max(1, list.reduce((a, b) => a + b, 0)), first = zoneRange(1, profile)[0];
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-soft caps">{ranges[1] ? <RangeKey /> : <span className="font-normal tracking-normal normal-case">Üblicher Bereich ab sieben Aktivitäten</span>}<span>Dauer <b className="figure text-base text-ink"><Exact minutes={active} /></b></span></div>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-soft"><span>{usual.length >= SOME ? <RangeKey>Üblich bei {name}</RangeKey> : `Üblicher Bereich ab der ${SOME + 1}. Aktivität ${name}`}</span><span className="caps">Dauer <b className="figure text-base text-ink"><Exact minutes={active} /></b></span></div>
       <ul className="space-y-2">
         {[5, 4, 3, 2, 1, ...(zones[0] > 0 ? [0] : [])].map((z) => {
-          const [lo, hi] = z ? zoneRange(z, profile) : [0, first], range = ranges[z], none = zones[z] * 60 < 0.5, on = chosen === z;
-          const row = <span className="flex items-baseline gap-x-2.5 text-sm caps">Zone {z}<span className="font-medium tracking-normal text-soft normal-case tabular-nums">{z ? `${lo}–${hi}` : `unter ${first}`} bpm</span><span className="figure text-base" style={{ color: none ? undefined : z ? zoneColor(z) : "var(--color-ink)" }}>{Math.round(share(zones, z) * 100)}%</span><span className="figure ml-auto text-xl normal-case"><Exact minutes={zones[z]} /></span></span>;
-          return <li key={z}>{none ? <div className="rounded-xl bg-panel px-4 py-2.5 opacity-60">{row}</div> : (
-            <button type="button" aria-pressed={on} className={`block w-full rounded-xl px-4 pt-2.5 pb-3 text-left ${on ? "bg-raised" : "bg-panel"}`} onClick={() => choose(on ? null : z)}>{row}
-              <Track className="mt-1" share={share(zones, z)} range={range} color={z ? zoneColor(z) : "var(--color-ink)"} />
-              {range && <span className="sr-only">üblich {Math.round(range[0] * 100)} bis {Math.round(range[1] * 100)} Prozent</span>}</button>
-          )}</li>;
+          const [lo, hi] = z ? zoneRange(z, profile) : [0, first], range = typical(usual.map((u) => share(u, z)), SOME), mean = usual.length >= SOME ? average(usual.map((u) => u[z])) : null, none = zones[z] * 60 < 0.5, on = chosen === z, card = "block w-full rounded-xl px-4 pt-2.5 pb-3 text-left";
+          const inner = <>
+            <span className={`flex items-baseline gap-x-2.5 text-sm caps ${none ? "text-soft" : ""}`}>Zone {z}<span className="font-medium tracking-normal text-soft normal-case tabular-nums">{z ? `${lo}–${hi}` : `unter ${first}`} bpm</span><span className="figure text-base" style={{ color: none ? undefined : z ? zoneColor(z) : "var(--color-ink)" }}>{Math.round(share(zones, z) * 100)}%</span><span className="figure ml-auto text-xl normal-case"><Exact minutes={zones[z]} /></span></span>
+            <Track className="mt-1" share={none ? null : share(zones, z)} range={range} color={z ? zoneColor(z) : "var(--color-ink)"} />
+            {range && <span className="sr-only">üblich {Math.round(range[0] * 100)} bis {Math.round(range[1] * 100)} Prozent</span>}
+            {mean !== null && <span className="mt-1 flex justify-between text-sm text-soft"><span>Im Schnitt</span><span className="figure"><Exact minutes={mean} /></span></span>}
+          </>;
+          return <li key={z}>{none ? <div className={`${card} bg-panel`}>{inner}</div> : <button type="button" aria-pressed={on} className={`${card} ${on ? "bg-raised" : "bg-panel"}`} onClick={() => choose(on ? null : z)}>{inner}</button>}</li>;
         })}
       </ul>
     </>
   );
 }
+/** Ab so vielen früheren Aktivitäten derselben Sportart gibt es einen Vergleich. */
+const SOME = 3;
 
 /** Minutenwerte des Tages, während Aktivitäten ersetzt durch die genaueren Werte der Aufzeichnung. */
 function finePulse(minutes: Signal, day: Day): Signal {

@@ -5,6 +5,7 @@ import { fine, hours, num, span, timer } from "../lib/format";
 import { bandOf, type Day } from "../lib/metrics";
 import { dayKey, type Data, type DayKey, type Profile } from "../lib/model";
 import { describeWorkout, fits, nightId, nightOf, nightOver, SETTLE, tick, useReadings, workoutId, workoutOf, worthwhile, write, type Kind, type Point } from "../lib/readings";
+import { dayOver } from "../lib/rest";
 import { nameOf } from "../lib/sports";
 import { BAND_COLOR, secondary, SportIcon } from "../ui/parts";
 import { Stack } from "../ui/stack";
@@ -61,7 +62,8 @@ export function ReadingStack({ day, latest, ...rest }: Source & { day: Day; late
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => later((n) => n + 1), wait * 1000 + 500); return () => clearTimeout(t); }, [wait]);
   const open = (kind: Kind, id: string) => !read.includes(tickId(kind, id)), items: { id: string; node: ReactNode }[] = [];
   if (latest && wait <= 0 && worthwhile(latest) && open("training", workoutId(latest))) items.push({ id: workoutId(latest), node: <WorkoutReading item={latest} check {...rest} /> });
-  if (day.sleep && nightOver(day) && open("nacht", nightId(day))) items.push({ id: nightId(day), node: <NightReading day={day} {...rest} /> });
+  // Tipps für den Tag helfen abends nicht mehr. Auf der Schlafseite bleiben die Werte.
+  if (day.sleep && nightOver(day) && !dayOver(Date.now() / 1000) && open("nacht", nightId(day))) items.push({ id: nightId(day), node: <NightReading day={day} {...rest} /> });
   return <Stack items={items} className="mt-3" />;
 }
 

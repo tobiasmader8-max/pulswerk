@@ -29,10 +29,10 @@ export function Sheet({ title, value, usual, format, good, least, info, children
   );
 }
 
-/** Mittlere Hälfte der letzten Tage, ab sieben Werten. */
-export function typical(values: (number | null)[]) {
+/** Mittlere Hälfte der Werte, ab `least` Werten. */
+export function typical(values: (number | null)[], least = 7) {
   const s = values.filter((v) => v !== null).sort((a, b) => a - b), at = (p: number) => s[Math.round(p * (s.length - 1))];
-  return s.length < 7 ? null : ([at(0.25), at(0.75)] as const);
+  return s.length < least ? null : ([at(0.25), at(0.75)] as const);
 }
 
 /** Wort und Farbe zur Einordnung eines Nachtwerts, auf allen Seiten gleich. */
@@ -62,12 +62,12 @@ export function Track({ share, range = null, color, mark = null, className = "" 
     <span className={`relative block h-7 ${className}`} aria-hidden>
       <span className="absolute inset-x-0 inset-y-1 rounded-md hatch" />
       {share !== null && <span className="absolute inset-y-1 left-0 rounded-md" style={{ width: `${at(share)}%`, background: color }} />}
-      {range && <span className="absolute inset-y-0 border-x-2 border-dashed border-ink/80 bg-ink/20" style={{ left: `min(${at(range[0])}%, 100% - 8px)`, width: `max(8px, ${at(range[1]) - at(range[0])}%)` }} />}
+      {range && <span className="absolute band inset-y-0" style={{ left: `min(${at(range[0])}%, 100% - 8px)`, width: `max(8px, ${at(range[1]) - at(range[0])}%)` }} />}
       {mark !== null && <span className="absolute inset-y-0 w-1 -translate-x-1/2 rounded-full bg-ink ring-2 ring-ground" style={{ left: `clamp(2px, ${at(mark)}%, 100% - 2px)` }} />}
     </span>
   );
 }
-export const RangeKey = ({ children = "Üblicher Bereich" }: { children?: ReactNode }) => <span className="flex items-center gap-2.5"><span className="h-5 w-5 shrink-0 border-x-2 border-dashed border-ink/60 bg-ink/15" aria-hidden />{children}</span>;
+export const RangeKey = ({ children = "Üblicher Bereich" }: { children?: ReactNode }) => <span className="flex items-center gap-2.5"><span className="band size-5 shrink-0" aria-hidden />{children}</span>;
 
 /** Antippbare Zeile mit Balken. `share` und `range` gehen von 0 bis 1. */
 export function Lane({ name, note, word, said, color, share, range, value, on, onClick }: { name: string; note?: string; /** Statt der Prozentzahl. */ word?: string; /** Der Bereich zum Vorlesen, wenn er nicht in Prozent zählt. */ said?: string; color: string; share: number | null; range: readonly [number, number] | null; value: ReactNode; on: boolean; onClick: () => void }) {

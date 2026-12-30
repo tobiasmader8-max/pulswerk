@@ -18,7 +18,6 @@ import { readyText, restAfter, waitText } from "../lib/rest";
 import { standText } from "../ui/status";
 import { FitImport } from "./fit";
 import { Zones } from "./strain";
-import { MuscleSection } from "./strength";
 
 const SPANS: [Filter["span"], string][] = [[7, "7 Tage"], [30, "30 Tage"], [90, "3 Monate"], [null, "Alles"]];
 const weekName = (week: DayKey, today: DayKey) => { const now = weekOf(today)[0]; return week === now ? "Diese Woche" : week === shiftDay(now, -7) ? "Letzte Woche" : `${dateShort(week)} bis ${dateShort(shiftDay(week, 6))}`; };
@@ -131,7 +130,7 @@ function Entry({ item: { workout: w, stats: s, day }, go }: { item: Item; go: (t
 function Aerobic({ stats: s, profile, muscles }: { stats: WorkoutStats; profile: Profile; muscles: boolean }) {
   const easy = s.zones[1] + s.zones[2] + s.zones[3], hard = s.zones[4] + s.zones[5], share = hard / (easy + hard);
   if (!(easy + hard > 0) || s.hard === null) return null;
-  const [title, text] = share >= 0.5 ? ["Überwiegend anaerob", "Das trainiert Tempo und Tempohärte und braucht mehr Erholung."] : share >= 0.2 ? ["Aerob und anaerob gemischt", "Ausdauer mit harten Abschnitten."] : [muscles ? "Fürs Herz überwiegend aerob" : "Überwiegend aerob", muscles ? "Die Arbeit der Muskeln steht weiter unten." : "Das trainiert vor allem deine Grundausdauer."];
+  const [title, text] = share >= 0.5 ? ["Überwiegend anaerob", "Das trainiert Tempo und Tempohärte und braucht mehr Erholung."] : share >= 0.2 ? ["Aerob und anaerob gemischt", "Ausdauer mit harten Abschnitten."] : ["Überwiegend aerob", muscles ? "Dein Herz hat überwiegend locker gearbeitet." : "Das trainiert vor allem deine Grundausdauer."];
   // Beide Anteile ergeben zusammen immer 100.
   const time = Math.round(share * 100), load = Math.round(s.hard * 100);
   return (
@@ -153,14 +152,14 @@ const Headline = ({ value, name, color, pill }: { value: string; name: string; c
 /** Schritte zählen nur, wo sie die Bewegung ausmachen. */
 const stepsIn = (w: Workout, minutes: Minutes) => { let n = 0; if (["run", "walk", "hike"].includes(w.sport)) for (let t = Math.ceil(w.start / 60) * 60; t < w.end; t += 60) n += minutes.steps(t); return n; };
 
-/** Woher die Belastung kommt: bei Kraft aus Herz und Muskeln, sonst aus lockerer und harter Zeit. */
+/** Woher die Belastung kommt: aus lockerer und harter Zeit. */
 function Split({ stats: s }: { stats: WorkoutStats }) {
-  const easy = s.zones[1] + s.zones[2] + s.zones[3], hard = s.zones[4] + s.zones[5], muscle = s.muscle && s.load > 0 ? s.muscle.load / s.load : null, right = muscle ?? (easy + hard > 0 ? hard / (easy + hard) : null);
+  const easy = s.zones[1] + s.zones[2] + s.zones[3], hard = s.zones[4] + s.zones[5], right = easy + hard > 0 ? hard / (easy + hard) : null;
   if (right === null) return null;
-  const share = Math.round(right * 100), [a, b] = muscle === null ? ["Aerob", "Anaerob"] : ["Cardio", "Muskeln"];
+  const share = Math.round(right * 100);
   return (
     <div className="min-w-0 border-l border-line pl-5 max-[350px]:pl-3">
-      <p className="flex justify-between text-xs caps"><span>{a}</span><span>{b}</span></p>
+      <p className="flex justify-between text-xs caps"><span>Aerob</span><span>Anaerob</span></p>
       <div className="relative mt-1.5 flex h-3 overflow-hidden rounded-xs" aria-hidden><span className="bg-strain/50" style={{ width: `${100 - share}%` }} /><span className="flex-1 bg-strain" /><span className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-ink" style={{ left: `clamp(1px, ${100 - share}%, 100% - 1px)` }} /></div>
       <p className="figure mt-1.5 flex justify-between text-base"><span>{100 - share}%</span><span>{share}%</span></p>
     </div>
@@ -255,7 +254,7 @@ export function Detail({ reading, item, days, minutes, profile, remove, change }
             <SignalChart key={w.id} from={w.start - pad} to={w.end + pad} points={pulse} scale={scale} color="var(--color-curve)" label="Puls während der Aktivität" format={(v) => `${num(v)} bpm`} solid={[w.start, w.end]} edges={[{ time: w.start, text: clock(w.start) }, { time: w.end, text: clock(w.end) }]}
               chosen={zone === null ? undefined : { color: zone ? `var(--color-zone${zone})` : "var(--color-ink)", match: (t, v) => t >= w.start && t <= w.end && zoneOf(v, bounds) === zone }}
               idle={s.source === "live" ? `Puls, alle ${curve.step} Sekunden ein Punkt, ${w.fit?.before.hr ? "vom Radcomputer" : w.strap ? "vom Strap jede Sekunde gemessen" : "live mitgeschrieben"}` : "Puls aus den Minutenwerten des Straps ergänzt"} />
-            <div className="mt-5"><Zones zones={s.zones} usual={same.map((x) => x.stats.zones)} profile={profile} active={s.active / 60} chosen={zone} choose={setZone} /></div>
+            <div className="mt-5"><Zones name={nameOf(w)} zones={s.zones} usual={same.map((x) => x.stats.zones)} profile={profile} active={s.active / 60} chosen={zone} choose={setZone} /></div>
             <p className="mt-3 text-sm text-soft">Tippe auf eine Zone, um sie in der Kurve zu sehen.{s.zonesFromStrap && " Zeiten vom Strap gezählt."}</p>
           </>
         )}
@@ -267,7 +266,6 @@ export function Detail({ reading, item, days, minutes, profile, remove, change }
             ticks={[0, 0.5, 1].map((p) => { const at = Math.round(p * (s.ride!.watts.length - 1)); return { at, text: `${at} min` }; })} />
         </Section>
       )}
-      {(w.sport === "strength" || w.sport === "climb" || w.sets) && <MuscleSection key={w.id} workout={w} load={s.load} muscle={s.muscle} earlier={[...days.values()].flatMap((d) => d.workouts.map((x) => x.workout)).filter((x) => x.start < w.start)} change={change} />}
       {s.cooldown && <CooldownSection cooldown={s.cooldown} earlier={same.flatMap((x) => x.stats.cooldown?.seconds ?? [])} profile={profile} />}
       <div className="mt-9">{reading}</div>
       {parts.length > 1 && (

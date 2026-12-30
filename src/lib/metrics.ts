@@ -1,7 +1,6 @@
 import { rideStats, type RideStats } from "./ride";
 import type { Night } from "../strap/history";
 import { cooldown, type Cooldown } from "./cooldown";
-import { muscleLoad, type MuscleLoad } from "./muscles";
 import { pausedSeconds } from "./geo";
 import { dayKey, dayStart, shiftDay, type Data, type DayKey, type Minutes, type Plan, type Profile, type Sample, type Workout } from "./model";
 
@@ -298,7 +297,6 @@ export type WorkoutStats = {
   active: number; /** Sekunden in Bewegung für Tempo und Schnitt. Mit FIT-Datei die Fahrzeit des Radcomputers. */ moving: number; hr: (number | null)[]; average: number | null; peak: number | null; load: number; strain: number | null;
   zones: number[]; /** Die Zonenzeiten hat der Strap selbst gezählt. */ zonesFromStrap: boolean; /** Anteil von Zone 4 und 5 an dem, was der Puls zur Belastung beiträgt. */ hard: number | null; kcal: number | null; source: "live" | "minuten" | null; cooldown: Cooldown | null;
   /** Vom verbundenen Rad. */ ride: RideStats | null;
-  /** Aus eingetragenen Sätzen, in `load` und `strain` schon enthalten. */ muscle: MuscleLoad | null;
 };
 
 /** Puls aus der Aufzeichnung in gleich langen Abschnitten, fein genug für die Breite einer Kurve. Fehlt eine ganze Minute, gilt der Minutenwert des Straps. */
@@ -340,7 +338,7 @@ export function strapZones(w: Workout, bounds: number[], own: number[]): number[
 }
 
 /** Puls je Minute: zuerst aus der Aufzeichnung, sonst aus den Minutenwerten des Straps. Zonen und Belastung zählen jede einzelne Messung. */
-export function workoutStats(w: Workout, minutes: Minutes, p: Profile, rest: number, next?: number, muscle: MuscleLoad | null = null): WorkoutStats {
+export function workoutStats(w: Workout, minutes: Minutes, p: Profile, rest: number, next?: number): WorkoutStats {
   const max = maxHr(p), bounds = zoneBounds(p), count = Math.max(1, Math.ceil((w.end - w.start) / 60));
   const sums = new Array<number>(count).fill(0), ns = new Array<number>(count).fill(0);
   for (const [t, v] of w.hr) {
@@ -363,10 +361,9 @@ export function workoutStats(w: Workout, minutes: Minutes, p: Profile, rest: num
   const active = w.strap?.active ?? Math.max(0, w.end - w.start - pausedSeconds(w.start, w.end, w.pauses));
   const values = w.hr.length ? w.hr.map((x) => x[1]) : hr.flatMap((v) => v ?? []);
   const hardShare = load > 0 ? hard / load : null;
-  load += muscle?.load ?? 0;
   return {
-    active, moving: w.fit?.active ?? active, hr, load, muscle, ride, zones: counted ?? zones, zonesFromStrap: counted !== null, hard: hardShare, average: covered ? Math.round(weighted / covered) : null, peak: values.length ? Math.round(values.reduce((a, b) => Math.max(a, b))) : null,
-    strain: covered || muscle ? strainOf(load) : null, kcal: w.strap?.kcal ?? ride?.kcal ?? (covered && energy(120, p) !== null ? Math.round(kcal) : null),
+    active, moving: w.fit?.active ?? active, hr, load, ride, zones: counted ?? zones, zonesFromStrap: counted !== null, hard: hardShare, average: covered ? Math.round(weighted / covered) : null, peak: values.length ? Math.round(values.reduce((a, b) => Math.max(a, b))) : null,
+    strain: covered ? strainOf(load) : null, kcal: w.strap?.kcal ?? ride?.kcal ?? (covered && energy(120, p) !== null ? Math.round(kcal) : null),
     source: w.hr.length ? "live" : covered ? "minuten" : null, cooldown: cooldown(w, minutes, rest, max, next),
   };
 }
@@ -468,7 +465,7 @@ export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<
   for (; key <= today; key = shiftDay(key, 1)) {
     const start = dayStart(key), end = dayStart(key, 1);
     const base = everyday({ start, end }, data, p, rest);
-    const workouts = data.workouts.filter((w) => w.start >= start && w.start < end).map((workout) => ({ workout, stats: workoutStats(workout, data.minutes, p, rest, data.workouts.reduce((n, o) => (o.start >= workout.end ? Math.min(n, o.start) : n), Infinity), muscleLoad(workout, data.workouts, p.weight)) }));
+    const workouts = data.workouts.filter((w) => w.start >= start && w.start < end).map((workout) => ({ workout, stats: workoutStats(workout, data.minutes, p, rest, data.workouts.reduce((n, o) => (o.start >= workout.end ? Math.min(n, o.start) : n), Infinity)) }));
     const load = base.load + workouts.reduce((n, w) => n + w.stats.load, 0);
     // Ohne genug Puls fehlt ein Teil des Tages, dann bleibt der Verbrauch offen.
     const worn = base.seen >= (key === today ? 1 : 480), kcal = idle === null || !worn ? null : Math.round((Math.min(now, end) - start) / 60 * idle + base.extra + workouts.reduce((n, w) => n + Math.max(0, (w.stats.kcal ?? 0) - (w.stats.active / 60) * idle), 0));

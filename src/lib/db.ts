@@ -2,8 +2,7 @@ import { validFit, validRide } from "./ride";
 import { renamed } from "./sports";
 import type { Night } from "../strap/history";
 import { twin, unite } from "./twins";
-import { validEffort, validSet } from "./muscles";
-import { dayKey, Minutes, type Chunk, type Data, type Journal, type Profile, type Sample, type StrapZones, type Weights, type Workout } from "./model";
+import { dayKey, Minutes, type Chunk, type Data, type Journal, type Profile, type Sample, type StrapZones, type Weights, type Workout, type StrengthSet } from "./model";
 import { validWeights } from "./weight";
 import { validProfile } from "./profile";
 
@@ -147,6 +146,13 @@ export async function exportAll(profile?: Profile): Promise<string> {
 const isTime = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v > 0;
 type PlainChunk = { day: number } & Record<"hr" | "steps" | "seen" | "temp", number[]> & { stress?: number[] };
 export type Backup = { created: number | null; profile: Profile | null; minutes: PlainChunk[]; nights: { day: string; night: Night }[]; samples: Sample[]; workouts: Workout[]; journal: Journal; weights: Weights };
+/** Sätze und Anstrengung trägt die App nicht mehr ein, ältere Sicherungen enthalten sie noch. */
+export const validSet = (s: unknown): s is StrengthSet => {
+  const x = s as StrengthSet;
+  return !!x && typeof x.exercise === "string" && typeof x.weight === "number" && x.weight >= 0 && x.weight <= 1000 && Number.isInteger(x.reps) && x.reps >= 1 && x.reps <= 100;
+};
+export const validEffort = (e: unknown): e is number => Number.isInteger(e) && (e as number) >= 1 && (e as number) <= 4;
+
 /** Liest und prüft eine Sicherung, ohne etwas zu verändern. */
 export function readBackup(text: string): Backup {
   let b;

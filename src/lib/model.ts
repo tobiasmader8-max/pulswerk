@@ -35,9 +35,9 @@ export type Workout = {
   ride?: RideSample[];
   /** Genauerer Name, wenn der Strap die Sportart kennt. */
   name?: string;
-  /** Von Hand eingetragene Sätze. */
+  /** Früher von Hand eingetragene Sätze. Sie bleiben gespeichert, zählen aber nicht mehr. */
   sets?: StrengthSet[];
-  /** Beim Klettern: wie anstrengend es war, von 1 (locker) bis 4 (am Limit). */
+  /** Früher beim Klettern eingetragene Anstrengung, von 1 bis 4. Zählt nicht mehr. */
   effort?: number;
   /** VO₂max in ml/kg/min, die der Strap zu dieser Aktivität nennt. */
   vo2max?: number;

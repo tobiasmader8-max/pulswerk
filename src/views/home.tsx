@@ -2,7 +2,7 @@ import { Activity, BedDouble, Check, ChevronDown, ChevronRight, Droplets, Footpr
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clock, fine, hours, num, shortDay, span } from "../lib/format";
 import { bandOf, goalsOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, tonight, vitals, weekOf, type Day } from "../lib/metrics";
-import { adviceFor } from "../lib/rest";
+import { adviceFor, dayOver } from "../lib/rest";
 import { shiftDay, type Data, type DayKey, type Profile } from "../lib/model";
 import { Arrow, Events, Ring, button, scores, Stat, STRESS_COLOR } from "../ui/parts";
 import { vitalLook } from "../ui/sheet";
@@ -111,7 +111,7 @@ export function Home({ day, days, data, profile, today, demo, hidden, recording,
 
       {(show("aktivitaeten") || (today && show("coach"))) && <div className="mt-8 mb-4 flex items-center justify-between"><h2 className="text-2xl font-medium">{today ? "Mein Tag" : "Der Tag"}</h2><button type="button" className="grid size-11 place-items-center rounded-xl bg-ink text-ground active:opacity-80" aria-label="Aktivität nachtragen" onClick={() => go("nachtragen")}><Plus className="size-6" aria-hidden /></button></div>}
 
-      {today && show("coach") && <button type="button" className="outlook flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 text-left active:opacity-80" onClick={() => go("coach")}><Sun className="size-6" aria-hidden /><span className="flex-1 text-lg font-medium">Dein Tagesausblick</span><ChevronRight className="size-5 text-[#f3d9a4]" aria-hidden /></button>}
+      {today && show("coach") && <button type="button" className="outlook flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 text-left active:opacity-80" onClick={() => go("coach")}><Sun className="size-6" aria-hidden /><span className="flex-1 text-lg font-medium">{dayOver(Date.now() / 1000) ? "Dein Ausblick auf morgen" : "Dein Tagesausblick"}</span><ChevronRight className="size-5 text-[#f3d9a4]" aria-hidden /></button>}
 
       {show("aktivitaeten") && <section className="mt-3 rounded-2xl bg-panel p-4">
         <div className="mb-2 flex items-center justify-between"><h3 className="text-sm caps">{today ? "Heutige Aktivitäten" : "Aktivitäten"}</h3><button type="button" className="-m-2.5 grid size-11 place-items-center text-soft" aria-label="Alle Aktivitäten" onClick={() => go("aktivitaeten")}><Maximize2 className="size-5" aria-hidden /></button></div>

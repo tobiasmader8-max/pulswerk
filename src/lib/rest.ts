@@ -7,8 +7,8 @@ import { dayKey, dayStart, type DayKey, type Workout } from "./model";
  * leichte Einheiten brauchen keine Pause, harte ein bis drei Tage. Kein medizinischer Rat.
  */
 const CURVE: [strain: number, hours: number][] = [[7, 0], [8, 10], [10, 18], [12, 26], [14, 36], [16, 46], [18, 56], [21, 72]];
-/** Klettern nach eingetragener Anstrengung. Griffkraft und Sehnen erholen sich langsamer, als der Puls vermuten lässt. */
-const CLIMB = [12, 24, 36, 48];
+/** Mindestens so viele Stunden nach 45 Minuten. Griffkraft, Sehnen und Muskeln erholen sich langsamer, als der Puls vermuten lässt. */
+const LEAST: Record<string, number> = { climb: 24, strength: 36 };
 const LONGEST = 96, WINDOW = 5 * 86400;
 
 /** Minuten in Zone 4 und 5. Kurz und sehr hart ergibt wenig Belastung, braucht aber trotzdem Pause. */
@@ -25,15 +25,9 @@ function byPulse({ strain, hard }: WorkoutStats) {
   // Dieselbe Belastung ohne harte Zonen ist nach kürzerer Zeit verkraftet.
   return hours * (0.75 + 0.35 * Math.min(1, (hard ?? 0.5) * 1.5));
 }
-function byMuscles(w: Workout, s: WorkoutStats) {
-  const share = Math.min(1, s.active / 2700);
-  if (w.sport === "climb") return CLIMB[(w.effort ?? 2) - 1] * share;
-  if (w.sport === "strength") return (s.muscle ? 24 + Math.min(24, s.muscle.load / 3) : 36) * share;
-  return 0;
-}
 /** Stunden Pause nach dieser Einheit allein. `score` ist die Erholung an einem Morgen danach. */
 export function restHours(w: Workout, s: WorkoutStats, score: number | null = null) {
-  const hours = Math.max(byPulse(s), along(HARD, s.zones[4] + s.zones[5]), byMuscles(w, s)) * (score === null ? 1 : { gut: 0.85, mittel: 1, niedrig: 1.25 }[bandOf(score)]);
+  const hours = Math.max(byPulse(s), along(HARD, s.zones[4] + s.zones[5]), (LEAST[w.sport] ?? 0) * Math.min(1, s.active / 2700)) * (score === null ? 1 : { gut: 0.85, mittel: 1, niedrig: 1.25 }[bandOf(score)]);
   return hours < 6 ? 0 : hours;
 }
 
@@ -72,12 +66,18 @@ export function readyText(ready: number, now: number) {
 
 /** Bis zu dieser Belastung bleibt eine Einheit locker und verlängert die Pause nicht. */
 export const EASY = [0, 8] as const;
+/** Ab 21 Uhr und in der Nacht plant niemand mehr ein Training für heute. */
+export const dayOver = (now: number) => { const h = new Date(now * 1000).getHours(); return h >= 21 || h < 4; };
 export type Advice = { target: readonly [number, number] | null; /** Die Pause reicht über heute hinaus. */ easy: boolean; /** Solange sie läuft: „morgen ab 7:00 Uhr“. */ wait: string | null; title: string; text: string };
 /** Was heute passt. Erholung und Pause werden hier zusammengeführt, das vorsichtigere gilt. So raten alle Seiten dasselbe. */
 export function adviceFor(day: Day, days: Map<DayKey, Day>, now: number): Advice {
   const rest = restAfter(days), open = rest && rest.ready > now ? rest.ready : null, wait = open === null ? null : readyText(open, now), easy = open !== null && dayKey(open) > dayKey(now);
   const score = day.recovery?.score ?? null, v = day.strain ?? 0, target = easy ? EASY : score === null ? null : strainTarget(score);
   const say = (title: string, text: string): Advice => ({ target, easy, wait, title, text });
+  if (dayOver(now)) {
+    const next = wait ? `Hart wieder ${wait}.` : "Was als Nächstes passt, zeigt deine Erholung am Morgen.";
+    return new Date(now * 1000).getHours() < 4 ? say("Zeit zu schlafen", next) : say("Genug für heute", `${v > 0 ? `Deine Belastung liegt bei ${num(v, 1)}. ` : ""}${target && !easy && v < target[0] ? "Nachholen musst du nichts. " : ""}${next}`);
+  }
   if (easy) return v > EASY[1] ? say("Genug für heute", `Du bist heute schon bei ${num(v, 1)}. Ab jetzt nur noch locker, hart wieder ${wait}.`) : say("Heute locker", `Deine letzte Einheit wirkt noch nach. Lockeres Training bis zu einer Belastung von ${EASY[1]} passt, hart wieder ${wait}.`);
   if (!target) return say("Noch kein Ziel", "Ein Ziel erscheint, sobald es einen Erholungswert gibt.");
   const [lo, hi] = target;

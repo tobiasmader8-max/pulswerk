@@ -4,6 +4,7 @@ import { briefing, type Step } from "../lib/briefing";
 import { ask, describe, loadCoachKey, newChat, saveCoachKey, useCoach, validCoachKey } from "../lib/coach";
 import type { Day } from "../lib/metrics";
 import { IN_APP } from "../platform";
+import { dayOver } from "../lib/rest";
 import { forgetReadings } from "../lib/readings";
 import type { Data, DayKey, Profile } from "../lib/model";
 import { Arrow, Empty, primary, quiet, Section, Value } from "../ui/parts";
@@ -39,7 +40,7 @@ export function CoachView({ days, data, profile, today, demo, back, go, start }:
         </>
       ) : (
         <>
-          <Section title="Dein Plan für heute">
+          <Section title={dayOver(Date.now() / 1000) ? "Dein Abend" : "Dein Plan für heute"}>
             {plan.steps.length ? <ul className="divide-y divide-line rounded-2xl bg-panel px-4">{plan.steps.map((s) => { const [Icon, color] = STEP[s.id]; return <li key={s.id}><button type="button" className="flex w-full items-start gap-3 py-4 text-left active:opacity-80" onClick={() => go(s.to)}><Icon className="mt-0.5 size-6 shrink-0" style={{ color }} aria-hidden /><span className="min-w-0 flex-1"><span className="block text-lg leading-snug font-medium">{s.title}</span><span className="mt-1 block text-pretty text-soft">{s.text}</span></span><ChevronRight className="mt-1 size-5 shrink-0 text-soft" aria-hidden /></button></li>; })}</ul>
               : <Empty>Dein Plan erscheint, sobald die ersten Werte vom Strap da sind.</Empty>}
           </Section>

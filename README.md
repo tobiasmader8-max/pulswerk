@@ -8,7 +8,6 @@ Liest den Amazfit Helio Strap direkt per Bluetooth aus, im Browser oder als iPho
 - **Health Monitor und Stress:** Nachtwerte gegen den üblichen Bereich, Stress je Tag von 0 bis 3
 - **Schlafplaner:** Bedarf aus Ziel, Belastung und Schlafmangel, dazu eine Bettzeit
 - **Tagebuch und Wochenplan:** Gewohnheiten antippen und sehen, wie sie mit der Erholung zusammenhängen, eigene Ziele
-- **Muskelbelastung:** Sätze beim Krafttraining eintragen, sie zählen zur Belastung
 - **Körperalter:** Schätzung aus Schlaf, Bewegung und Fitness
 - **Bedienung wie eine App:** Wischen vom Rand und zwischen Tagen, Ziehen zum Aktualisieren, Start ohne Netz
 - **Coach:** Fragen zu den eigenen Werten an eine KI bei Groq, freiwillig und mit eigenem API-Schlüssel

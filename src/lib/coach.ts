@@ -1,4 +1,4 @@
-import { adviceFor } from "./rest";
+import { adviceFor, dayOver } from "./rest";
 import { weightTrend } from "./weight";
 import { useSyncExternalStore } from "react";
 import { weekAge } from "./age";
@@ -7,7 +7,6 @@ import { behavior, yesOf } from "./behaviors";
 import { effects, influences } from "./habits";
 import { maxHr, tonight, zoneBounds, type Day } from "./metrics";
 import { shiftDay, type Data, type DayKey, type Profile } from "./model";
-import { GROUPS } from "./muscles";
 import { nameOf } from "./sports";
 
 type Message = { role: "system" | "user" | "assistant"; content: string };
@@ -22,24 +21,25 @@ export const validCoachKey = (key: string) => /^gsk_\w{20,}$/.test(key);
 const v = (x: number | null | undefined, digits = 0) => (x == null ? "-" : num(x, digits));
 const minuteClock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
 
+const WEEKDAY = new Intl.DateTimeFormat("de-DE", { weekday: "long" });
 /** Alles, was der Coach über dich erfährt. Ohne Orte, Strecken, Geräteschlüssel und Kennungen. */
 export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: DayKey, now = Date.now() / 1000): string {
   const list = [...days.values()].filter((d) => d.key > shiftDay(today, -DAYS) && d.key <= today), current = days.get(today), score = current?.recovery?.score ?? null;
   const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), p.sleepGoal, current?.strain ?? 0, p.wake), age = weekAge(days, today, p);
-  const known = effects(days, data.journal, today).filter((e) => e.diff), week = list.filter((d) => d.key > shiftDay(today, -7)).flatMap((d) => d.workouts.flatMap((w) => w.stats.muscle ?? []));
+  const known = effects(days, data.journal, today).filter((e) => e.diff);
   const month = [...days.values()].filter((d) => d.key > shiftDay(today, -30) && d.key < today), mean = (f: (d: Day) => number | null | undefined, digits = 0) => { const all = month.flatMap((d) => f(d) ?? []); return all.length ? v(all.reduce((a, b) => a + b, 0) / all.length, digits) : "-"; };
   const advice = current && adviceFor(current, days, now);
   return [
-    `Stand: ${today}, ${clock(now)} Uhr. Der heutige Tag läuft noch, seine Belastung und Schritte sind unvollständig.`,
+    `Stand: ${WEEKDAY.format(now * 1000)}, ${today}, ${clock(now)} Uhr. ${dayOver(now) ? "Der Tag ist vorbei, es geht nur noch ums Schlafen." : "Der heutige Tag läuft noch, seine Belastung und Schritte sind unvollständig."}`,
+    current?.workouts.length ? `Heute schon trainiert: ${current.workouts.map(({ workout: w }) => `${nameOf(w)} von ${clock(w.start)} bis ${clock(w.end)} Uhr`).join(", ")}.` : "Heute noch keine Aktivität aufgezeichnet.",
     `Profil: Alter ${v(p.age)}, Geschlecht ${p.sex ?? "-"}, Gewicht ${v(p.weight)} kg, Höchstpuls ${maxHr(p)}, Untergrenzen der Pulszonen 1 bis 5: ${zoneBounds(p).join(", ")}, Schlafziel ${hours(p.sleepGoal)} h.`,
-    score === null ? "Für heute gibt es keinen Erholungswert und darum kein Belastungsziel." : `Belastungsziel heute: ${advice!.target!.join(" bis ")}, bisher ${v(current?.strain, 1)}.`,
+    score === null ? "Für heute gibt es keinen Erholungswert und darum kein Belastungsziel." : `Belastungsziel heute: ${advice!.target!.join(" bis ")}, bisher ${v(current?.strain, 1)}.${dayOver(now) ? " Das wird heute nicht mehr nachgeholt." : ""}`,
     night ? `Schlafplan heute Nacht: ins Bett um ${minuteClock(night.bed)}, aufstehen um ${minuteClock(night.wake)}. Bedarf ${hours(night.need.total)} h = Ziel ${hours(night.need.goal)} + Schlafmangel ${night.need.debt} min + Belastung ${night.need.strain} min.` : "Für einen Schlafplan fehlen Nächte.",
     ...(advice?.wait ? [`Nächste harte Einheit nach Schätzung der App: ${advice.wait}. Bis dahin locker.`] : []),
     ...((w) => (w === null ? [] : [`Gewicht im Trend der letzten vier Wochen: ${v(w, 1)} kg je Woche.`]))(weightTrend(data.weights, today)),
     age.age === null ? "Körperalter: noch zu wenig Daten." : `Körperalter ${v(age.age, 1)} Jahre, Alterungsfaktor ${v(age.pace, 1)}. Einfluss in Jahren (minus ist günstig): ${age.factors.filter((f) => f.years !== null).map((f) => `${{ sleep: "Schlafdauer", rhythm: "Schlafkonstanz", steps: "Schritte", easy: "Zone 1-3", hard: "Zone 4-5", strength: "Krafttraining", rhr: "Ruhepuls", vo2max: "VO2max" }[f.id]} ${v(f.years, 1)}`).join(", ")}.`,
     known.length ? `Tagebuch, Unterschied der Erholung am Morgen danach (mit minus ohne): ${known.map((e) => `${e.name} ${v(e.diff!.recovery, 1)} Punkte bei ${e.yes} zu ${e.no} Tagen${e.clear ? "" : " (nicht eindeutig)"}${e.sure.sleep ? `, Schlafwert ${v(e.diff!.sleep, 1)}` : ""}${e.sure.strain ? `, Belastung am selben Tag ${v(e.diff!.strain, 1)}` : ""}`).join("; ")}.` : "Tagebuch: noch zu wenige Einträge für einen Vergleich.",
     ...((list) => (list.length ? [`Gemessene Einflüsse auf die Erholung am Morgen danach, nur eindeutige: ${list.map((e) => `${e.name} ${v(e.diff!.recovery, 1)} Punkte`).join("; ")}.`] : []))(influences(days, data, today).filter((e) => e.clear)),
-    week.length ? `Kraftsätze der letzten 7 Tage je Muskelgruppe: ${GROUPS.map((g) => `${g} ${v(week.reduce((n, m) => n + m.groups[g], 0), 1)}`).join(", ")}.` : "Keine eingetragenen Kraftsätze in den letzten 7 Tagen.",
     `Schnitt der letzten 30 Tage: Erholung ${mean((d) => d.recovery?.score)} %, HRV ${mean((d) => d.sleep?.hrv, 1)} ms, Ruhepuls ${mean((d) => d.sleep?.rhr, 1)} bpm, Schlaf ${mean((d) => d.sleep && d.sleep.asleep / 60, 1)} h als Dezimalzahl, Belastung ${mean((d) => d.strain, 1)}, Schritte ${mean((d) => d.steps)}.`,
     "",
     `Die letzten ${DAYS} Tage. Erholung in %, HRV in ms, Ruhepuls und Puls in bpm, Schlaf in h:min, Belastung von 0 bis 21, "-" heißt nicht gemessen.`,
@@ -63,6 +63,8 @@ So antwortest du:
 - Beginne mit dem Ergebnis. Danach die ein bis drei Zahlen, die es tragen, immer im Vergleich zum Üblichen dieser Person.
 - Suche die Ursache in den Daten: Belastung am Vortag, Schlafdauer und Schlafzeiten, Tagebuch, Trend der letzten Tage. Sag, wie sicher du dir bist. Passt nichts, sag das.
 - Ende mit einem konkreten Schritt samt Dauer, Uhrzeit oder Pulszone, wenn einer sinnvoll ist. Halte dich dabei an Belastungsziel, Pause und Schlafplan aus den Messwerten.
+- Richte dich nach der Uhrzeit. Ist der Tag vorbei, frag nicht, was die Person heute noch vorhat oder wie viel Zeit sie für Training hat, und schlag für heute kein Training, keine Schritte und kein Belastungsziel mehr vor. Dann geht es um den Rückblick, den Schlaf und morgen.
+- Hat die Person heute schon trainiert, geh davon aus, dass das ihr Training war. Frag nicht, ob oder was sie heute noch trainiert, außer sie spricht es selbst an.
 - Nenne nur Zahlen, die unten stehen oder die du daraus ausrechnest. Fehlt etwas, sag das, statt zu schätzen. Kleine Schwankungen sind normal, mach daraus kein Problem.
 - Einfache Worte, kein Lob als Floskel, keine Wiederholung der Frage. Zeiten als "7:22 Stunden", Tage als "gestern" oder Wochentag, nicht als Datum mit Jahr.
 - Fragt die Person nach etwas ohne Bezug zu Training, Schlaf, Erholung oder Gesundheit, antworte kurz und führ zurück.
@@ -143,16 +145,19 @@ export function splitAnswer(raw: string): { text: string; next: string[] } {
   return { text: last && "Weiter:".startsWith(last) ? raw.slice(0, cut).trimEnd() : raw, next: [] };
 }
 
-const OPENING = `Eröffne das Gespräch zu dem, was gerade offen ist. Zeile 1 sagt, was an genau diesen Werten auffällt. Dann "## Warum" mit ein bis zwei Punkten, was nach den Daten wahrscheinlich dahintersteckt, und "## Heute" mit ein bis zwei Punkten, was daraus folgt. Zähl nicht auf, was ohnehin auf der Seite steht. Schließ mit einer kurzen Frage als eigener Zeile, wenn dir eine Angabe fehlt, die nur die Person kennt. Die drei Vorschläge sollen auch Antworten auf deine Frage sein können.`;
+const OPENING = `Eröffne das Gespräch zu dem, was gerade offen ist. Zeile 1 sagt, was an genau diesen Werten auffällt. Dann "## Warum" mit ein bis zwei Punkten, was nach den Daten wahrscheinlich dahintersteckt, und "## Heute" mit ein bis zwei Punkten, was daraus folgt. Ist der Tag nach den Messwerten vorbei, heißt dieser Abschnitt "## Morgen". Zähl nicht auf, was ohnehin auf der Seite steht. Schließ mit einer kurzen Frage als eigener Zeile, wenn dir eine Angabe fehlt, die nur die Person kennt. Die drei Vorschläge sollen auch Antworten auf deine Frage sein können.`;
 /** Beginnt ein Gespräch zur offenen Seite. Läuft dazu schon eines, bleibt es stehen. */
 export function openChat(about: string, facts: () => string) {
-  if (chat.about === about && chat.turns.length) return;
+  // Eine bloße Eröffnung vom Vormittag passt abends nicht mehr.
+  if (chat.about === about && chat.turns.length && (chat.busy || chat.turns.length > 1 || Date.now() - built < 3600_000)) return;
   newChat();
   set({ about });
   void ask(OPENING, facts, true);
 }
 
-/** `facts` wird nur zu Beginn eines Gesprächs gelesen, damit alle Antworten auf demselben Stand beruhen. */
+/** `facts` gilt eine Viertelstunde, damit Antworten kurz nacheinander auf demselben Stand beruhen und spätere die Uhrzeit und neue Werte kennen. */
+const FRESH = 900_000;
+let built = 0;
 export async function ask(question: string, facts: () => string, opening = false) {
   if (chat.busy) return;
   const id = ++round, before = chat.turns, control = new AbortController(), { signal } = control;
@@ -161,8 +166,8 @@ export async function ask(question: string, facts: () => string, opening = false
   show(true);
   stop = () => control.abort();
   try {
-    if (!prompt) prompt = system(facts()) + SHAPE + NEXT;
-    const asked: Message[] = [...history, { role: "user", content: question }];
+    if (!prompt || Date.now() - built > FRESH) { prompt = system(facts()) + SHAPE + NEXT; built = Date.now(); }
+    const asked: Message[] = [...history, { role: "user", content: `${question}\n\n(Gesendet um ${clock(Date.now() / 1000)} Uhr)` }];
     const send = async (again: boolean): Promise<Response> => {
       // Der Schlüssel gehört der Person am Gerät und geht nur an Groq. Darum ist der Aufruf aus dem Browser hier vertretbar.
       const r = await fetch(URL, { method: "POST", signal, headers: { Authorization: `Bearer ${loadCoachKey()}`, "Content-Type": "application/json" },

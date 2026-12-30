@@ -2,7 +2,6 @@ import { useSyncExternalStore } from "react";
 import { complete, loadCoachKey, reasonOf } from "./coach";
 import { hours, num, span, timer } from "./format";
 import type { Day } from "./metrics";
-import { GROUPS } from "./muscles";
 import { nameOf } from "./sports";
 
 /** Kurze Einordnung durch die KI, zur Nacht oder zu einer Aktivität. Die Zahlen dazu zeigt die App aus den eigenen Werten. */
@@ -49,7 +48,7 @@ export const fits = (s: Stored | undefined, of: string) => !!s && (s.of === of |
 export const nightOver = (day: Day, now = Date.now() / 1000) => !!day.sleep && now - day.sleep.night.end > 1200 && new Date(now * 1000).getHours() >= 4;
 /** Zehn Minuten nach dem Ende hat sich der Puls meist erholt, das gehört in den Einblick. */
 export const SETTLE = 600;
-/** Lohnt einen Einblick von selbst: lang genug und mit Puls oder eingetragener Muskelarbeit. */
+/** Lohnt einen Einblick von selbst: lang genug und mit Puls. */
 export const worthwhile = ({ stats: s }: Item) => s.active >= 600 && s.strain !== null;
 
 const list = { type: "array", items: { type: "object", additionalProperties: false, required: ["stichwort", "text"], properties: { stichwort: { type: "string" }, text: { type: "string" } } } };
@@ -62,14 +61,14 @@ const TASK: Record<Kind, string> = {
 - fazit: ein Satz mit höchstens 12 Wörtern, das Wichtigste zuerst.
 - schlaf: ein bis zwei Punkte. Was an der Nacht auffällt, verglichen mit dem Üblichen.
 - erholung: ein bis zwei Punkte. Was Erholung, HRV und Ruhepuls erklärt, etwa die Belastung gestern oder das Tagebuch.
-- tipps: genau zwei Punkte für heute, einer zum Training und einer zum Schlaf heute Abend.
+- tipps: genau zwei Punkte für heute, einer zum Training und einer zum Schlaf heute Abend. Ist der Tag nach den Messwerten schon vorbei, gelten sie für jetzt und morgen.
 Jeder Punkt hat ein stichwort aus ein bis zwei Wörtern, etwa "Tiefschlaf", und einen text mit höchstens 14 Wörtern, der das Stichwort nicht wiederholt.
 Dauer, Schlafwert, Erholung, HRV und Ruhepuls stehen schon daneben. Wiederhole sie nicht bloß, sondern ordne sie ein. Fehlt ein Wert, sag das kurz. Kein Markdown.`,
   training: `Schreib den Einblick zur genannten Aktivität als JSON.
 - fazit: ein Satz mit höchstens 12 Wörtern, das Wichtigste zuerst.
-- einheit: ein bis zwei Punkte. Was diese Einheit trainiert hat, nach Zonen, Muskeln und Verlauf.
+- einheit: ein bis zwei Punkte. Was diese Einheit trainiert hat, nach Zonen und Verlauf.
 - vergleich: ein bis zwei Punkte. Wie sie zu früheren derselben Sportart und zur Erholung an dem Tag passt. Gibt es keine früheren, sag das kurz.
-- tipps: genau zwei Punkte, einer zur Erholung danach und einer zur nächsten Einheit.
+- tipps: genau zwei Punkte, einer zur Erholung danach und einer zur nächsten Einheit. Richte beide nach der Uhrzeit in den Messwerten.
 Jeder Punkt hat ein stichwort aus ein bis zwei Wörtern, etwa "Tiefschlaf", und einen text mit höchstens 14 Wörtern, der das Stichwort nicht wiederholt.
 Dauer, Belastung, Puls und Pulserholung stehen schon daneben. Wiederhole sie nicht bloß, sondern ordne sie ein. Bei Kraft und Klettern zeigt der Puls nur einen Teil der Arbeit. Kein Markdown.`,
 };
@@ -81,7 +80,6 @@ export function describeWorkout(item: Item, days: Map<string, Day>): string {
   return [
     `Die Aktivität, um die es geht: ${nameOf(w)} am ${day?.key ?? "-"}. ${line(item)}.`,
     s.hard === null ? "" : `Anteil der Pulsbelastung in Zone 4 und 5: ${Math.round(s.hard * 100)} %.`,
-    s.muscle ? `Muskelarbeit in Satzpunkten: ${GROUPS.filter((g) => s.muscle!.groups[g] > 0).map((g) => `${g} ${num(s.muscle!.groups[g], 1)}`).join(", ")}.` : "",
     day?.recovery?.score != null ? `Erholung an dem Tag: ${day.recovery.score} %${day.sleep ? `, Schlaf davor ${hours(day.sleep.asleep)} h` : ""}.` : "",
     same.length ? `Frühere Einheiten derselben Sportart, älteste zuerst:\n${same.map((x) => `- ${line(x)}`).join("\n")}` : "Frühere Einheiten derselben Sportart: keine.",
   ].filter(Boolean).join("\n");
