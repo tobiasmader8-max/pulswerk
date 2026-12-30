@@ -36,7 +36,7 @@ export function ColumnChart({ columns, tracks = [], min, max, ticks, axis, down 
           const parts = c.parts?.filter((p) => p.to > p.from) ?? [], edges = c.parts?.length ? c.parts.flatMap((p) => [y(p.from), y(p.to)]) : null, ink = c.white || parts.length > 1 ? "var(--color-ink)" : c.parts?.[0].color;
           return (
             <g key={c.key}>
-              <g opacity={at === null || at === i ? 1 : 0.5}>{parts.map((p, k) => { const a = Math.min(y(p.from), y(p.to)), cut = k < parts.length - 1 ? 1.5 : 0; return <rect key={k} x={x(i) - w / 2} width={w} y={a + cut} height={Math.max(1, Math.abs(y(p.from) - y(p.to)) - cut)} rx={parts.length === 1 && n <= 7 ? 2 : 0} fill={p.color} />; })}</g>
+              <g opacity={at === null || at === i ? 1 : 0.5}>{parts.map((p, k) => { const a = Math.min(y(p.from), y(p.to)), cut = k < parts.length - 1 ? 1.5 : 0; return <rect key={k} x={x(i) - w / 2} width={w} y={a + cut} height={Math.max(1, Math.abs(y(p.from) - y(p.to)) - cut)} rx={parts.length === 1 ? 2 : 0} fill={p.color} />; })}</g>
               {edges && c.above && <text x={x(i)} y={Math.min(...edges) - 7} textAnchor="middle" fill={ink} className={`${size} font-semibold tabular-nums`}>{c.above}</text>}
               {edges && c.below && <text x={x(i)} y={Math.max(...edges) + 16} textAnchor="middle" fill={ink} className={`${size} font-semibold tabular-nums`}>{c.below}</text>}
               {[c.tick, c.sub].map((t, k) => t && <text key={k} x={x(i)} y={height - (k ? 7 : 23)} textAnchor="middle" className={`text-xs tabular-nums ${c.key === lit ? "fill-ink font-semibold" : "fill-soft"}`}>{t}</text>)}

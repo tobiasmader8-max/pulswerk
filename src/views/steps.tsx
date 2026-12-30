@@ -75,7 +75,6 @@ export function StepsView({ day, days, data, profile, today }: { day: Day; days:
           <div className="mt-5 border-t border-line pt-3"><BarChart label="Schritte je Wochentag im Schnitt" height={140} max={top(weekdays.map((x) => x ?? 0), 10000)} ticks={[0, top(weekdays.map((x) => x ?? 0), 10000)]} format={(x) => num(x)} idle="Im Schnitt je Wochentag" bars={weekdays.map((y, i) => ({ key: WEEKDAYS[i], tick: WEEKDAYS[i], label: WEEKDAYS[i], y, color: BLUE }))} /></div>
         </Card>
       )}
-      <p className="mt-4 text-sm text-soft">Der Strap zählt am Arm. Beim Radfahren oder mit ruhigen Armen zählt er weniger, als du dich bewegst.</p>
     </>
   );
 }

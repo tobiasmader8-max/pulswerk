@@ -26,8 +26,35 @@ export function MonthChart({ values, ticks, axis, brief, format, change, good, l
           <g key={r.from} opacity={at === null || at === i ? 1 : 0.45}>
             <text x={mid} y={height - 7} textAnchor="middle" className={`text-xs ${at === i ? "fill-ink font-semibold" : "fill-soft"}`}>{r.month}</text>
             {r.mean !== null && <><line x1={LEFT + i * slot + 1.5} x2={LEFT + (i + 1) * slot - 1.5} y1={y(r.mean)} y2={y(r.mean)} stroke={r.tone} strokeWidth={3} strokeLinecap="round" />
-              <text x={mid} y={y(r.mean) - 9} textAnchor="middle" className="fill-ink text-sm font-semibold tabular-nums" style={halo}>{brief(r.mean)}</text>
+              <text x={mid} y={y(r.mean) - 9} textAnchor="middle" className={`fill-ink font-semibold tabular-nums ${slot < 48 && brief(r.mean).length > 5 ? "text-[11px]" : "text-sm"}`} style={halo}>{brief(r.mean)}</text>
               {r.text && <text x={mid} y={y(r.mean) + (low ? -26 : 18)} textAnchor="middle" className="text-xs font-semibold tabular-nums" fill={r.tone} style={halo}>{r.text}</text>}</>}
+          </g>
+        ); })}
+      </svg>}</div>
+      <Table rows={[...rows].reverse().map((r) => ({ key: r.from, label: r.span, text: say(r) }))} />
+    </div>
+  );
+}
+
+export type WeekBar = { from: DayKey; to: DayKey; /** null ohne Messung. */ sum: number | null; parts: { from: number; to: number; color: string }[] };
+export type WeekBlock = { from: DayKey; to: DayKey; month: string; mean: number | null };
+/** Ein halbes Jahr als Wochensäulen, gedämpft im Hintergrund. Davor je vier Wochen ein Strich mit Schnitt und Veränderung. */
+export function WeeksChart({ weeks, blocks, ticks, axis, format, brief, good, label }: { weeks: WeekBar[]; blocks: WeekBlock[]; ticks: number[]; axis: (v: number) => string; format: (v: number) => string; brief: (v: number) => string; good: 1 | -1 | 0; label: string }) {
+  const height = 420, top = 24, bottom = 26, [ref, width] = useWidth(), plot = Math.max(1, width - LEFT), [at, touch] = usePick(weeks.length, LEFT, plot), slot = plot / weeks.length, wide = plot / blocks.length, h = height - top - bottom, y = (v: number) => top + (1 - v / ticks.at(-1)!) * h, w = Math.min(10, slot * 0.68);
+  const rows = blocks.map((b, i) => { const before = i ? blocks[i - 1].mean : null, share = b.mean === null || !before ? 0 : Math.round((b.mean / before - 1) * 100); return { ...b, text: share ? `${share > 0 ? "+" : "−"}${Math.abs(share)}%` : "", tone: !share || !good ? "var(--color-ink)" : Math.sign(share) === good ? "var(--color-gut)" : "var(--color-warm)", span: `${dateShort(b.from)} bis ${dateShort(b.to)}` }; });
+  const say = (r: (typeof rows)[number]) => (r.mean === null ? "zu wenige Werte" : `Ø ${format(r.mean)} pro Woche${r.text ? `, ${r.text}` : ""}`), one = at === null ? null : weeks[at];
+  return (
+    <div>
+      <Readout>{one ? <><b className="font-semibold text-ink">{one.sum === null ? "keine Messung" : format(one.sum)}</b> {dateShort(one.from)} bis {dateShort(one.to)}</> : "Säulen je Woche, Striche im Schnitt aus vier Wochen"}</Readout>
+      <div ref={ref}>{width > 0 && <svg width={width} height={height} role="img" aria-label={`${label}. ${rows.map((r) => `${r.span}: ${say(r)}`).join(". ")}`} {...touch}>
+        {ticks.map((v) => <g key={v}><line x1={LEFT} x2={width} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={0} y={y(v) + 4} className="font-medium fill-soft text-xs tabular-nums">{axis(v)}</text></g>)}
+        {weeks.map((b, i) => { const parts = b.parts.filter((p) => p.to > p.from); return <g key={b.from} opacity={at === i ? 1 : 0.28}>{parts.map((p, k) => { const cut = k < parts.length - 1 ? 1.5 : 0; return <rect key={k} x={LEFT + (i + 0.5) * slot - w / 2} width={w} y={y(p.to) + cut} height={Math.max(1, y(p.from) - y(p.to) - cut)} fill={p.color} />; })}</g>; })}
+        {rows.map((r, i) => { const x = LEFT + i * wide + 2; return (
+          <g key={r.from}>
+            <text x={x + wide / 2} y={height - 7} textAnchor="middle" className="fill-soft text-xs">{r.month}</text>
+            {r.mean !== null && <g opacity={at === null ? 1 : 0.45}><line x1={x + 1} x2={x + wide - 5} y1={y(r.mean)} y2={y(r.mean)} stroke={r.tone} strokeWidth={3} strokeLinecap="round" />
+              <text x={x} y={y(r.mean) - 9} className="fill-ink text-sm font-semibold tabular-nums" style={halo}>{brief(r.mean)}</text>
+              {r.text && <text x={x} y={y(r.mean) + (y(r.mean) + 22 > top + h ? -26 : 18)} className="text-xs font-semibold tabular-nums" fill={r.tone} style={halo}>{r.text}</text>}</g>}
           </g>
         ); })}
       </svg>}</div>
