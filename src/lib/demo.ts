@@ -34,7 +34,7 @@ export function demoData(now = Date.now() / 1000, days = 45): Data {
       for (const g of stages) for (let s = g.start; s < g.end; s += 60) {
         const p = (s - start) / (end - start), dip = Math.sin(p * Math.PI) * 6;
         m.put(s, Math.round(rest + 8 - dip + (g.kind === "wach" ? 9 : g.kind === "rem" ? 4 : 0) + around(3)), 0, true);
-        m.putStress(s, Math.max(1, Math.round(13 - form * 4 + (g.kind === "wach" ? 16 : 0) + around(6))));
+        m.putStress(s, Math.max(1, Math.round(17 - form * 9 + (g.kind === "wach" ? 28 : g.kind === "rem" ? 12 : 0) + around(12))));
         m.putTemperature(s, warm + Math.sin(p * 3) * 0.4);
       }
     }

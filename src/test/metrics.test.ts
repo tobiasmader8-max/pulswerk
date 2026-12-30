@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoData } from "../lib/demo";
-import { baseline, buildDays, nightStats, planProgress, pulseCurve, pulseTime, goalsOf, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
+import { baseline, buildDays, nightStats, nightStress, sleepRhythm, planProgress, pulseCurve, pulseTime, goalsOf, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
 import { dayKey, dayStart, DEFAULT_PROFILE, emptyData, Minutes, shiftDay, type Workout } from "../lib/model";
 import { smooth } from "../lib/smooth";
 import { validZones } from "../lib/profile";
@@ -218,5 +218,23 @@ describe("Tage", () => {
     expect(Math.min(...scores)).toBeLessThan(60);
     expect(Math.max(...scores)).toBeGreaterThan(75);
     expect(days.some((d) => d.workouts.length)).toBe(true);
+  });
+});
+
+describe("Schlafkonstanz und Stress im Schlaf", () => {
+  const night = (back: number, late = 0, length = 480) => { const start = new Date(2026, 5, 20 - back, 23, late).getTime() / 1000; return { night: { start, end: start + length * 60 } } as NightStats; };
+  it("misst, wie ähnlich die Schlafzeiten den vier Nächten davor sind", () => {
+    const before = [4, 3, 2, 1].map((b) => night(b));
+    expect(sleepRhythm(night(0), before)).toBe(100);
+    // Eine Stunde später ins Bett und auf: zwei von 24 Stunden anders.
+    expect(sleepRhythm(night(0, 60), before)).toBe(83);
+    expect(sleepRhythm(night(0), before.slice(-2))).toBeNull();
+    expect(sleepRhythm(night(0), [9, 8, 7, 6].map((b) => night(b)))).toBeNull();
+  });
+  it("zählt nur Minuten mit Messwert als hohen Stress", () => {
+    const n = night(0), m = new Minutes();
+    for (let i = 0; i < 40; i++) m.putStress(n.night.start + i * 60, i < 10 ? 80 : 20);
+    expect(nightStress(n, m)).toEqual({ niedrig: 75, mittel: 0, hoch: 25 });
+    expect(nightStress(n, new Minutes())).toBeNull();
   });
 });

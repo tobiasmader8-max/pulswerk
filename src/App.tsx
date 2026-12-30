@@ -36,6 +36,7 @@ import { NoticeOffer } from "./views/app-settings";
 import { AgeView } from "./views/age";
 import { CoachView } from "./views/coach";
 import { Health, JournalView, Metric, PlanView, StressView, type JournalChange } from "./views/health";
+import { MARKS, SleepMark, type MarkId } from "./views/sleep-marks";
 import { Home, METRICS, type MetricId } from "./views/home";
 import { PlannerView } from "./views/planner";
 import { More } from "./views/more";
@@ -307,13 +308,14 @@ export function App() {
           <>
             {DETAILS.some(([to]) => to === name) && name !== "" && <nav className="details mt-4 flex flex-wrap justify-between gap-x-2" aria-label="Kennzahlen">{DETAILS.map(([to, label]) => <a key={to} href={`#/${to}`} aria-current={to === name ? "page" : undefined} className={`grid min-h-11 place-items-center border-b-2 text-xs caps ${to === name ? "border-ink" : "border-transparent text-soft"}`}>{label}</a>)}</nav>}
             {name === "" && <Home day={current} days={days} data={shown!} profile={profile} today={current.key === today} demo={demo} hidden={app.hidden} recording={!!rec} go={go} />}
-            {name === "schlaf" && <SleepView day={current} days={days} data={shown!} today={current.key === today} />}
+            {name === "schlaf" && <SleepView day={current} days={days} data={shown!} today={current.key === today} go={go} />}
             {name === "erholung" && <RecoveryView day={current} days={days} data={shown!} today={current.key === today} go={go} />}
             {name === "belastung" && <StrainView day={current} days={days} data={shown!} profile={profile} go={go} today={current.key === today} />}
             {name === "alter" && <AgeView day={current} days={days} profile={profile} go={go} />}
             {name === "gesundheit" && <Health day={current} days={days} weights={shown!.weights} today={today} go={go} />}
             {name === "stress" && <StressView day={current} days={days} data={shown!} today={current.key === today} back={back("")} />}
             {name === "wert" && id === "steps" && <StepsView day={current} days={days} data={shown!} profile={profile} today={current.key === today} back={back("")} />}
+            {name === "wert" && id in MARKS && <SleepMark id={id as MarkId} day={current} days={days} back={back("schlaf")} go={replace} />}
             {name === "wert" && id !== "steps" && id in METRICS && <Metric key={id} id={id as MetricId} day={current} days={days} back={back("")} />}
           </>
         )}
@@ -329,7 +331,7 @@ export function App() {
         {name === "mehr" && <More key={id ?? ""} weights={data?.weights ?? {}} page={id ?? ""} go={go} back={back("mehr")} charge={power} stand={stand} app={app} setApp={changeApp} days={days} strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={changeProfile} demo={demo} setDemo={setDemo} reload={reload} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
         {!shown && <Loading />}
         {!VIEWS.includes(name) && (name === "bereit" && rec ? <Missing title="Es läuft schon eine Aktivität" text="Beende sie zuerst, dann kannst du die nächste starten." to="aufnahme" label="Zur laufenden Aktivität" back={back("")} /> : <Missing title="Seite nicht gefunden" text="Diese Seite gibt es nicht." to="" label="Zur Übersicht" back={back("")} />)}
-        {dayView && name === "wert" && id !== "steps" && !(id in METRICS) && <Missing title="Seite nicht gefunden" text="Diesen Wert gibt es nicht." to="gesundheit" label="Zu Gesundheit" back={back("gesundheit")} />}
+        {dayView && name === "wert" && id !== "steps" && !(id in METRICS) && !(id in MARKS) && <Missing title="Seite nicht gefunden" text="Diesen Wert gibt es nicht." to="gesundheit" label="Zu Gesundheit" back={back("gesundheit")} />}
       </main>
       {fitDrawer}
       {place.path === SHEET && !rec && <Drawer title="Was machst du?" close={back("")}><Start recent={recentSports(days, 4)} begin={(sport) => replace(`bereit/${sport}`)} /></Drawer>}

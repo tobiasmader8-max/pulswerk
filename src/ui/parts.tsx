@@ -1,7 +1,7 @@
 import { Activity, Bike, ChevronLeft, ChevronRight, CircleDot, Dumbbell, Flower2, Footprints, Moon, Mountain, MountainSnow, PersonStanding, Shapes, Ship, Timer, Waves, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { clock, dayName, shortDay, span } from "../lib/format";
-import { bandOf, type Band, type Day } from "../lib/metrics";
+import { bandOf, type Band, type StressBand, type Day } from "../lib/metrics";
 import { dayKey, shiftDay, type DayKey } from "../lib/model";
 import { feel } from "../lib/haptics";
 import { nameOf } from "../lib/sports";
@@ -64,6 +64,7 @@ export function DayNav({ day, first, onChange, pick }: { day: DayKey; first: Day
   );
 }
 
+export const STRESS_COLOR: Record<StressBand, string> = { niedrig: "var(--color-sleep)", mittel: "var(--color-gut)", hoch: "var(--color-warm)" };
 export const BAND_COLOR: Record<Band, string> = { gut: "var(--color-gut)", mittel: "var(--color-mittel)", niedrig: "var(--color-niedrig)" };
 
 /** Voller Ring ab oben. `share` geht von 0 bis 1, `target` markiert einen empfohlenen Bereich. */

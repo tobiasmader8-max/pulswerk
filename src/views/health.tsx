@@ -7,12 +7,12 @@ import { goalsOf, NIGHTS_NEEDED, planProgress, stressBand, stressOf, type Day, t
 import { shiftDay, type Data, type DayKey, type Journal, type Profile, type Weights } from "../lib/model";
 import { latestWeight, weightTrend } from "../lib/weight";
 import { BarChart, LineChart } from "../ui/charts";
-import { Card, Empty, Insight, Section, Stat, Value } from "../ui/parts";
+import { Card, Empty, Insight, Section, Stat, Value, STRESS_COLOR } from "../ui/parts";
 import { WayIcon } from "./weight";
 import { NORMAL, RangeKey, Track, typical, vitalLook, vitalShare } from "../ui/sheet";
 import { average, Trend } from "../ui/trend";
 import { Back } from "./activities";
-import { before, JournalWeek, METRICS, MetricRow, PlanList, STRESS_COLOR, vitalsOf, type MetricId } from "./home";
+import { before, JournalWeek, METRICS, MetricRow, PlanList, vitalsOf, type MetricId } from "./home";
 
 export function Health({ day, days, weights, today, go }: { weights: Weights; today: DayKey; day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
   const list = vitalsOf(day, days), known = list.filter((v) => v.state), odd = known.filter((v) => v.state === "auffällig"), last = latestWeight(weights), trend = weightTrend(weights, today);

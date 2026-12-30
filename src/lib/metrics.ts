@@ -104,6 +104,29 @@ function stageMinutes({ stages, minutes }: Night): Night["minutes"] {
 export const sleepScore = (s: NightStats, goal: number) =>
   s.night.score ?? Math.round(0.7 * Math.min(100, 100 * (s.asleep / goal) ** 2) + 0.3 * clamp(100 - ((s.awake - 30) * 100) / 90, 0, 100));
 
+/** Einschlafen und Aufstehen in Minuten ab Mittag, damit Mitternacht eine Nacht nicht teilt. */
+export function bedSpan(n: { start: number; end: number }): readonly [number, number] {
+  const d = new Date(n.start * 1000), from = (d.getHours() * 60 + d.getMinutes() + 720) % 1440;
+  return [from, from + (n.end - n.start) / 60];
+}
+/**
+ * Gleichmäßige Schlafzeiten nach dem Gedanken des Sleep Regularity Index: Wie oft schläft oder wacht man zur selben Uhrzeit wie in den vier Nächten davor?
+ * Durchgehend gleich ergibt 100, reiner Zufall 0. Braucht drei der vier Nächte.
+ */
+export function sleepRhythm(s: NightStats, earlier: NightStats[]): number | null {
+  const last = earlier.filter((n) => s.night.end - n.night.end < 4.5 * 86400).slice(-4), [a, b] = bedSpan(s.night);
+  if (last.length < 3) return null;
+  const off = last.map((n) => { const [c, d] = bedSpan(n.night); return b - a + d - c - 2 * Math.max(0, Math.min(b, d) - Math.max(a, c)); });
+  return clamp(Math.round(100 - (200 * mean(off)!) / 1440), 0, 100);
+}
+/** Wie sich der Stress auf die Nacht verteilt. Ohne eine halbe Stunde Messwerte gibt es keinen Wert. */
+export function nightStress({ night }: NightStats, minutes: Minutes): Record<StressBand, number> | null {
+  const out = { niedrig: 0, mittel: 0, hoch: 0 };
+  let n = 0;
+  for (let t = night.start; t < night.end; t += 60) { const v = minutes.stress(t); if (v !== null) { n++; out[stressBand((v * 3) / 100)]++; } }
+  return n < 30 ? null : { niedrig: (out.niedrig / n) * 100, mittel: (out.mittel / n) * 100, hoch: (out.hoch / n) * 100 };
+}
+
 // ---------- Erholung ----------
 
 export type Factor = "hrv" | "rhr" | "sleep" | "balance" | "temperature" | "breath" | "load" | "spo2";
@@ -340,7 +363,7 @@ function energy(hr: number, p: Profile): number | null {
 }
 
 export type Day = {
-  key: DayKey; start: number; end: number; /** Minuten mit gemessenem Puls. */ seen: number; sleep: NightStats | null; /** Punkte von 0 bis 100 für Dauer und Güte. */ sleepScore: number | null; /** Schlafbedarf in Minuten und wie viel Prozent davon erreicht sind. */ need: number; covered: number | null; /** Erholungswert des Straps zum Vergleich. */ strapScore: number | null; shortfall: number | null; recovery: Recovery | null;
+  key: DayKey; start: number; end: number; /** Minuten mit gemessenem Puls. */ seen: number; sleep: NightStats | null; /** Wie gleichmäßig die Schlafzeiten sind, in Prozent. */ rhythm: number | null; /** Anteile der Nacht mit niedrigem, mittlerem und hohem Stress, zusammen 100. */ nightStress: Record<StressBand, number> | null; /** Punkte von 0 bis 100 für Dauer und Güte. */ sleepScore: number | null; /** Schlafbedarf in Minuten und wie viel Prozent davon erreicht sind. */ need: number; /** Der Bedarf nach Gründen. */ needs: Need; covered: number | null; /** Erholungswert des Straps zum Vergleich. */ strapScore: number | null; shortfall: number | null; recovery: Recovery | null;
   load: number; strain: number | null; steps: number | null; zones: number[]; workouts: { workout: Workout; stats: WorkoutStats }[];
 };
 
@@ -418,10 +441,10 @@ export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<
     // Übliche Belastung ohne den Vortag selbst, sonst vergliche er sich mit sich.
     const before = shiftDay(key, -1), yesterday = loads.at(-1)?.key === before ? loads.at(-1)!.load : null;
     const usual = loads.slice(-43, -1).map((l) => l.load);
-    const need = sleepNeed(earlier, p.sleepGoal, yesterday === null ? 0 : strainOf(yesterday)).total;
+    const needs = sleepNeed(earlier, p.sleepGoal, yesterday === null ? 0 : strainOf(yesterday)), need = needs.total;
     out.set(key, {
-      key, start, end, sleep, sleepScore: sleep && sleepScore(sleep, p.sleepGoal),
-      need, covered: sleep && Math.round((sleep.asleep / need) * 100), strapScore: scores?.get(key) ?? null,
+      key, start, end, sleep, rhythm: sleep && sleepRhythm(sleep, earlier), nightStress: sleep && nightStress(sleep, data.minutes), sleepScore: sleep && sleepScore(sleep, p.sleepGoal),
+      need, needs, covered: sleep && Math.round((sleep.asleep / need) * 100), strapScore: scores?.get(key) ?? null,
       shortfall: sleep && shortfall([...earlier, sleep], p.sleepGoal),
       recovery: sleep && recovery(sleep, earlier.filter((n) => sleep.night.end - n.night.end < 61 * 86400), p.sleepGoal, yesterday !== null && usual.length >= 7 ? { yesterday, usual: mean(usual)! } : null),
       load, strain: measured ? strainOf(load) : null, steps: base.steps, seen: base.seen, zones: base.zones.map((z, k) => z + workouts.reduce((n, w) => n + w.stats.zones[k], 0)), workouts,

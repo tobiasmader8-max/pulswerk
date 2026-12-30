@@ -3,7 +3,7 @@ import { clock } from "../lib/format";
 import type { Line } from "../lib/geo";
 
 /** Breite des Rahmens, damit Schrift und Linien nicht verzerrt werden. */
-function useWidth() {
+export function useWidth() {
   const [width, setWidth] = useState(0);
   const ref = useCallback((el: HTMLDivElement | null) => {
     if (!el) return;
@@ -32,7 +32,7 @@ export function useSize() {
  * Der gewählte Messpunkt. Nach einem Fingertipp bleibt er stehen, bis woanders getippt oder gerollt wird, mit der Maus nur unter dem Zeiger.
  * Die Pfeiltasten gehen Punkt für Punkt weiter.
  */
-function usePick(count: number, left: number, plot: number) {
+export function usePick(count: number, left: number, plot: number) {
   const [chosen, set] = useState<number | null>(null), [svg, setSvg] = useState<SVGSVGElement | null>(null), at = chosen !== null && chosen < count ? chosen : null, held = at !== null;
   useEffect(() => {
     if (!held) return;
@@ -63,7 +63,7 @@ type Common = { height?: number; label: string; format: (v: number) => string; /
 const short = (format: (v: number) => string) => (v: number) => format(v).replace(/ .*/, "");
 /** Für Vorleseprogramme: Das Bild selbst sagt ihnen nichts. */
 const summary = (label: string, values: number[], format: (v: number) => string) => (values.length ? `${label}. Niedrigster Wert ${format(values.reduce((a, b) => Math.min(a, b)))}, höchster ${format(values.reduce((a, b) => Math.max(a, b)))}, im Schnitt ${format(values.reduce((a, b) => a + b, 0) / values.length)}.` : label);
-function Table({ rows }: { rows: { key: string; label: string; text: string }[] }) {
+export function Table({ rows }: { rows: { key: string; label: string; text: string }[] }) {
   const [open, setOpen] = useState(false);
   return (
     <details className="mt-1 text-sm text-soft" onToggle={(e) => setOpen(e.currentTarget.open)}>
@@ -72,7 +72,7 @@ function Table({ rows }: { rows: { key: string; label: string; text: string }[] 
     </details>
   );
 }
-const Readout = ({ children }: { children: ReactNode }) => <p className="mb-1 min-h-6 text-sm text-soft tabular-nums" aria-live="polite">{children}</p>;
+export const Readout = ({ children }: { children: ReactNode }) => <p className="mb-1 min-h-6 text-sm text-soft tabular-nums" aria-live="polite">{children}</p>;
 
 export type Point = { label: string; y: number | null };
 /** Verlaufslinie. `marks` hebt Zeiträume hervor, `ticks` beschriftet die Zeitachse. */

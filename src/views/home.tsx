@@ -2,16 +2,15 @@ import { MessageCircle } from "lucide-react";
 import { Activity, BedDouble, Check, ChevronRight, Droplets, Footprints, HeartPulse, Plus, Sunrise, Sunset, Thermometer, Timer, Wind, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clock, fine, hours, num, shortDay, span } from "../lib/format";
-import { bandOf, goalsOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, tonight, vitals, weekOf, type Day, type StressBand } from "../lib/metrics";
+import { bandOf, goalsOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, tonight, vitals, weekOf, type Day } from "../lib/metrics";
 import { adviceFor } from "../lib/rest";
 import { shiftDay, type Data, type DayKey, type Profile } from "../lib/model";
-import { Arrow, Card, Events, Ring, button, scores, Section, Stat } from "../ui/parts";
+import { Arrow, Card, Events, Ring, button, scores, Section, Stat, STRESS_COLOR } from "../ui/parts";
 import { RangeKey, Track, vitalLook } from "../ui/sheet";
 import { average } from "../ui/trend";
 import { Stack } from "../ui/stack";
 import { ReadingStack } from "./readings";
 
-export const STRESS_COLOR: Record<StressBand, string> = { niedrig: "var(--color-sleep)", mittel: "var(--color-gut)", hoch: "var(--color-warm)" };
 export const before = (days: Map<DayKey, Day>, key: DayKey, count: number) => Array.from({ length: count }, (_, i) => days.get(shiftDay(key, i - count))).filter((d) => d !== undefined);
 /** Die Nachtwerte eines Tages, verglichen mit den 60 Tagen davor. Alle Seiten urteilen damit. */
 export const vitalsOf = (day: Day, days: Map<DayKey, Day>) => vitals(day.sleep, before(days, day.key, 60).flatMap((d) => d.sleep ?? []));
