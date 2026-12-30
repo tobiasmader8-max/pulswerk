@@ -20,6 +20,8 @@ import type { Step, StepId, useStrap } from "../use-strap";
 import type { AppSettings } from "../lib/notices";
 import { AppSection } from "./app-settings";
 import { BridgeSection } from "./bridge";
+import { CloudSection } from "./cloud";
+import { loadCloud, type Applied } from "../lib/cloud";
 import { ZoneSettings } from "./zones";
 
 const KEY_GUIDE = "https://gadgetbridge.org/basics/pairing/huami-xiaomi-server/#on-a-computer", KEY_TOOL = "https://codeberg.org/argrento/huami-token";
@@ -47,7 +49,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 
 type Props = {
   weights: Weights; /** Unterseite, leer für die Übersicht. */ page: string; go: (to: string) => void; charge: number | null; stand: number | null;
-  app: AppSettings; setApp: (a: AppSettings) => void; days: Map<DayKey, Day>; strap: ReturnType<typeof useStrap>; syncing: string | null; sync: () => void; profile: Profile; setProfile: (p: Profile) => void; demo: boolean; setDemo: (v: boolean) => void; reload: () => Promise<void>; onConnect: () => void; onDisconnect: () => void;
+  app: AppSettings; setApp: (a: AppSettings) => void; days: Map<DayKey, Day>; strap: ReturnType<typeof useStrap>; syncing: string | null; sync: () => void; profile: Profile; setProfile: (p: Profile) => void; demo: boolean; setDemo: (v: boolean) => void; applied: Applied; /** Meldung zum letzten Online-Abgleich, leer heißt gut. */ cloudFailed: string; reload: () => Promise<void>; onConnect: () => void; onDisconnect: () => void;
 };
 const wake = (m: number | null) => (m === null ? "Übliche Zeit" : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} Uhr`);
 
@@ -93,11 +95,11 @@ function Menu({ go, app, strap, syncing, sync, charge, stand, profile: p, demo, 
         <Row icon={MessageCircle} name="Coach" value={loadCoachKey() ? "An" : "Aus"} onClick={() => go("coach")} />
       </Group>
       <Group title="Daten und Hilfe">
-        <Row icon={Database} name="Deine Daten" value={app.backup === null ? "Nie gesichert" : `Gesichert ${dayName(dayKey(app.backup))}`} onClick={() => go("mehr/daten")} />
+        <Row icon={Database} name="Deine Daten" value={loadCloud() ? "Online" : app.backup === null ? "Nie gesichert" : `Gesichert ${dayName(dayKey(app.backup))}`} onClick={() => go("mehr/daten")} />
         <Row icon={LifeBuoy} name="Hilfe und Protokoll" onClick={() => go("mehr/hilfe")} />
         <li><Toggle label="Beispieldaten zeigen" on={demo} change={setDemo} /></li>
       </Group>
-      {old && !demo && stand !== null && <p className="mt-3 text-sm text-soft">Deine Werte liegen nur {IN_APP ? "in dieser App" : "in diesem Browser"}. Sichere sie etwa einmal im Monat als Datei.</p>}
+      {old && !demo && stand !== null && !loadCloud() && <p className="mt-3 text-sm text-soft">Deine Werte liegen nur {IN_APP ? "in dieser App" : "in diesem Browser"}. Schalte unter Deine Daten den Online-Abgleich ein oder sichere sie etwa einmal im Monat als Datei.</p>}
       <p className="mt-6 text-center text-sm text-soft">Pulswerk ist kein medizinisches Produkt und gehört nicht zu Zepp Health oder Amazfit.</p>
     </>
   );
@@ -252,8 +254,8 @@ function ProfileForm({ profile: p, setProfile, weights, go }: { weights: Weights
 
 type Pending = { backup: Backup; fresh: Awaited<ReturnType<typeof compareBackup>>; profile: boolean };
 const many = (n: number, one: string, more: string) => `${num(n)} ${n === 1 ? one : more}`;
-function DataTools({ app, setApp, demo, weights, days, reload, profile, setProfile }: Props) {
-  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null), [pending, setPending] = useState<Pending | null>(null);
+function DataTools({ applied, cloudFailed, app, setApp, demo, weights, days, reload, profile, setProfile }: Props) {
+  const [online, setOnline] = useState(() => !!loadCloud()), [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null), [pending, setPending] = useState<Pending | null>(null);
   const save = async () => {
     try { if (await handOver(new File([await exportAll(profile)], `pulswerk-${dayKey(Date.now() / 1000)}.json`, { type: "application/json" }))) { setApp({ ...app, backup: Date.now() / 1000 }); setNote({ text: "Sicherung erstellt." }); } }
     catch { setNote({ text: "Die Sicherung ließ sich nicht erstellen.", bad: true }); }
@@ -273,8 +275,9 @@ function DataTools({ app, setApp, demo, weights, days, reload, profile, setProfi
   return (
     <>
       <dl className="mt-4 grid grid-cols-3 gap-3 rounded-2xl bg-panel p-4">{([["Nächte", num(list.filter((d) => d.sleep).length)], ["Aktivitäten", num(list.reduce((n, d) => n + d.workouts.length, 0))], ["Seit", first ? dateShort(first.key) : "–"]] as const).map(([k, v]) => <div key={k}><dt className="text-xs text-soft caps">{k}</dt><dd className="figure mt-0.5 text-2xl">{v}</dd></div>)}</dl>
-      <Section title="Sicherung">
-      <p className="text-soft">Deine Werte liegen nur {IN_APP ? "in dieser App" : "in diesem Browser"}. {IN_APP ? "Löschst du die App" : "Löschst du die Browserdaten"}, sind sie weg. Sichere sie darum ab und zu als Datei.</p>
+      <CloudSection turned={setOnline} applied={applied} demo={demo} failed={cloudFailed} />
+      <Section title="Sicherung als Datei">
+      <p className="text-soft">{online ? "Eine zusätzliche Kopie zum Aufheben, unabhängig vom Online-Abgleich." : <>Deine Werte liegen nur {IN_APP ? "in dieser App" : "in diesem Browser"}. {IN_APP ? "Löschst du die App" : "Löschst du die Browserdaten"}, sind sie weg. Sichere sie darum online oder ab und zu als Datei.</>}</p>
       <div className="mt-4 flex flex-wrap gap-3">
         <button type="button" className={secondary} onClick={() => void save()}>Sicherung speichern</button>
         <label className={`${secondary} cursor-pointer focus-within:outline-2`}>Sicherung laden<input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ""; }} /></label>
@@ -292,7 +295,7 @@ function DataTools({ app, setApp, demo, weights, days, reload, profile, setProfi
       </Section>
       <Section title="Tabelle"><p className="mb-3 text-soft">Alle Tageswerte als CSV-Datei für Excel oder Numbers. Sie enthält deine Messwerte im Klartext.</p><button type="button" className={secondary} onClick={() => void table()}>Tabelle erstellen</button></Section>
       <BridgeSection days={days} weights={weights} demo={demo} />
-      <Section title="Was dein Gerät verlässt"><p className="text-soft">Drei Dinge gehen nach außen: Fragen an den Coach schicken Tageswerte an Groq, wenn du ihn einschaltest. Satellitenkarten lädt Esri und sieht dabei, welchen Ausschnitt du ansiehst. Verbindest du Tagwaage, liegen deine Aktivitäten der letzten 30 Tage und dein Gewicht verschlüsselt in einem Zwischenspeicher bei Netlify. Lesen können sie nur deine beiden Apps.</p></Section>
+      <Section title="Was dein Gerät verlässt"><p className="text-soft">Diese Dinge gehen nach außen: Fragen an den Coach schicken Tageswerte an Groq, wenn du ihn einschaltest. Satellitenkarten lädt Esri und sieht dabei, welchen Ausschnitt du ansiehst. Verbindest du Tagwaage, liegen deine Aktivitäten der letzten 30 Tage und dein Gewicht verschlüsselt in einem Zwischenspeicher bei Netlify. Lesen können sie nur deine beiden Apps. Mit dem Online-Abgleich liegen dort alle Messwerte, Aktivitäten samt Strecken, Tagebuch, Gewicht, Profil und Profilbild, ebenfalls verschlüsselt. Der Schlüssel des Straps und der des Coachs bleiben auf dem Gerät.</p></Section>
     </>
   );
 }

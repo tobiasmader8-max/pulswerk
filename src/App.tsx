@@ -10,7 +10,9 @@ import { clock, dateShort, dayName, timer } from "./lib/format";
 import { buildDays, restingOf, zoneBounds, type Day } from "./lib/metrics";
 import { dayKey, DEFAULT_PROFILE, emptyData, type Data, type DayKey, type Journal } from "./lib/model";
 import { calm, go, goBack, replace, SHEET, useRoute, withoutMotion } from "./lib/nav";
+import { exclusive, loadCloud, syncCloud, type Applied } from "./lib/cloud";
 import { loadProfile, saveProfile } from "./lib/profile";
+import { cloudText } from "./views/cloud";
 import { activeSeconds, clearDraft, loadDraft, recorder, toWorkout, useRecording, type Draft, type Recording } from "./lib/recorder";
 import { switchReadings } from "./lib/readings";
 import { endSearch } from "./lib/search";
@@ -67,6 +69,8 @@ const VIEWS = [...DAY_VIEWS, "profil", "gewicht", "tagebuch", "einfluss", "plan"
 /** Zu welchem Bereich der unteren Leiste eine Ansicht gehört. */
 const HOME_OF: Record<string, string> = { schlaf: "", erholung: "", belastung: "", stress: "", tagebuch: "", plan: "", schlafplaner: "", ausblick: "", coach: "", einfluss: "", bereit: "", wert: "", gesundheit: "", profil: "", gewicht: "alter", nachtragen: "aktivitaeten", training: "aktivitaeten" };
 const DEMO = "pulswerk.beispiel";
+/** So lange fragt die Rückkehr zur Seite nicht noch einmal im Netz nach. */
+const CLOUD_EVERY = 5 * 60_000;
 const HINT = "pulswerk.gesten";
 /** Eine geteilte Datei, die noch auf ihre Aktivität wartet. */
 const WAITING = "fit.wartet";
@@ -119,7 +123,7 @@ export function App() {
   const sync = useCallback(async (history: History, log: (l: string) => void) => {
     if (busy.current) return;
     busy.current = true;
-    try { setFailed(await syncAll(history, stored.current, log, setSyncing)); const t = Date.now() / 1000; setStand(t); saveStand(t); } finally { busy.current = false; setSyncing(null); await reload(); await announce().catch((e) => log(`Mitteilungen nicht geplant: ${String(e)}`)); }
+    try { setFailed(await exclusive(() => syncAll(history, stored.current, log, setSyncing))); const t = Date.now() / 1000; setStand(t); saveStand(t); } finally { busy.current = false; setSyncing(null); await reload(); await announce().catch((e) => log(`Mitteilungen nicht geplant: ${String(e)}`)); }
   }, [reload, announce]);
   const strap = useStrap(sync, (v) => recorder.pulse(v), () => recorder.get() !== null);
 
@@ -205,6 +209,28 @@ export function App() {
     document.addEventListener("visibilitychange", get);
     return () => document.removeEventListener("visibilitychange", get);
   }, [demo, write, diaryOpen]);
+  // Online-Abgleich: beim Öffnen, bei der Rückkehr und kurz nach jeder Änderung. Ausgeschaltet passiert nichts.
+  const [cloudFailed, setCloudFailed] = useState(""), cloudDue = useRef(0);
+  const applied = useCallback<Applied>(async (changed) => {
+    if (changed.profile) setProfile(loadProfile());
+    if (changed.app) setAppState(loadApp());
+    await reload();
+  }, [reload]);
+  const cloudSync = useCallback(() => {
+    if (!loadCloud()) return;
+    cloudDue.current = Date.now() + CLOUD_EVERY;
+    void syncCloud(applied).then(() => setCloudFailed(""), (e) => { write(`Online-Abgleich: ${String(e)}`); setCloudFailed(cloudText(e)); });
+  }, [applied, write]);
+  const readable = !!data && !dbError && !demo;
+  useEffect(() => {
+    if (!readable) return;
+    let waiting = true;
+    const now = () => { waiting = false; cloudSync(); }, t = setTimeout(now, 4000);
+    // Beim Weggehen sofort, was noch wartet. Bei der Rückkehr nur, wenn der letzte Abgleich etwas her ist.
+    const turned = () => { if (document.visibilityState === "hidden" ? waiting : Date.now() > cloudDue.current) { clearTimeout(t); now(); } };
+    document.addEventListener("visibilitychange", turned);
+    return () => { clearTimeout(t); document.removeEventListener("visibilitychange", turned); };
+  }, [data, profile, app, readable, cloudSync]);
   // Kurz gewartet, weil nach einem Abruf mehreres nacheinander neu rechnet. Ohne Kopplung passiert nichts.
   useEffect(() => {
     // Ohne lesbaren Speicher sähe es aus, als wäre alles gelöscht.
@@ -361,7 +387,7 @@ export function App() {
         {name === "nachtragen" && <AddPast recent={recentSports(days, 1)} save={async (w) => { await store(w); setDay(dayKey(w.start)); replace(`training/${w.id}`); }} />}
         {name === "aktivitaeten" && <Activities stand={demo ? null : stand} waiting={ride && !home ? { ride, create: async () => { const w = workoutFromFit(ride); await store(w); setRide(null); feel("erfolg"); setDay(dayKey(w.start)); go(`training/${w.id}`); }, drop: () => setRide(null) } : null} days={days} go={go} recording={!!rec} today={today} filter={filter} setFilter={setFilter} />}
         {name === "training" && shown && (item ? <Detail key={id} minutes={shown.minutes} reading={<WorkoutReading item={item} days={days} data={shown} profile={profile} demo={demo} go={go} />} item={item} days={days} profile={profile} change={id.startsWith("demo-") ? undefined : store} remove={id.startsWith("demo-") ? undefined : async () => { await deleteWorkout(id); back("aktivitaeten")(); await reload(); }} /> : <Missing title="Aktivität nicht gefunden" text="Diese Aktivität gibt es nicht mehr." to="aktivitaeten" label="Zu den Aktivitäten" back={back("aktivitaeten")} />)}
-        {name === "mehr" && <More key={id ?? ""} weights={data?.weights ?? {}} page={id ?? ""} go={go} charge={power} stand={stand} app={app} setApp={changeApp} days={days} strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={changeProfile} demo={demo} setDemo={setDemo} reload={reload} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
+        {name === "mehr" && <More key={id ?? ""} weights={data?.weights ?? {}} page={id ?? ""} go={go} charge={power} stand={stand} app={app} setApp={changeApp} days={days} strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={changeProfile} demo={demo} setDemo={setDemo} applied={applied} cloudFailed={cloudFailed} reload={reload} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
         {!shown && <Loading />}
         {!VIEWS.includes(name) && (name === "bereit" && rec ? <Missing title="Es läuft schon eine Aktivität" text="Beende sie zuerst, dann kannst du die nächste starten." to="aufnahme" label="Zur laufenden Aktivität" back={back("")} /> : <Missing title="Seite nicht gefunden" text="Diese Seite gibt es nicht." to="" label="Zur Übersicht" back={back("")} />)}
         {dayView && name === "wert" && !(id in MARKS) && <Missing title="Seite nicht gefunden" text="Diesen Wert gibt es nicht." to="" label="Zur Übersicht" back={back("")} />}

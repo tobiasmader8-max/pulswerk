@@ -5,8 +5,9 @@ import { twin, unite } from "./twins";
 import { dayKey, Minutes, type Chunk, type Data, type Journal, type Profile, type Sample, type StrapZones, type Weights, type Workout, type StrengthSet } from "./model";
 import { validWeights } from "./weight";
 import { validProfile } from "./profile";
+import { CLOUD_PLACE } from "./places";
 
-/** Alles bleibt in der Datenbank dieses Browsers. */
+/** Alles liegt in der Datenbank dieses Browsers. Der Abgleich in `cloud.ts` hält sie auf mehreren Geräten gleich. */
 const NAME = "pulswerk";
 type Store = "minutes" | "nights" | "samples" | "workouts" | "meta";
 
@@ -30,13 +31,39 @@ function database() {
 }
 
 /** Schreibt alles zusammen oder gar nichts. */
-async function change(stores: Store[], job: (store: (s: Store) => IDBObjectStore) => void) {
+export async function change(stores: Store[], job: (store: (s: Store) => IDBObjectStore) => void) {
   const t = (await database()).transaction(stores, "readwrite");
   const finished = new Promise<void>((ok, no) => { t.oncomplete = () => ok(); t.onerror = t.onabort = () => no(t.error ?? new Error("Speichern abgebrochen")); });
   job((s) => t.objectStore(s));
   await finished;
 }
-const read = async <T,>(store: Store, query?: IDBKeyRange) => done((await database()).transaction(store).objectStore(store).getAll(query)) as Promise<T[]>;
+export const read = async <T,>(store: Store, query?: IDBKeyRange) => done((await database()).transaction(store).objectStore(store).getAll(query)) as Promise<T[]>;
+
+/** Teile, in denen sich seit dem letzten Abgleich etwas geändert hat, mit einer Marke je Änderung. */
+export type Marks = Record<string, number>;
+export const OPEN = "abgleich.offen";
+const month = (t: number) => new Date(t * 1000).toISOString().slice(0, 7), third = (t: number) => Math.min(3, Math.ceil(new Date(t * 1000).getUTCDate() / 10));
+/** Zu welchem Teil ein Eintrag gehört. Nächte zählen zu ihrem Tag, alles andere zum Monat in UTC. */
+export const partOf = { chunk: (day: number) => `w-${month(day * 86400)}`, sample: (t: number) => `w-${month(t)}`, night: (day: string) => `w-${day.slice(0, 7)}`, workout: (start: number) => `t-${month(start)}-${third(start)}` };
+const cloudOn = () => { try { return localStorage.getItem(CLOUD_PLACE) !== null; } catch { return false; } };
+/** Merkt Geändertes im selben Schreibvorgang vor. Ohne Abgleich passiert nichts. */
+function mark(s: (x: Store) => IDBObjectStore, parts: Iterable<string>) {
+  const list = new Set(parts);
+  if (!list.size || !cloudOn()) return;
+  const r = s("meta").get(OPEN) as IDBRequest<Marks | undefined>;
+  r.onsuccess = () => { const all = { ...r.result }; for (const p of list) all[p] = Math.random(); s("meta").put(all, OPEN); };
+}
+/** Ohne Angabe alles, was hier gespeichert ist. */
+export async function markAll(parts?: string[]) {
+  const keys = async (store: Store) => done((await database()).transaction(store).objectStore(store).getAllKeys());
+  const list: string[] = parts ?? (await Promise.all([keys("minutes"), keys("nights"), keys("samples"), read<Workout>("workouts")]).then(([m, n, x, w]) => [...m.map((d: IDBValidKey) => partOf.chunk(d as number)), ...n.map((d) => partOf.night(d as string)), ...x.map((k) => partOf.sample((k as [string, number])[1])), ...w.map((o) => partOf.workout(o.start))]));
+  await change(["meta"], (s) => mark(s, list));
+}
+/** Nur Marken, die sich seither nicht geändert haben. */
+export const clearMarks = (seen: Record<string, number | undefined>) => change(["meta"], (s) => {
+  const r = s("meta").get(OPEN) as IDBRequest<Marks | undefined>;
+  r.onsuccess = () => { if (r.result) s("meta").put(Object.fromEntries(Object.entries(r.result).filter(([p, v]) => seen[p] !== v)), OPEN); };
+});
 
 /** So viele Tage hält die App im Arbeitsspeicher, genug für ein halbes Jahr und das davor. Älteres bleibt gespeichert. */
 const KEEP_DAYS = 370;
@@ -88,7 +115,7 @@ function repack(since: number, now: number) {
   })().catch(() => {}), 4000);
 }
 /** Neue Werte liegen hinter der Abschrift. Kommt etwas davor dazu, gilt sie nicht mehr. */
-function writeSamples(s: (x: Store) => IDBObjectStore, list: Sample[]) {
+export function writeSamples(s: (x: Store) => IDBObjectStore, list: Sample[]) {
   sampleEdits++;
   const first = list.reduce((n, x) => Math.min(n, x.time), Infinity), meta = s("meta"), r = meta.get(PACK) as IDBRequest<Packed | undefined>;
   r.onsuccess = () => { if (r.result && first <= r.result.until) meta.delete(PACK); };
@@ -123,18 +150,24 @@ const setCursor = (store: (s: Store) => IDBObjectStore, [type, time]: Cursor) =>
 /** Die Marke, ab wo weitergelesen wird, wird nur zusammen mit den Daten geschrieben. */
 export const saveMinutes = (m: Minutes, cursor: Cursor) => change(["minutes", "meta"], (s) => {
   for (const day of m.changed) s("minutes").put(m.chunks.get(day)!);
+  mark(s, [...m.changed].map(partOf.chunk));
   setCursor(s, cursor);
 }).then(() => m.changed.clear());
-export const saveSamples = (list: Sample[], cursor: Cursor) => change(["samples", "meta"], (s) => { writeSamples(s, list); setCursor(s, cursor); });
+export const saveSamples = (list: Sample[], cursor: Cursor) => change(["samples", "meta"], (s) => { writeSamples(s, list); mark(s, list.map((x) => partOf.sample(x.time))); setCursor(s, cursor); });
 export const saveNights = (list: Night[], cursor: Cursor) => change(["nights", "meta"], (s) => {
   list.forEach((night) => s("nights").put({ day: dayKey(night.end), night }));
+  mark(s, list.map((night) => partOf.night(dayKey(night.end))));
   setCursor(s, cursor);
 });
-export const saveWorkout = (w: Workout) => change(["workouts"], (s) => s("workouts").put(w));
+export const saveWorkout = (w: Workout) => change(["workouts", "meta"], (s) => {
+  const r = s("workouts").get(w.id) as IDBRequest<Workout | undefined>;
+  // Mit einem neuen Beginn kann sie in einen anderen Teil wandern.
+  r.onsuccess = () => { s("workouts").put(w); mark(s, [partOf.workout(w.start), ...(r.result ? [partOf.workout(r.result.start)] : [])]); };
+});
 /** `known`: war schon einmal da. Dann wird nur der Puls danach ergänzt, damit Änderungen bleiben und Gelöschtes gelöscht bleibt. */
 export async function saveStrapWorkout(w: Workout, cursor: Cursor, known = false) {
   const old = known ? (await read<Workout>("workouts")).find((x) => x.id === w.id) : undefined;
-  await change(["workouts", "meta"], (s) => { if (!known) s("workouts").put(w); else if (old) s("workouts").put({ ...old, after: w.after, strap: { ...old.strap, ...w.strap! } }); setCursor(s, cursor); });
+  await change(["workouts", "meta"], (s) => { if (!known) s("workouts").put(w); else if (old) s("workouts").put({ ...old, after: w.after, strap: { ...old.strap, ...w.strap! } }); if (!known || old) mark(s, [partOf.workout((old ?? w).start)]); setCursor(s, cursor); });
 }
 export type StrapExtra = { zones?: StrapZones; vo2max?: number };
 /** Trägt Zonen und VO₂max des Straps bei Aktivitäten nach, die ohne sie gespeichert wurden. */
@@ -145,7 +178,7 @@ export async function addStrapExtras(found: Map<string, StrapExtra>) {
     const zones = w.strap.zones ?? x.zones, vo2max = w.vo2max ?? x.vo2max;
     return [{ ...w, ...(vo2max && { vo2max }), strap: { ...w.strap, ...(zones && { zones }) } }];
   });
-  if (list.length) await change(["workouts"], (s) => list.forEach((w) => s("workouts").put(w)));
+  if (list.length) await change(["workouts", "meta"], (s) => { list.forEach((w) => s("workouts").put(w)); mark(s, list.map((w) => partOf.workout(w.start))); });
   return list.length;
 }
 const DELETED = "geloescht";
@@ -156,6 +189,7 @@ export async function deleteWorkout(id: string) {
   const all = await read<Workout>("workouts"), gone = all.find((w) => w.id === id), strap = all.filter((w) => w.strap && (w.id === id || (gone && !gone.strap && twin(w, gone)))).map((w) => w.id), before = await getDeleted();
   await change(["workouts", "meta"], (s) => {
     for (const x of new Set([id, ...strap])) s("workouts").delete(x);
+    mark(s, all.filter((w) => w.id === id || strap.includes(w.id)).map((w) => partOf.workout(w.start)));
     // Der Abruf sieht die letzten Tage jedes Mal neu durch und darf Gelöschtes nicht zurückholen.
     if (strap.length) s("meta").put([...before, ...strap].slice(-200), DELETED);
   });
@@ -167,6 +201,11 @@ export const getCursor = (type: number) => getMeta<number>(cursorKey(type));
 
 /** Einträge schreiben sich nacheinander, sonst überschriebe bei schnellem Tippen einer den anderen. */
 let writing: Promise<void> = Promise.resolve();
+export function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  const p = writing.then(job);
+  writing = p.then(() => {}, () => {});
+  return p;
+}
 export function saveJournal(day: string, tags: string[] | null): Promise<void> {
   const job = writing.then(async () => {
     const all = { ...(await getMeta<Journal>(JOURNAL)) };
@@ -244,5 +283,6 @@ export async function importBackup(b: Backup) {
     for (const x of b.nights) if (!days.has(x.day)) s("nights").put(x);
     writeSamples(s, b.samples.filter((x) => !known.has(`${x.kind} ${x.time}`)));
     for (const x of b.workouts) if (!ids.has(x.id)) s("workouts").put(x);
+    mark(s, [...b.minutes.map((c) => partOf.chunk(c.day)), ...b.nights.map((n) => partOf.night(n.day)), ...b.samples.map((x) => partOf.sample(x.time)), ...b.workouts.map((w) => partOf.workout(w.start))]);
   });
 }

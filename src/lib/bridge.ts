@@ -12,6 +12,10 @@ export type Training = { id: string; /** Sekunden */ start: number; name: string
 export const loadLink = (): Link | null => { try { return JSON.parse(localStorage.getItem(PLACE) ?? "null") as Link | null; } catch { return null; } };
 const save = (l: Link | null) => { if (l) localStorage.setItem(PLACE, JSON.stringify(l)); else localStorage.removeItem(PLACE); };
 
+/** Die Kopplung ohne das, was nur dieses Gerät betrifft. Sie geht mit in den Abgleich, denn Tagwaage kennt nur einen Code. */
+export const linkForCloud = () => { const l = loadLink(); return l && { code: l.code, since: l.since, walks: l.walks }; };
+export const putLink = (l: Choice & { code: string } | undefined) => { const own = loadLink(); save(l ? { ...(own?.code === l.code ? own : {}), ...l } : null); };
+
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 const digest = (text: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
 /** Aus dem Code entstehen getrennt die Adresse und der Schlüssel. Der Dienst sieht nur die Adresse. Jede Richtung hat ihre eigene. */

@@ -1,12 +1,18 @@
 import { useSyncExternalStore } from "react";
 
-/** Das Profilbild. Es liegt klein gerechnet nur auf diesem Gerät. */
+/** Das Profilbild. Es liegt klein gerechnet auf dem Gerät. */
 const PLACE = "pulswerk.bild", SIZE = 320;
 const read = () => { try { const v = localStorage.getItem(PLACE); return v?.startsWith("data:image/") ? v : null; } catch { return null; } };
 let photo = read();
 const listeners = new Set<() => void>(), set = (next: string | null) => { photo = next; listeners.forEach((f) => f()); };
 export const usePhoto = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => photo);
 
+export const photoNow = () => photo;
+/** Das Bild von einem anderen Gerät. */
+export function putPhoto(data: string | undefined) {
+  if (!data?.startsWith("data:image/")) return dropPhoto();
+  try { localStorage.setItem(PLACE, data); set(data); } catch { /* dann ohne Bild */ }
+}
 export function dropPhoto() { try { localStorage.removeItem(PLACE); } catch { /* war nie gespeichert */ } set(null); }
 /** Schneidet die Mitte quadratisch aus. Wirft, wenn sich das Bild nicht lesen oder nicht speichern lässt. */
 export async function takePhoto(file: File) {
