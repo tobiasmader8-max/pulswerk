@@ -91,6 +91,39 @@ html:not(.swiping) .pull { transition: transform 220ms ease-out, opacity 220ms e
 .reorder > li[data-held="true"] { transition: none; }
 @media (prefers-reduced-motion: reduce) { .reorder[data-moving] > li { transition: none; } }
 
+/*
+ * Andocken: Kreise bleiben beim Scrollen oben stehen und schrumpfen dabei von --big auf --small. Den Takt gibt der Finger vor, nicht die Uhr.
+ * .dock-way liegt unsichtbar dahinter. Ihr Weg aus dem Bild ist genau so lang, wie der Kreis an Höhe verliert, darum bleibt der Inhalt darunter am Rand kleben.
+ */
+main { timeline-scope: --dock; }
+.dock, .dock-way { --way: calc(var(--big) - var(--small) + var(--more, 0px)); }
+.dock-way { height: var(--way); margin-bottom: calc(-1 * var(--way)); view-timeline: --dock block; view-timeline-inset: env(safe-area-inset-top) 0px; pointer-events: none; }
+.dock { position: relative; z-index: 20; }
+.rings-bar { position: absolute; inset: calc(-1 * env(safe-area-inset-top)) 0 auto; height: calc(4.75rem + env(safe-area-inset-top)); background: #2b373e; box-shadow: 0 0 0 100vmax #2b373e; clip-path: inset(0 -100vmax); opacity: 0; }
+.age-bar { position: absolute; inset: calc(-1 * env(safe-area-inset-top)) -1rem auto; height: calc(9rem + env(safe-area-inset-top)); background: linear-gradient(var(--color-ground) 72%, transparent); opacity: 0; }
+.dock-in { opacity: 0; }
+.dock-ring { transform-origin: 50% 0; }
+@supports (animation-timeline: view()) and (timeline-scope: --dock) {
+  .dock { position: sticky; top: env(safe-area-inset-top); }
+  .dock :is(.dock-ring, .dock-name, .dock-age, .dock-label, .dock-out, .dock-in, .rings-bar, .age-bar, .dock-hit) { animation-duration: auto; animation-timing-function: linear; animation-fill-mode: both; animation-timeline: --dock; animation-range: exit 0% exit 100%; }
+  .dock .dock-ring { animation-name: dock-ring; }
+  .dock .dock-name { animation-name: dock-name; }
+  .dock .dock-age { animation-name: dock-age; }
+  .dock .dock-label { animation-name: dock-label; }
+  .dock .dock-out { animation-name: dock-out; }
+  .dock .dock-in { animation-name: dock-in; }
+  .dock :is(.rings-bar, .age-bar) { animation-name: dock-in; }
+  .dock .dock-hit { animation-name: dock-hit; animation-timing-function: step-end; }
+}
+@keyframes dock-ring { to { transform: scale(calc(var(--small) / var(--big))); } }
+@keyframes dock-name { to { transform: translate(0.5rem, calc(-1 * var(--way))); } }
+@keyframes dock-age { to { transform: translateY(calc(5.125rem - var(--big) / 2)) scale(0.5); } }
+@keyframes dock-label { to { transform: translateY(calc(3.625rem - var(--big) / 2)) scale(0.8); } }
+@keyframes dock-out { 35%, to { opacity: 0; } }
+@keyframes dock-in { 55% { opacity: 0; } to { opacity: 1; } }
+/* Angedockt fängt der Knopf nur noch Tipps auf der Leiste ab, nicht auf dem Inhalt darunter. */
+@keyframes dock-hit { to { clip-path: inset(-0.5rem 0 calc(var(--way) - 0.25rem) 0); } }
+
 /* Seitenwechsel. Die Leiste unten bleibt dabei stehen. */
 .bar { view-transition-name: bar; }
 ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 260ms; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -108,10 +141,10 @@ html:not(.swiping) .pull { transition: transform 220ms ease-out, opacity 220ms e
 
 /* Nur in der App ab iOS 26: Bedienelemente aus dem Glas des iPhones, Karten bleiben ruhig. Der Wert gilt nur dort, wo die App ihn freischaltet. */
 html.glass-ui .bar { background: none; }
-/* Die Ringe schweben als eigene Kapsel unter der Uhrzeit. Verschobenes Glas zeichnet iOS an der falschen Stelle, darum blendet sie nur ein. */
-html.glass-ui .rings-bar { background: none; box-shadow: none; translate: none; transform: none; transition: opacity 180ms, visibility 180ms; pointer-events: none; }
-html.glass-ui .rings-bar.invisible { opacity: 0; }
-html.glass-ui .rings-bar > div { margin: 0.25rem 0.75rem 0; border-radius: 999px; pointer-events: auto; }
+/* Die Ringe schweben als eigene Kapsel unter der Uhrzeit. Verschobenes Glas zeichnet iOS an der falschen Stelle, darum steht sie fest und blendet nur ein. */
+html.glass-ui .rings-bar { inset: 0.25rem -0.25rem auto; height: 4.75rem; background: none; box-shadow: none; clip-path: none; }
+html.glass-ui .rings-bar > div { border-radius: 999px; }
+html.glass-ui .rings > button { top: 0.375rem; }
 /* Damit die Uhrzeit lesbar bleibt, wenn Inhalte dahinter durchlaufen. Im Browser ist der Bereich null hoch. */
 body::after { content: ""; position: fixed; inset: 0 0 auto; z-index: 15; height: calc(env(safe-area-inset-top) * 1.25); pointer-events: none; background: linear-gradient(#101518 40%, transparent); opacity: 0; animation: veil linear both; animation-timeline: scroll(root); animation-range: 0 5rem; }
 @keyframes veil { to { opacity: 0.92; } }
@@ -139,4 +172,4 @@ body::after { content: ""; position: fixed; inset: 0 0 auto; z-index: 15; height
 @keyframes orb { to { rotate: 1turn; } }
 .orb, .orb-back { transform-origin: 100px 100px; animation: orb 70s linear infinite; }
 .orb-back { animation-duration: 110s; animation-direction: reverse; }
-@media (prefers-reduced-motion: reduce) { .drawer, .drawer::backdrop { animation: none; } button, nav a { transition: none; } button:active:not(:disabled), nav a:active { scale: 1; } .gauge { transition: none; } .orb, .orb-back { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .dock > *, .dock .dock-ring, .dock .dock-name, .dock .dock-out { animation-timing-function: step-end !important; } .drawer, .drawer::backdrop { animation: none; } button, nav a { transition: none; } button:active:not(:disabled), nav a:active { scale: 1; } .gauge { transition: none; } .orb, .orb-back { animation: none; } }

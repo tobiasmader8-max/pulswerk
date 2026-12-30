@@ -1,5 +1,5 @@
 import { Activity, BedDouble, Check, ChevronDown, ChevronRight, Droplets, Footprints, HeartPulse, Lightbulb, Maximize2, Pencil, Plus, Sun, Sunrise, Sunset, Thermometer, Timer, Wind, type LucideIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { clock, fine, hours, num, shortDay, span } from "../lib/format";
 import { bandOf, goalsOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, tonight, vitals, weekOf, type Day } from "../lib/metrics";
 import { adviceFor, dayOver } from "../lib/rest";
@@ -63,14 +63,8 @@ const saveRead = (r: Read) => { try { localStorage.setItem(READ, JSON.stringify(
 export const HOME_PARTS: [string, string][] = [["hinweise", "Hinweise des Tages"], ["monitore", "Health Monitor und Stressmonitor"], ["aktivitaeten", "Aktivitäten"], ["einblicke", "Einblicke der KI"], ["coach", "Tagesausblick"], ["tag", "Schlaf heute Nacht und Tagebuch"], ["plan", "Mein Plan"], ["werte", "Mein Dashboard"]];
 
 export function Home({ day, days, data, profile, today, demo, hidden, recording, board, go }: { /** Das eigene Dashboard. */ board: ReactNode; demo: boolean; /** Es läuft gerade eine Aktivität. */ recording: boolean; /** Abgewählte Teile. */ hidden: string[]; day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean; go: (to: string) => void }) {
-  const [seen, setSeen] = useState(loadRead), [stuck, setStuck] = useState(false), [wide, setWide] = useState(false), rings = useRef<HTMLDivElement>(null), head = useRef<HTMLHeadingElement>(null), ticks = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = rings.current;
-    if (!el) return;
-    const o = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting && e.boundingClientRect.top < 0));
-    o.observe(el);
-    return () => o.disconnect();
-  }, []);
+  const [seen, setSeen] = useState(loadRead), [wide, setWide] = useState(false), head = useRef<HTMLHeadingElement>(null), ticks = useRef<HTMLDivElement>(null);
+  const big = Math.min(102, Math.floor((innerWidth - 56) / 3));
   const show = (id: string) => !hidden.includes(id);
   const r = day.recovery?.score ?? null, advice = useMemo(() => (today ? adviceFor(day, days, Date.now() / 1000) : null), [today, day, days]), target = advice?.target ?? null;
   const three = scores(day, advice ? target : r === null ? null : strainTarget(r)), read = seen[day.key] ?? [], cards = !show("hinweise") ? [] : insights(day, days, today).filter((c) => !read.includes(c.title));
@@ -82,15 +76,13 @@ export function Home({ day, days, data, profile, today, demo, hidden, recording,
   return (
     <>
       <h1 ref={head} tabIndex={-1} className="sr-only">Übersicht</h1>
-      <div className={`rings-bar fixed inset-x-0 top-0 z-20 bg-[#2b373e] pt-[env(safe-area-inset-top)] shadow-lg transition-transform motion-reduce:transition-none ${stuck ? "" : "invisible -translate-y-full"}`}>
-        <div className="glass mx-auto grid max-w-lg grid-cols-3 px-3">{three.map((s) => <button key={s.to} type="button" className="flex min-h-13 items-center justify-center gap-2 text-xs caps" onClick={() => go(s.to)}><span className="shrink-0"><Ring share={s.share} color={s.color} size={26} width={3.5} label={s.value ?? "ohne Wert"} /></span>{s.name}</button>)}</div>
-      </div>
-
-      <div ref={rings} className="mt-7 grid grid-cols-3">
+      <div className="dock-way mt-7" style={{ "--big": `${big}px`, "--small": "42px", "--more": "8px" } as CSSProperties} aria-hidden />
+      <div className="dock rings pointer-events-none grid grid-cols-3" style={{ "--big": `${big}px`, "--small": "42px", "--more": "8px" } as CSSProperties}>
+        <div className="rings-bar" aria-hidden><div className="glass h-full" /></div>
         {three.map((s) => (
-          <button key={s.to} type="button" className="active:opacity-80" onClick={() => go(s.to)} aria-label={`${s.name} ${s.value === null ? "ohne Wert" : s.value + s.unit}, Einzelheiten öffnen`}>
-            <Ring share={s.share} color={s.color} size={Math.min(102, Math.floor((innerWidth - 56) / 3))} width={8} target={s.target} label={s.name}><span className="figure text-3xl">{s.value ?? "–"}{s.value !== null && <span className="text-xl">{s.unit}</span>}</span></Ring>
-            <span className="mt-3 flex items-center justify-center text-xs caps">{s.name}<ChevronRight className="size-4 text-soft" strokeWidth={3} aria-hidden /></span>
+          <button key={s.to} type="button" className="dock-hit pointer-events-auto relative pt-1.5 pb-1 active:opacity-80" onClick={() => go(s.to)} aria-label={`${s.name} ${s.value === null ? "ohne Wert" : s.value + s.unit}, Einzelheiten öffnen`}>
+            <span className="dock-ring block"><Ring share={s.share} color={s.color} size={big} width={8} target={s.target} label={s.name}><span className="figure text-3xl">{s.value ?? "–"}{s.value !== null && <span className="text-xl">{s.unit}</span>}</span></Ring></span>
+            <span className="dock-name relative mt-3 flex items-center justify-center text-xs caps">{s.name}<ChevronRight className="dock-out size-4 text-soft" strokeWidth={3} aria-hidden /></span>
           </button>
         ))}
       </div>

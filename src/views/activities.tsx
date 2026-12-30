@@ -68,7 +68,6 @@ export function Activities({ stand, waiting, days, go, recording, today, filter,
   return (
     <>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2"><h1 className="text-3xl font-medium">Aktivitäten</h1><button type="button" className={`${secondary} min-h-11 text-xs`} onClick={() => go("nachtragen")}><Plus className="size-4" aria-hidden />Nachtragen</button></div>
-      {!recording && <button type="button" className={`${primary} mt-4 w-full`} onClick={() => go("start")}><Play className="size-5 fill-current" aria-hidden />Aktivität starten</button>}
       <RestBanner days={days} stand={stand} />
       {waiting && <FitWaiting {...waiting} />}
       {recording && <button type="button" className={`${primary} mt-4 w-full`} onClick={() => go("aufnahme")}><Play className="size-5 fill-current" aria-hidden />Zur laufenden Aktivität</button>}

@@ -1,5 +1,5 @@
 import { ChevronDown, MoveRight, Scale } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState, type CSSProperties } from "react";
 import { vo2From, type Vo2 } from "../lib/vo2max";
 import { AGE_NIGHTS, goal, limits, yearsOf, type AgeFactor, type AgeId, type BodyAge, vo2Known, weekAge } from "../lib/age";
 import { dateShort, fine, num, span } from "../lib/format";
@@ -115,17 +115,27 @@ function Factor({ f, profile, vo2, go }: { f: AgeFactor; profile: Profile; vo2: 
 
 const LegendRow = () => <p className="flex items-center gap-3 text-sm leading-tight whitespace-nowrap text-soft max-[359px]:gap-2 max-[359px]:text-xs"><span className="flex items-center gap-1.5"><span className="border-x-6 border-t-8 border-x-transparent border-t-ink" aria-hidden />Ø 6 Monate</span><span className="h-4 border-l border-line" aria-hidden /><span className="flex items-center gap-1.5"><span className="border-x-6 border-b-8 border-x-transparent border-b-soft" aria-hidden />Ø 30 Tage</span></p>;
 
-/** Bleibt beim Scrollen oben stehen: die kleine Kugel, links der Unterschied, rechts der Faktor. */
-function AgeBar({ age, mood, shown }: { age: BodyAge; mood: Mood; shown: boolean }) {
-  const [years, word] = Math.abs(age.delta!) < 0.05 ? ["0,0", "Jahre Unterschied"] : [num(Math.abs(age.delta!), 1), age.delta! < 0 ? "Jahre jünger" : "Jahre älter"];
+/** Die Kugel mit dem Körperalter. Beim Scrollen schrumpft sie und bleibt oben stehen, daneben erscheinen der Unterschied und der Faktor. */
+function AgeOrb({ age, mood, label }: { age: BodyAge; mood: Mood; label: string }) {
+  const big = Math.min(352, innerWidth - 32), size = { "--big": `${big}px`, "--small": "120px" } as CSSProperties, fixed = age.age === null || age.delta === null;
+  const [years, word] = fixed || Math.abs(age.delta!) < 0.05 ? ["0,0", "Jahre Unterschied"] : [num(Math.abs(age.delta!), 1), age.delta! < 0 ? "Jahre jünger" : "Jahre älter"], tone = mood === "jung" ? "var(--color-gut)" : "var(--color-warm)";
   return (
-    <div className={`age-bar pointer-events-none fixed inset-x-0 top-0 z-20 bg-linear-to-b from-ground from-65% to-transparent pt-[env(safe-area-inset-top)] pb-6 transition-opacity motion-reduce:transition-none ${shown ? "" : "invisible opacity-0"}`} aria-hidden>
-      <div className="mx-auto grid max-w-lg grid-cols-[1fr_auto_1fr] items-center gap-1 px-3 text-center">
-        <p className="leading-tight"><b className="figure block text-xl" style={{ color: mood === "jung" ? "var(--color-gut)" : "var(--color-warm)" }}>{years}</b><span className="text-xs text-soft caps">{word}</span></p>
-        <div className="relative grid size-30 place-items-center"><Orb mood={mood} className="absolute inset-0 size-full" /><p className="relative text-center"><b className="figure block text-3xl leading-none">{num(age.age!, 1)}</b><span className="text-xs caps tracking-normal">Körperalter</span></p></div>
-        <p className="leading-tight"><b className="figure block text-xl">{age.pace === null ? "–" : factor(age.pace)}</b><span className="text-xs text-soft caps">Alterungs&shy;faktor</span></p>
+    <>
+      {!fixed && <div className="dock-way mt-3" style={size} aria-hidden />}
+      <div className={`${fixed ? "relative mt-3" : "dock"} pointer-events-none mx-auto h-(--big) max-w-lg text-center`} style={size}>
+        {!fixed && <div className="age-bar" aria-hidden />}
+        <div className="dock-ring absolute inset-x-0 top-0 mx-auto size-(--big)"><Orb mood={mood} className="size-full" /></div>
+        <p className="dock-age figure absolute inset-x-0 top-[calc(var(--big)/2-3.75rem)] text-6xl leading-none">{age.age === null ? "–" : num(age.age, 1)}</p>
+        <p className="dock-label absolute inset-x-0 top-[calc(var(--big)/2+0.5rem)] text-sm leading-5 caps">{label}</p>
+        {!fixed && <>
+          <p className="dock-out absolute inset-x-0 top-[calc(var(--big)/2+2rem)] text-lg leading-tight font-medium" style={{ color: tone }}>{difference(age.delta!)}</p>
+          <div className="dock-in absolute inset-x-0 top-0 grid h-30 grid-cols-[1fr_7.5rem_1fr] items-center gap-1" aria-hidden>
+            <p className="leading-tight"><b className="figure block text-xl" style={{ color: tone }}>{years}</b><span className="text-xs text-soft caps">{word}</span></p>
+            <p className="col-start-3 leading-tight"><b className="figure block text-xl">{age.pace === null ? "–" : factor(age.pace)}</b><span className="text-xs text-soft caps">Alterungs&shy;faktor</span></p>
+          </div>
+        </>}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -151,25 +161,11 @@ function advice(a: BodyAge, p: Profile) {
 
 export function AgeView({ day, days, profile, weights, today, go }: { day: Day; days: Map<DayKey, Day>; profile: Profile; weights: Weights; today: DayKey; go: (to: string) => void }) {
   const a = weekAge(days, day.key, profile), last = latestWeight(weights), slope = weightTrend(weights, today), mood = moodOf(a), before = weekAge(days, shiftDay(day.key, -7), profile).pace, vo2 = vo2Known(days, a.until, profile), missing = a.age === null || a.delta === null;
-  const history = missing ? [] : ageSeries(days, day.key, 26, 7, profile), [small, setSmall] = useState(false), orb = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // Sobald die große Zahl oben hinausläuft, übernimmt die kleine Kugel.
-    const o = new IntersectionObserver(([e]) => setSmall(!e.isIntersecting && e.boundingClientRect.top < 0));
-    o.observe(orb.current!);
-    return () => o.disconnect();
-  }, []);
+  const history = missing ? [] : ageSeries(days, day.key, 26, 7, profile), list = useRef<HTMLDivElement>(null);
   return (
     <>
-      {!missing && <AgeBar age={a} mood={mood} shown={small} />}
       <h1 className="mt-6 text-center text-xl caps">Körperalter</h1>
-      <div className="relative mx-auto mt-3 grid aspect-square w-full max-w-88 place-items-center">
-        <Orb mood={mood} className="absolute inset-0 size-full" />
-        <div ref={orb} className="relative w-3/5 text-center">
-          <p className="figure text-6xl leading-none">{a.age === null ? "–" : num(a.age, 1)}</p>
-          <p className="mt-2 text-sm caps">{a.age === null ? (profile.age === null ? "Alter fehlt" : `${a.nights} von ${AGE_NIGHTS} Nächten`) : "Körperalter"}</p>
-          {!missing && <p className="mt-1 text-lg leading-tight font-medium" style={{ color: mood === "jung" ? "var(--color-gut)" : "var(--color-warm)" }}>{difference(a.delta!)}</p>}
-        </div>
-      </div>
+      <AgeOrb age={a} mood={mood} label={a.age === null ? (profile.age === null ? "Alter fehlt" : `${a.nights} von ${AGE_NIGHTS} Nächten`) : "Körperalter"} />
       {!missing && <p className="mt-1 text-center text-sm text-soft">{a.next > today ? `Gilt diese Woche, der nächste Wert kommt am Montag, ${dateShort(a.next)}` : `Wert der Woche ab ${dateShort(shiftDay(a.next, -7))}`}</p>}
       {missing && (profile.age === null
         ? <div className="text-center"><p className="text-soft">Trag im Profil dein Alter ein, dann rechnet Pulswerk los.</p><button type="button" className={`${primary} mt-4`} onClick={() => go("mehr/profil")}>Alter eintragen</button></div>
