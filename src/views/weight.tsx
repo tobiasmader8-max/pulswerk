@@ -1,11 +1,13 @@
 import { TrendingDown, TrendingUp } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { dateShort, dayName, num } from "../lib/format";
 import { shiftDay, type DayKey, type Weights } from "../lib/model";
 import { latestWeight, STEADY, validKg, wayOf, weightList, weightTrend } from "../lib/weight";
 import { LineChart } from "../ui/charts";
-import { Card, Confirm, Empty, primary, Section, Value } from "../ui/parts";
+import { Card, Confirm, Empty, primary, secondary, Section, Value } from "../ui/parts";
+import type { Health } from "../use-health";
 import { Back } from "./activities";
+import { HealthSection } from "./health-link";
 
 export const signed = (v: number, digits = 1) => `${Math.abs(v) < 0.5 / 10 ** digits ? "±" : v > 0 ? "+" : "−"}${num(Math.abs(v), digits)}`;
 const WORD = { aufwärts: "Aufwärts", abwärts: "Abwärts", stabil: "Stabil" };
@@ -16,8 +18,8 @@ export function WayIcon({ perWeek, className }: { perWeek: number; className: st
 }
 
 const input = "mt-1.5 block min-h-12 w-full min-w-0 appearance-none rounded-xl border border-field bg-ground px-3 text-base";
-export function WeightView({ weights, today, known, demo, save, back }: { weights: Weights; today: DayKey; /** Aus dem Profil, solange es keinen Eintrag gibt. */ known: number | null; demo: boolean; /** Null löscht den Tag. */ save: (day: DayKey, kg: number | null) => Promise<void>; back: () => void }) {
-  const list = weightList(weights), last = latestWeight(weights), trend = weightTrend(weights, today), [span, setSpan] = useState(30);
+export function WeightView({ weights, today, known, demo, health, save, back }: { /** Abgleich mit Apple Health. */ health: Health; weights: Weights; today: DayKey; /** Aus dem Profil, solange es keinen Eintrag gibt. */ known: number | null; demo: boolean; /** Null löscht den Tag. */ save: (day: DayKey, kg: number | null) => Promise<void>; back: () => void }) {
+  const list = weightList(weights), last = latestWeight(weights), trend = weightTrend(weights, today), [span, setSpan] = useState(30), [shown, setShown] = useState(10), field = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(""), [day, setDay] = useState(today), [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
   const put = (key: DayKey, kg: number | null, done: string) => save(key, kg).then(() => { setText(""); setNote({ text: done }); }, () => setNote({ text: "Das ließ sich nicht speichern. Versuche es gleich noch einmal.", bad: true }));
   const submit = () => {
@@ -44,7 +46,7 @@ export function WeightView({ weights, today, known, demo, save, back }: { weight
 
       <form className="mt-3 rounded-2xl bg-panel p-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="grid grid-cols-[2fr_3fr] gap-3">
-          <label className="block min-w-0 font-medium">Gewicht in kg<input className={input} inputMode="decimal" enterKeyHint="done" autoComplete="off" placeholder={last ? num(last.kg, 1) : known ? num(known, 1) : undefined} value={text} onChange={(e) => { setText(e.target.value); setNote(null); }} /></label>
+          <label className="block min-w-0 font-medium">Gewicht in kg<input ref={field} className={input} inputMode="decimal" enterKeyHint="done" autoComplete="off" placeholder={last ? num(last.kg, 1) : known ? num(known, 1) : undefined} value={text} onChange={(e) => { setText(e.target.value); setNote(null); }} /></label>
           <label className="block min-w-0 font-medium">Tag<input className={input} type="date" max={today} value={day} onChange={(e) => { setDay(e.target.value); setNote(null); }} /></label>
         </div>
         <button type="submit" className={`${primary} mt-3 w-full`} disabled={!text.trim() || demo}>{weights[day] !== undefined ? "Eintrag ersetzen" : "Eintragen"}</button>
@@ -52,15 +54,16 @@ export function WeightView({ weights, today, known, demo, save, back }: { weight
       </form>
 
       {last && <Card className="mt-3">
-        <div className="mb-3 flex items-center justify-between gap-3"><h2 className="text-sm caps">Verlauf</h2>
-          <div className="flex rounded-lg bg-ground p-0.5 text-sm">{([[30, "30 Tage"], [90, "90 Tage"], [0, "Alles"]] as const).map(([n, name]) => <button key={n} type="button" aria-pressed={span === n} onClick={() => setSpan(n)} className={`min-h-9 rounded-md px-3 max-[350px]:px-2 ${span === n ? "bg-raised font-semibold" : "text-soft"}`}>{name}</button>)}</div></div>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2"><h2 className="text-sm caps">Verlauf</h2>
+          <div className="flex rounded-lg bg-ground p-0.5 text-sm">{([[30, "30 Tage"], [90, "90 Tage"], [0, "Alles"]] as const).map(([n, name]) => <button key={n} type="button" aria-pressed={span === n} onClick={() => setSpan(n)} className={`min-h-11 rounded-md px-3 max-[350px]:px-2 ${span === n ? "bg-raised font-semibold" : "text-soft"}`}>{name}</button>)}</div></div>
         {seen.length ? <LineChart key={span} label="Gewicht" points={points} color="var(--color-gut)" dots bridge={count} format={(v) => `${num(v, 1)} kg`} idle={seen.length > 1 ? `${signed(seen.at(-1)! - seen[0])} kg in diesem Zeitraum` : "Ein Eintrag in diesem Zeitraum"} ticks={[0, 0.5, 1].map((s) => { const at = Math.round(s * (count - 1)); return { at, text: dateShort(points[at].key) }; })} /> : <Empty>In diesem Zeitraum gibt es keinen Eintrag.</Empty>}
       </Card>}
 
       {last && <Section title="Letzte Einträge"><ul className="divide-y divide-line rounded-2xl bg-panel px-4">
-        {list.slice(-10).reverse().map((x) => <li key={x.key} className="flex min-h-14 flex-wrap items-center justify-between gap-x-3"><span>{dayName(x.key)}</span><span className="figure ml-auto text-xl"><Value text={`${num(x.kg, 1)} kg`} /></span>
+        {list.slice(-shown).reverse().map((x) => <li key={x.key} className="flex min-h-14 flex-wrap items-center justify-between gap-x-3"><span>{dayName(x.key)}</span><span className="figure ml-auto text-xl"><Value text={`${num(x.kg, 1)} kg`} /></span>
           {!demo && <Confirm label="Löschen" question={`${num(x.kg, 1)} kg vom ${dateShort(x.key)} löschen?`} yes="Löschen" run={() => void put(x.key, null, "Gelöscht.")} />}</li>)}
-      </ul></Section>}
+      </ul>{list.length > shown && <button type="button" className={`${secondary} mt-3 w-full`} onClick={() => setShown(shown + 30)}>Ältere zeigen</button>}</Section>}
+      {!demo && <HealthSection health={health} last={last?.kg ?? null} fill={(kg) => { setText(num(kg, 1)); setDay(today); setNote({ text: `${num(kg, 1)} kg eingesetzt. Tippe auf Eintragen, um sie zu speichern.` }); field.current?.focus(); }} />}
       <p className="mt-4 text-sm text-soft">Mit dem letzten Eintrag rechnet Pulswerk auch Kalorien und Muskelbelastung. Ist Tagwaage verbunden, erscheint er dort von selbst.</p>
     </>
   );

@@ -1,10 +1,10 @@
-import { readyText, restAfter } from "./rest";
+import { adviceFor } from "./rest";
 import { weightTrend } from "./weight";
 import { useSyncExternalStore } from "react";
 import { bodyAge } from "./age";
 import { clock, hours, num } from "./format";
 import { effects, habitName, influences } from "./habits";
-import { maxHr, strainTarget, tonight, zoneBounds, type Day } from "./metrics";
+import { maxHr, tonight, zoneBounds, type Day } from "./metrics";
 import { shiftDay, type Data, type DayKey, type Profile } from "./model";
 import { GROUPS } from "./muscles";
 import { nameOf } from "./sports";
@@ -27,12 +27,13 @@ export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
   const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), p.sleepGoal, current?.strain ?? 0, p.wake), age = bodyAge(days, today, p);
   const known = effects(days, data.journal, today).filter((e) => e.diff), week = list.filter((d) => d.key > shiftDay(today, -7)).flatMap((d) => d.workouts.flatMap((w) => w.stats.muscle ?? []));
   const month = [...days.values()].filter((d) => d.key > shiftDay(today, -30) && d.key < today), mean = (f: (d: Day) => number | null | undefined, digits = 0) => { const all = month.flatMap((d) => f(d) ?? []); return all.length ? v(all.reduce((a, b) => a + b, 0) / all.length, digits) : "-"; };
+  const advice = current && adviceFor(current, days, now);
   return [
     `Stand: ${today}, ${clock(now)} Uhr. Der heutige Tag läuft noch, seine Belastung und Schritte sind unvollständig.`,
     `Profil: Alter ${v(p.age)}, Geschlecht ${p.sex ?? "-"}, Gewicht ${v(p.weight)} kg, Höchstpuls ${maxHr(p)}, Untergrenzen der Pulszonen 1 bis 5: ${zoneBounds(p).join(", ")}, Schlafziel ${hours(p.sleepGoal)} h.`,
-    score === null ? "Für heute gibt es keinen Erholungswert und darum kein Belastungsziel." : `Belastungsziel heute: ${strainTarget(score).join(" bis ")}, bisher ${v(current?.strain, 1)}.`,
+    score === null ? "Für heute gibt es keinen Erholungswert und darum kein Belastungsziel." : `Belastungsziel heute: ${advice!.target!.join(" bis ")}, bisher ${v(current?.strain, 1)}.`,
     night ? `Schlafplan heute Nacht: ins Bett um ${minuteClock(night.bed)}, aufstehen um ${minuteClock(night.wake)}. Bedarf ${hours(night.need.total)} h = Ziel ${hours(night.need.goal)} + Schlafmangel ${night.need.debt} min + Belastung ${night.need.strain} min.` : "Für einen Schlafplan fehlen Nächte.",
-    ...((rest) => (rest && rest.ready > now ? [`Nächste harte Einheit nach Schätzung der App: ${readyText(rest.ready, now)}. Bis dahin locker.`] : []))(restAfter(days)),
+    ...(advice?.wait ? [`Nächste harte Einheit nach Schätzung der App: ${advice.wait}. Bis dahin locker.`] : []),
     ...((w) => (w === null ? [] : [`Gewicht im Trend der letzten vier Wochen: ${v(w, 1)} kg je Woche.`]))(weightTrend(data.weights, today)),
     age.age === null ? "Körperalter: noch zu wenig Daten." : `Körperalter ${v(age.age, 1)} Jahre, Alterungsfaktor ${v(age.pace, 1)}. Einfluss in Jahren (minus ist günstig): ${age.factors.filter((f) => f.years !== null).map((f) => `${{ sleep: "Schlafdauer", rhythm: "Schlafrhythmus", steps: "Schritte", easy: "Zone 1-3", hard: "Zone 4-5", strength: "Krafttraining", rhr: "Ruhepuls", vo2max: "VO2max" }[f.id]} ${v(f.years, 1)}`).join(", ")}.`,
     known.length ? `Tagebuch, Unterschied der Erholung am Morgen danach (mit minus ohne): ${known.map((e) => `${habitName(e.id)} ${v(e.diff!.recovery, 1)} Punkte bei ${e.yes} zu ${e.no} Tagen${e.clear ? "" : " (nicht eindeutig)"}`).join("; ")}.` : "Tagebuch: noch zu wenige Einträge für einen Vergleich.",

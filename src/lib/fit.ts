@@ -4,12 +4,14 @@ import { rideMeters } from "./ride";
 import { dayKey, type RideSample, type TrackPoint, type Workout } from "./model";
 
 /** Aus der Datei eines Radcomputers. Zeiten in Unix-Sekunden, Strecke in Metern. */
-export type FitRide = { start: number; end: number; active: number; pauses: [number, number][]; track: TrackPoint[]; ride: RideSample[]; hr: [number, number][]; distance: number | null; ascent: number | null };
+export type FitRide = { start: number; end: number; active: number; pauses: [number, number][]; track: TrackPoint[]; ride: RideSample[]; hr: [number, number][]; distance: number | null; ascent: number | null; /** Unsere Sportart, falls die Datei eine bekannte nennt. */ sport?: string };
 export class FitError extends Error {}
 
 /** FIT zählt ab dem 31. Dezember 1989. */
 const EPOCH = 631065600, DEGREE = 180 / 2 ** 31;
 const SESSION = 18, RECORD = 20, EVENT = 21, TIME = 253;
+/** Sportarten im FIT-Format. */
+const SPORT: Record<number, string> = { 1: "run", 2: "bike", 11: "walk", 17: "hike" };
 type Field = { id: number; size: number; type: number };
 type Layout = { global: number; little: boolean; fields: Field[]; extra: number };
 type Message = { global: number; values: Map<number, number> };
@@ -69,13 +71,14 @@ function* messages(v: DataView): Generator<Message> {
 
 export function readFit(file: ArrayBuffer): FitRide {
   const track: TrackPoint[] = [], ride: RideSample[] = [], hr: [number, number][] = [], pauses: [number, number][] = [];
-  let first = Infinity, last = 0, stopped: number | null = null, meters = 0, total = 0, timer = 0, ascent: number | null = null, indoor = false;
+  let first = Infinity, last = 0, stopped: number | null = null, meters = 0, total = 0, timer = 0, ascent: number | null = null, indoor = false, sport: string | undefined;
   for (const { global, values: x } of messages(new DataView(file))) {
     const raw = x.get(TIME), t = raw === undefined ? null : raw + EPOCH, scaled = (id: number, by: number) => { const n = x.get(id); return n === undefined ? null : n / by; };
     if (global === SESSION) {
       timer += scaled(8, 1000) ?? 0; total += scaled(9, 100) ?? 0;
       const up = x.get(22);
-      const kind = x.get(5); if (kind === 6 || kind === 58) indoor = true; // Rolle oder virtuelle Fahrt
+      const kind = x.get(6); if (kind === 6 || kind === 58) indoor = true; // Rolle oder virtuelle Fahrt
+      sport ??= SPORT[x.get(5) ?? -1];
       if (up !== undefined) ascent = (ascent ?? 0) + up;
     } else if (global === EVENT && x.get(0) === 0 && t !== null) {
       const kind = x.get(1);
@@ -96,7 +99,7 @@ export function readFit(file: ArrayBuffer): FitRide {
   // Eine Pause am Schluss ist nur das Beenden.
   const long = last - first, active = timer > 0 ? Math.min(timer, long + 1) : long - pausedSeconds(first, last, pauses);
   const distance = total || meters || rideMeters(ride, pauses, last);
-  return { start: first, end: last, active, pauses, track, ride, hr, distance: distance > 0 ? Math.round(distance) : null, ascent: indoor ? null : ascent ?? climb(track) };
+  return { start: first, end: last, active, pauses, track, ride, hr, distance: distance > 0 ? Math.round(distance) : null, ascent: indoor ? null : ascent ?? climb(track), sport: sport === "bike" && (indoor || track.length < 2) ? "spin" : sport };
 }
 
 /** Ein Kurzbefehl legt die Datei als Base64-Text in die Zwischenablage. */
@@ -120,6 +123,11 @@ export function addFit(w: Workout, f: FitRide): Workout {
     ...base, track: f.track.length > 1 ? f.track : track, distance: f.distance ?? distance, ...(bike && f.ride.length ? { ride: f.ride } : {}), hr: hr.length ? hr : f.hr,
     fit: { start: f.start, end: f.end, active: f.active, pauses: f.pauses, ascent: f.ascent, before: { track, distance, ...(ride ? { ride } : {}), ...(hr.length ? {} : { hr }) } },
   };
+}
+/** Aktivität allein aus der Datei, wenn der Strap keine aufgezeichnet hat. */
+export function workoutFromFit(f: FitRide): Workout {
+  const sport = f.sport ?? (f.track.length > 1 ? "bike" : "spin"), start = Math.round(f.start);
+  return addFit({ id: `m-${start}-${sport}`, sport, start, end: Math.round(f.end), pauses: [], hr: [], track: [], distance: null }, f);
 }
 export function removeFit({ fit, ...w }: Workout): Workout {
   if (!fit) return w;

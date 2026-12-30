@@ -44,7 +44,7 @@ export function vitalShare({ value, range }: Vital) {
 
 export const Lanes = ({ name, aside, children }: { name?: string; aside?: ReactNode; children: ReactNode }) => (
   <>
-    <div className="mt-5 flex items-center justify-between border-t border-line pt-5 text-sm text-soft caps"><RangeKey>{name}</RangeKey><span className="flex items-baseline gap-2">{aside}</span></div>
+    <div className="mt-5 flex flex-wrap items-center justify-between gap-x-3 border-t border-line pt-5 text-sm text-soft caps"><RangeKey>{name}</RangeKey><span className="flex items-baseline gap-2">{aside}</span></div>
     <ul className="mt-3 space-y-3">{children}</ul>
   </>
 );
@@ -68,7 +68,7 @@ export function Lane({ name, note, word, said, color, share, range, value, on, o
   return (
     <li>
       <button type="button" aria-pressed={on} className="block w-full text-left" onClick={onClick}>
-        <span className="flex min-h-11 items-center gap-2.5 text-sm caps max-[350px]:flex-wrap max-[350px]:gap-1.5"><span className="mr-1 grid size-8 shrink-0 place-items-center rounded-full border-[2.5px] border-ink">{on && <span className="size-4.5 rounded-full" style={{ background: color }} />}</span>{name}{note && <span className="font-normal tracking-normal text-soft tabular-nums">{note}</span>}{word ? <span className="text-sm font-medium tracking-normal normal-case max-[350px]:order-last max-[350px]:basis-full" style={{ color }}>{word}</span> : share !== null && <span className="figure text-base" style={{ color }}>{Math.round(share * 100)}%</span>}<span className="figure ml-auto text-xl whitespace-nowrap normal-case">{typeof value === "string" ? <Value text={value} /> : value}</span></span>
+        <span className="flex min-h-11 items-center gap-2.5 text-sm caps max-[350px]:gap-1.5"><span className="mr-1 grid size-8 shrink-0 place-items-center rounded-full border-[2.5px] border-ink">{on && <span className="size-4.5 rounded-full" style={{ background: color }} />}</span><span className="flex min-w-0 flex-wrap items-center gap-x-2.5">{name}{note && <span className="font-normal tracking-normal text-soft tabular-nums">{note}</span>}{word ? <span className="text-sm font-medium tracking-normal normal-case" style={{ color }}>{word}</span> : share !== null && <span className="figure text-base text-soft">{Math.round(share * 100)}%</span>}</span><span className="figure ml-auto text-xl whitespace-nowrap normal-case">{typeof value === "string" ? <Value text={value} /> : value}</span></span>
         <Track className="mt-1" share={share} range={range} color={color} />
         {range && <span className="sr-only">{said ?? `üblich ${Math.round(range[0] * 100)} bis ${Math.round(range[1] * 100)} Prozent`}</span>}
       </button>
@@ -83,7 +83,7 @@ export function Line({ name, mark, day, past, pick, format, good, least, onClick
   const v = pick(day), usual = average(past.map(pick));
   const row = "flex min-h-18 w-full items-center gap-3 text-left", inner = (
     <>
-      <span className="size-4 shrink-0 rounded-xs" style={{ background: mark }} aria-hidden /><span className="flex-1 text-sm caps">{name}</span>
+      <span className="size-4 shrink-0 rounded-xs" style={{ background: mark }} aria-hidden /><span className="min-w-0 flex-1 text-sm caps">{name}</span>
       {v !== null && usual !== null && <Arrow value={v} usual={usual} good={good} least={least} />}
       <span className="figure text-right"><span className="block text-2xl leading-tight">{v === null ? "–" : <Value text={format(v)} />}</span>{usual !== null && <span className="block text-sm text-soft">Ø {format(usual)}</span>}</span>
     </>

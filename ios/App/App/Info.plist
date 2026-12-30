@@ -22,6 +22,10 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Pulswerk verbindet sich mit deinem Helio Strap und liest deine Werte aus.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Pulswerk holt damit dein Gewicht aus Apple Health.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Pulswerk trägt damit dein Gewicht in Apple Health ein.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Pulswerk zeichnet damit Strecke und Tempo deiner Aktivitäten auf, auch bei gesperrtem iPhone. Die Daten bleiben auf dem iPhone.</string>
 	<key>CFBundleDocumentTypes</key>

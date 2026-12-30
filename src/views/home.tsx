@@ -3,7 +3,7 @@ import { Activity, BedDouble, Check, ChevronRight, Droplets, Footprints, HeartPu
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clock, fine, hours, num, shortDay, span } from "../lib/format";
 import { bandOf, goalsOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, tonight, vitals, weekOf, type Day, type StressBand } from "../lib/metrics";
-import { readyText, restAfter } from "../lib/rest";
+import { adviceFor } from "../lib/rest";
 import { shiftDay, type Data, type DayKey, type Profile } from "../lib/model";
 import { Arrow, Card, Events, Ring, button, scores, Section, Stat } from "../ui/parts";
 import { RangeKey, Track, vitalLook } from "../ui/sheet";
@@ -40,7 +40,7 @@ function insights(d: Day, days: Map<DayKey, Day>, today: boolean): { title: stri
   if (!s) return [{ title: "Keine Nacht aufgezeichnet", text: today ? "Für die letzte Nacht liegen noch keine Schlafdaten vor. Verbinde den Strap, um sie abzurufen." : "Für diese Nacht liegen keine Schlafdaten vor.", to: "schlaf" }];
   if (r?.score == null) out.push({ title: "Pulswerk lernt dich kennen", text: r && r.nights < NIGHTS_NEEDED ? `Bisher zählen ${r.nights} von ${NIGHTS_NEEDED} Nächten. Danach siehst du deine Erholung.` : "In dieser Nacht fehlten HRV oder Puls für einen Erholungswert.", to: "erholung" });
   else {
-    const color = { gut: "Grün: Dein Körper ist bereit für Belastung.", mittel: "Gelb: Dein Körper arbeitet normal, ist aber nicht voll erholt.", niedrig: "Rot: Dein Körper braucht heute eher Ruhe." }[bandOf(r.score)];
+    const color = { gut: "Deine Erholung ist insgesamt im grünen Bereich.", mittel: "Deine Erholung ist insgesamt im gelben Bereich.", niedrig: "Deine Erholung ist insgesamt im roten Bereich." }[bandOf(r.score)];
     const hrv = vitalsOf(d, days).find((v) => v.id === "hrv")!, high = hrv.range && s.hrv !== null && s.hrv > (hrv.range[0] + 3 * hrv.range[1]) / 4;
     const title = hrv.state === "auffällig" ? "Auffällig niedrige HRV" : hrv.state === "rand" ? "HRV am unteren Rand" : high ? "Hohe HRV" : "HRV im normalen Bereich";
     out.push({ title, text: `${s.hrv === null ? "" : `Sie lag bei ${fine(s.hrv)} ms${usual === null ? "" : `, im Schnitt der letzten 30 Tage bei ${fine(usual)} ms`}. `}${color}`, to: "erholung" });
@@ -61,8 +61,8 @@ const saveRead = (r: Read) => { try { localStorage.setItem(READ, JSON.stringify(
 /** Teile der Übersicht, die sich in den Einstellungen abwählen lassen. */
 export const HOME_PARTS: [string, string][] = [["hinweise", "Hinweise des Tages"], ["monitore", "Gesundheits- und Stressmonitor"], ["aktivitaeten", "Aktivitäten"], ["einblicke", "Einblicke der KI"], ["coach", "Coach"], ["tag", "Mein Tag"], ["plan", "Mein Plan"], ["werte", "Meine Werte"]];
 
-export function Home({ day, days, data, profile, today, demo, hidden, go }: { demo: boolean; /** Abgewählte Teile. */ hidden: string[]; day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean; go: (to: string) => void }) {
-  const [seen, setSeen] = useState(loadRead), [stuck, setStuck] = useState(false), rings = useRef<HTMLDivElement>(null);
+export function Home({ day, days, data, profile, today, demo, hidden, recording, go }: { demo: boolean; /** Es läuft gerade eine Aktivität. */ recording: boolean; /** Abgewählte Teile. */ hidden: string[]; day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean; go: (to: string) => void }) {
+  const [seen, setSeen] = useState(loadRead), [stuck, setStuck] = useState(false), rings = useRef<HTMLDivElement>(null), head = useRef<HTMLHeadingElement>(null), ticks = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = rings.current;
     if (!el) return;
@@ -71,15 +71,16 @@ export function Home({ day, days, data, profile, today, demo, hidden, go }: { de
     return () => o.disconnect();
   }, []);
   const show = (id: string) => !hidden.includes(id);
-  const three = scores(day), read = seen[day.key] ?? [], cards = !show("hinweise") ? [] : insights(day, days, today).filter((c) => !read.includes(c.title));
+  const r = day.recovery?.score ?? null, advice = useMemo(() => (today ? adviceFor(day, days, Date.now() / 1000) : null), [today, day, days]), target = advice?.target ?? null;
+  const three = scores(day, advice ? target : r === null ? null : strainTarget(r)), read = seen[day.key] ?? [], cards = !show("hinweise") ? [] : insights(day, days, today).filter((c) => !read.includes(c.title));
   const checks = vitalsOf(day, days), known = checks.filter((v) => v.state), fine = known.filter((v) => v.state !== "auffällig").length;
   const stress = stressOf(day, data), stressValue = today ? stress.now?.value ?? null : stress.average, band = stressValue === null ? null : stressBand(stressValue);
-  const plan = planProgress(days, day.key, goalsOf(profile)), r = day.recovery?.score ?? null;
+  const plan = planProgress(days, day.key, goalsOf(profile));
   const latest = day.workouts.reduce<Day["workouts"][number] | null>((a, b) => (a && a.workout.end > b.workout.end ? a : b), null);
-  const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), profile.sleepGoal, day.strain ?? 0, profile.wake), target = r === null ? null : strainTarget(r), rest = useMemo(() => restAfter(days), [days]), wait = rest && rest.ready > Date.now() / 1000 ? readyText(rest.ready, Date.now() / 1000) : null;
+  const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), profile.sleepGoal, day.strain ?? 0, profile.wake);
   return (
     <>
-      <h1 className="sr-only">Übersicht</h1>
+      <h1 ref={head} tabIndex={-1} className="sr-only">Übersicht</h1>
       <div className={`rings-bar fixed inset-x-0 top-0 z-20 bg-[#2b373e] pt-[env(safe-area-inset-top)] shadow-lg transition-transform motion-reduce:transition-none ${stuck ? "" : "invisible -translate-y-full"}`}>
         <div className="glass mx-auto grid max-w-lg grid-cols-3 px-3">{three.map((s) => <button key={s.to} type="button" className="flex min-h-13 items-center justify-center gap-2 text-xs caps" onClick={() => go(s.to)}><span className="shrink-0"><Ring share={s.share} color={s.color} size={26} width={3.5} label={s.value ?? "ohne Wert"} /></span>{s.name}</button>)}</div>
       </div>
@@ -93,12 +94,12 @@ export function Home({ day, days, data, profile, today, demo, hidden, go }: { de
         ))}
       </div>
 
-      <Stack key={day.key} className="mt-7" items={cards.map((card) => ({ id: card.title, node: (
+      <div ref={ticks}><Stack key={day.key} className="mt-7" items={cards.map((card) => ({ id: card.title, node: (
         <div className="flex items-start gap-3 rounded-2xl bg-panel p-4">
           <button type="button" className="flex-1 text-left" onClick={() => go(card.to)}><span className="block text-lg font-medium">{card.title}</span><span className="block text-lg leading-snug text-pretty text-soft">{card.text}</span></button>
-          <button type="button" className="grid min-h-14 w-11 shrink-0 place-items-center rounded-xl bg-raised py-1.5" aria-label={`Gelesen, noch ${cards.length}`} onClick={() => { const next = { ...seen, [day.key]: [...read, card.title] }; setSeen(next); saveRead(next); }}><Check className="size-5" strokeWidth={3} /><span className="figure text-sm text-soft">{cards.length}</span></button>
+          <button type="button" data-tick className="grid min-h-14 w-11 shrink-0 place-items-center rounded-xl bg-raised py-1.5" aria-label={`Gelesen, noch ${cards.length}`} onClick={() => { const next = { ...seen, [day.key]: [...read, card.title] }; setSeen(next); saveRead(next); requestAnimationFrame(() => (ticks.current?.querySelector<HTMLElement>("[data-tick]") ?? head.current)?.focus({ preventScroll: true })); }}><Check className="size-5" strokeWidth={3} /><span className="figure text-sm">{cards.length}</span></button>
         </div>
-      ) }))} />
+      ) }))} /></div>
 
       {show("monitore") && <div className={`${cards.length ? "mt-3" : "mt-7"} grid grid-cols-2 gap-3`}>
         <Tile title="Gesundheits&shy;monitor" onClick={() => go("gesundheit")} badge={known.length ? (fine === known.length ? <Check className="size-5" strokeWidth={3} /> : known.length - fine) : "–"} color={!known.length ? "var(--color-soft)" : fine === known.length ? "var(--color-gut)" : "var(--color-warm)"} head={!known.length ? "Lernt noch" : fine === known.length ? "Im Bereich" : "Auffällig"} note={known.length ? `${fine}/${known.length} Werte` : "Ab 7 Nächten"} />
@@ -107,20 +108,20 @@ export function Home({ day, days, data, profile, today, demo, hidden, go }: { de
 
       {show("aktivitaeten") && <Card className="mt-3" title={today ? "Heutige Aktivitäten" : "Aktivitäten"}>
         {day.sleep || day.workouts.length ? <Events day={day} go={go} flat /> : <p className="text-soft">Noch nichts aufgezeichnet.</p>}
-        <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" className={soft} onClick={() => go("nachtragen")}><Plus className="size-4" aria-hidden />Nachtragen</button><button type="button" className={soft} onClick={() => go("start")}><Timer className="size-4" aria-hidden />Starten</button></div>
+        <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" className={soft} onClick={() => go("nachtragen")}><Plus className="size-4" aria-hidden />Nachtragen</button><button type="button" className={soft} onClick={() => go(recording ? "aufnahme" : "start")}><Timer className="size-4" aria-hidden />{recording ? "Zur Aktivität" : "Starten"}</button></div>
       </Card>}
 
       {today && show("einblicke") && <ReadingStack day={day} latest={latest} days={days} data={data} profile={profile} demo={demo} go={go} />}
 
       {today && show("coach") && <button type="button" className="mt-3 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-panel px-4 py-2 text-left active:opacity-80" onClick={() => go("coach")}><MessageCircle className="size-6 text-soft" aria-hidden /><span className="flex-1"><span className="block text-sm caps">Coach</span><span className="block text-soft">Frag etwas zu deinen Werten</span></span><ChevronRight className="size-5 text-soft" aria-hidden /></button>}
 
-      {show("tag") && <Section title={today ? "Mein Tag" : "Der Tag"} aside={<button type="button" className="grid size-11 place-items-center rounded-xl bg-ink text-ground" aria-label="Aktivität starten" onClick={() => go("start")}><Plus /></button>}>
+      {show("tag") && <Section title={today ? "Mein Tag" : "Der Tag"}>
         <Stack key={day.key} named items={[
           ...(today ? [{ id: "Tagesziel Belastung", node: (
             <Card title="Tagesziel Belastung" onClick={() => go("belastung")}>
-              {target === null ? <p className="text-soft">Ein Ziel erscheint, sobald es einen Erholungswert gibt.</p> : (
-                <><p className="flex items-baseline justify-between"><span className="figure text-4xl">{target[0]} bis {target[1]}</span><span className="text-soft">bisher <b className="figure text-xl text-ink">{num(day.strain ?? 0, 1)}</b></span></p>
-                  <Track className="mt-3" share={(day.strain ?? 0) / 21} range={[target[0] / 21, target[1] / 21]} color="var(--color-strain)" /><p className="mt-2 text-soft">{outlook(day, r!, wait)}</p></>
+              {!target ? <p className="text-soft">{advice!.text}</p> : (
+                <><p className="flex items-baseline justify-between"><span className="figure text-4xl">{target[0] ? `${target[0]} bis ${target[1]}` : `Bis ${target[1]}`}</span><span className="text-soft">bisher <b className="figure text-xl text-ink">{num(day.strain ?? 0, 1)}</b></span></p>
+                  <Track className="mt-3" share={(day.strain ?? 0) / 21} range={[target[0] / 21, target[1] / 21]} color="var(--color-strain)" /><p className="mt-2 text-soft">{advice!.text}</p></>
               )}
             </Card>
           ) }] : []),
@@ -152,16 +153,11 @@ export function Home({ day, days, data, profile, today, demo, hidden, go }: { de
   );
 }
 
-function outlook(d: Day, score: number, wait: string | null) {
-  const [lo, hi] = strainTarget(score), v = d.strain ?? 0;
-  return v > hi ? `Du hast deinen Bereich von ${lo} bis ${hi} schon überschritten. ${wait ? `Hart wieder ${wait}.` : "Lass es ruhiger angehen."}` : v >= lo ? `Mit ${num(v, 1)} bist du in deinem Bereich von ${lo} bis ${hi}.${wait ? ` Hart wieder ${wait}.` : ""}` : wait ? `Deine letzte Einheit wirkt noch nach. ${wait.startsWith("heute") ? "Vorher" : "Heute"} passt lockeres Training, hart wieder ${wait}.` : `Zu deiner Erholung passt heute ${{ gut: "ein hartes", mittel: "ein mittleres", niedrig: "höchstens ein leichtes" }[bandOf(score)]} Training.`;
-}
-
 function Tile({ title, badge, color, head, note, onClick }: { title: string; badge: ReactNode; color: string; head: string; note: string; onClick: () => void }) {
   return (
     <button type="button" className="flex flex-col justify-between gap-5 rounded-2xl bg-panel p-4 text-left active:opacity-80 max-[350px]:px-3" onClick={onClick}>
       <span className="flex w-full items-start justify-between gap-1 text-sm leading-tight caps"><span className="hyphens-manual">{title}</span><ChevronRight className="size-5 shrink-0 text-soft" aria-hidden /></span>
-      <span className="flex items-center gap-2.5 max-[350px]:gap-1.5"><span className="figure relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg text-lg" style={{ color }}><span className="absolute inset-0 opacity-20" style={{ background: color }} />{badge}</span><span className="min-w-0 leading-tight"><span className="block text-sm caps max-[350px]:text-xs" style={{ color }}>{head}</span><span className="text-sm text-soft tabular-nums">{note}</span></span></span>
+      <span className="flex items-center gap-2.5 max-[350px]:gap-1.5"><span className="figure relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg text-lg"><span className="absolute inset-0 opacity-20" style={{ background: color }} /><span className="relative">{badge}</span></span><span className="min-w-0 leading-tight"><span className="block text-sm caps max-[350px]:text-xs" style={{ color }}>{head}</span><span className="text-sm text-soft tabular-nums">{note}</span></span></span>
     </button>
   );
 }

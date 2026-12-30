@@ -83,7 +83,7 @@ function Factors({ age, profile, vo2 }: { vo2: keyof typeof VO2_NOTE; age: BodyA
               const f = age.factors.find((x) => x.id === id)!, m = FACTS[id], [best, worst] = limits(id), at = (y: number) => (worst - y) / (worst - best);
               return (
                 <li key={id} className="rounded-2xl bg-panel p-4">
-                  <div className="flex items-start justify-between gap-3"><h3 className="text-sm caps">{m.name}</h3>{f.years !== null && <span className="figure shrink-0" style={{ color: Math.abs(f.years) < 0.05 ? "var(--color-soft)" : f.years < 0 ? "var(--color-gut)" : "var(--color-warm)" }}>{Math.abs(f.years) < 0.05 ? "" : f.years > 0 ? "+" : "−"}{num(Math.abs(f.years), 1)} Jahre</span>}</div>
+                  <div className="flex flex-wrap items-start justify-between gap-x-3"><h3 className="text-sm caps">{m.name}</h3>{f.years !== null && <span className="figure shrink-0" style={{ color: Math.abs(f.years) < 0.05 ? "var(--color-soft)" : f.years < 0 ? "var(--color-gut)" : "var(--color-warm)" }}>{Math.abs(f.years) < 0.05 ? "" : f.years > 0 ? "+" : "−"}{num(Math.abs(f.years), 1)} Jahre</span>}</div>
                   {f.years === null ? <p className="mt-1 text-soft">{m.missing}</p> : (
                     <>
                       <Track className="mt-3" share={at(f.years)} mark={f.recent === null ? null : at(f.recent)} range={[at(Math.max(...goal(id, profile).map((v) => yearsOf(id, v!, profile)))), 1]} color={f.years < 0.05 ? "var(--color-gut)" : "var(--color-warm)"} />
@@ -106,7 +106,7 @@ function Factors({ age, profile, vo2 }: { vo2: keyof typeof VO2_NOTE; age: BodyA
 function Balance({ age }: { age: BodyAge }) {
   const list = age.factors.filter((f) => f.years !== null && Math.abs(f.years) >= 0.05).sort((x, y) => Math.abs(y.years!) - Math.abs(x.years!));
   return <div className="mt-8 grid gap-3">{([["Macht dich jünger", -1], ["Macht dich älter", 1]] as const).map(([title, way]) => { const part = list.filter((f) => Math.sign(f.years!) === way); return (
-    <Card key={title} title={title}>{part.length ? <ul className="space-y-2">{part.map((f) => <li key={f.id} className="flex justify-between gap-3"><span>{FACTS[f.id].name}</span><b className="figure shrink-0" style={{ color: way < 0 ? "var(--color-gut)" : "var(--color-warm)" }}>{way < 0 ? "−" : "+"}{num(Math.abs(f.years!), 1)} Jahre</b></li>)}</ul> : <p className="text-soft">Gerade nichts.</p>}</Card>
+    <Card key={title} title={title}>{part.length ? <ul className="space-y-2">{part.map((f) => <li key={f.id} className="flex flex-wrap justify-between gap-x-3"><span>{FACTS[f.id].name}</span><b className="figure shrink-0" style={{ color: way < 0 ? "var(--color-gut)" : "var(--color-warm)" }}>{way < 0 ? "−" : "+"}{num(Math.abs(f.years!), 1)} Jahre</b></li>)}</ul> : <p className="text-soft">Gerade nichts.</p>}</Card>
   ); })}</div>;
 }
 
@@ -141,7 +141,7 @@ export function AgeView({ day, days, profile, go }: { day: Day; days: Map<DayKey
       {a.delta !== null && <Balance age={a} />}
       {known.length > 1 && <Card className="mt-6" title="Verlauf"><LineChart points={history} color={TONES[mood][0]} usual={profile.age!} ticks={[history[0], history[6], history[12]].map((h, i) => ({ at: i * 6, text: dateShort(h.key) }))} dots label="Körperalter je Woche" format={(v) => `${num(v, 1)} Jahre`} idle="Je Woche, gestrichelt dein echtes Alter" /></Card>}
       <Factors age={a} profile={profile} vo2={vo2Source(days, day.key, profile)} />
-      <details className="mt-8 rounded-2xl bg-panel p-4 text-soft"><summary className="cursor-pointer font-medium text-ink">So wird gerechnet</summary>
+      <details className="mt-8 rounded-2xl bg-panel p-4 text-soft"><summary className="-m-4 cursor-pointer p-4 font-medium text-ink">So wird gerechnet</summary>
         <p className="mt-3">Jeder Wert der letzten sechs Monate, oder der Zeit seit deinem ersten Abruf, zählt ein paar Zehntel bis wenige Jahre zu deinem Alter dazu oder zieht sie ab. Fehlt ein Wert, bleibt er außen vor. Muskelmasse, die Whoop auch nutzt, misst der Strap nicht.</p>
         <p className="mt-2">Der Alterungsfaktor zeigt, wie schnell sich dein Körperalter ändert, wenn du so weitermachst wie in den letzten 30 Tagen. Bei 1,0x altert es mit der Zeit, bei 0 bleibt es stehen, darunter sinkt es.</p>
         <p className="mt-2">Whoops Formel ist nicht öffentlich. Das hier ist eine eigene Schätzung und kann von Whoop abweichen. Kein medizinischer Befund.</p></details>

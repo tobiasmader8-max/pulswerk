@@ -12,7 +12,7 @@ function Bar({ e }: { e: Effect }) {
   return <span className="relative mt-2 block h-5 rounded-md hatch" aria-hidden><span className="absolute inset-y-0" style={{ left: v < 0 ? `${50 - width}%` : "50%", width: `${width}%`, background: !e.clear ? "var(--color-field)" : v < 0 ? "var(--color-warm)" : "var(--color-gut)" }} /><span className="absolute -inset-y-1 left-1/2 w-0.5 -translate-x-1/2 bg-ink" /></span>;
 }
 export const EffectRow = ({ e, more }: { e: Effect; more: boolean }) => (
-  <li><p className="flex items-baseline justify-between gap-3"><span className="font-medium">{e.name}</span><span className="figure shrink-0 text-xl">{sign(e.diff!.recovery!)}<span className="ml-1 text-sm text-soft">Punkte</span></span></p><Bar e={e} />
+  <li><p className="flex flex-wrap items-baseline justify-between gap-x-3"><span className="font-medium">{e.name}</span><span className="figure shrink-0 text-xl">{sign(e.diff!.recovery!)}<span className="ml-1 text-sm text-soft">Punkte</span></span></p><Bar e={e} />
     {more && <p className="mt-2 text-sm text-soft">{e.clear ? "" : "Nicht eindeutig. "}Erholung im Schnitt {num(e.mean![0])} % statt {num(e.mean![1])} %. {[e.diff!.hrv !== null && `HRV ${sign(e.diff!.hrv)} ms`, e.diff!.rhr !== null && `Ruhepuls ${sign(e.diff!.rhr, (x) => num(x, 1))}`, e.diff!.asleep !== null && `Schlaf ${sign(e.diff!.asleep, hours)} h`].filter(Boolean).join(", ")}. {e.yes} Tage mit, {e.no} ohne.</p>}</li>
 );
 

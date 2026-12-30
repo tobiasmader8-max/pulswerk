@@ -1,5 +1,5 @@
 import { Plus, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { num } from "../lib/format";
 import type { Day } from "../lib/metrics";
 import { shiftDay, type DayKey, type StrengthSet, type Workout } from "../lib/model";
@@ -41,13 +41,15 @@ export function MuscleSection({ workout: w, load, muscle, earlier, change }: { w
 /** Anstrengung beim Klettern. Noch ein Tipp auf dieselbe Stufe nimmt sie zurück. */
 function Effort({ workout: w, change }: { workout: Workout; change: (w: Workout) => Promise<void> }) {
   const [failed, setFailed] = useState(false);
-  return <><div className="mt-2 grid grid-cols-4 rounded-xl bg-ground p-1" role="group" aria-label="Anstrengung">{EFFORTS.map((name, i) => { const on = w.effort === i + 1; return <button key={name} type="button" aria-pressed={on} className={`relative min-h-9 rounded-lg px-1 text-sm whitespace-nowrap before:absolute before:inset-x-0 before:-inset-y-1 max-[350px]:text-xs ${on ? "bg-raised font-medium text-ink" : "text-soft"}`} onClick={() => { setFailed(false); change({ ...w, effort: on ? undefined : i + 1 }).catch(() => setFailed(true)); }}>{name}</button>; })}</div>{failed && <p role="alert" className="mt-2 text-bad">Das Speichern hat nicht geklappt. Versuche es gleich noch einmal.</p>}</>;
+  return <><div className="mt-2 grid grid-cols-4 rounded-xl bg-ground p-1" role="group" aria-label="Anstrengung">{EFFORTS.map((name, i) => { const on = w.effort === i + 1; return <button key={name} type="button" aria-pressed={on} className={`min-h-11 rounded-lg px-1 text-sm whitespace-nowrap max-[350px]:text-xs ${on ? "bg-raised font-medium text-ink" : "text-soft"}`} onClick={() => { setFailed(false); change({ ...w, effort: on ? undefined : i + 1 }).catch(() => setFailed(true)); }}>{name}</button>; })}</div>{failed && <p role="alert" className="mt-2 text-bad">Das Speichern hat nicht geklappt. Versuche es gleich noch einmal.</p>}</>;
 }
 
 const parse = (r: Row): StrengthSet => ({ exercise: r.exercise, weight: r.weight.trim() ? Number(r.weight.replace(",", ".")) : 0, reps: Number(r.reps) });
 function Editor({ id, first, last, save, close }: { id: string; first: StrengthSet[]; last?: StrengthSet[]; save: (s: StrengthSet[]) => Promise<void>; close: () => void }) {
   const rows = (l: StrengthSet[]): Row[] => l.map((s) => ({ exercise: s.exercise, weight: s.weight ? String(s.weight).replace(".", ",") : "", reps: String(s.reps) }));
-  const [list, show] = useState(() => drafts()[id] ?? rows(first)), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  const [list, show] = useState(() => drafts()[id] ?? rows(first)), [error, setError] = useState(""), [busy, setBusy] = useState(false), form = useRef<HTMLFormElement>(null);
+  // Der Knopf, der hierher führt, ist jetzt weg.
+  useEffect(() => form.current?.focus({ preventScroll: true }), []);
   const same = (l: Row[]) => JSON.stringify(l) === JSON.stringify(rows(first)), setList = (l: Row[]) => { show(l); keepDraft(id, same(l) ? null : l); };
   const leave = () => { keepDraft(id, null); close(); };
   const submit = async () => {
@@ -60,7 +62,7 @@ function Editor({ id, first, last, save, close }: { id: string; first: StrengthS
   const add = (r: Row) => { const at = list.findLastIndex((x) => x.exercise === r.exercise); setList(at < 0 ? [...list, r] : [...list.slice(0, at + 1), r, ...list.slice(at + 1)]); };
   const field = "min-h-12 w-full min-w-0 rounded-xl border border-field bg-ground px-3 text-center text-lg";
   return (
-    <form onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+    <form ref={form} tabIndex={-1} aria-label="Sätze eintragen" className="outline-none" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       {!list.length && last && <button type="button" className={`${secondary} mb-3 w-full`} onClick={() => setList(rows(last))}>Sätze vom letzten Mal übernehmen</button>}
       <ul className="space-y-3">{used.map((id) => { const e = exerciseOf(id); return (
         <li key={id} className="rounded-2xl bg-panel p-4"><h3 className="font-medium">{e?.name ?? id}</h3>

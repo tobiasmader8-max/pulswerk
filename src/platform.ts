@@ -4,6 +4,9 @@ import { chooseInBrowser, recallInBrowser } from "./strap/ble-web";
 export const IN_APP = import.meta.env.MODE === "app";
 export const hasBluetooth = () => IN_APP || !!navigator.bluetooth;
 
+/** Browser fürs iPhone, der Bluetooth kann. */
+export const BLUEFY = "https://apps.apple.com/de/app/id1492822055";
+
 const PLACE = "pulswerk.strap";
 export const knownStrap = () => { try { return localStorage.getItem(PLACE); } catch { return null; } };
 export const rememberStrap = (id?: string) => { try { if (id) localStorage.setItem(PLACE, id); } catch { /* dann eben neu suchen */ } };

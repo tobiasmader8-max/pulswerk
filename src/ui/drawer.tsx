@@ -16,7 +16,7 @@ export function Drawer({ title, close, children }: { title: string; close: () =>
   };
   const leaving = useRef(leave);
   useEffect(() => {
-    const d = ref.current!, list = scroller.current!;
+    const d = ref.current!, list = scroller.current!, opener = document.activeElement as HTMLElement | null;
     if (!d.open) d.showModal();
     // Sonst bekäme das Kreuz den Fokus und trüge einen Rahmen.
     heading.current!.focus();
@@ -36,7 +36,9 @@ export function Drawer({ title, close, children }: { title: string; close: () =>
       else if (!calm()) d.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], { duration: 200, easing: "ease-out" });
     };
     d.addEventListener("touchstart", down, { passive: true }); d.addEventListener("touchmove", move, { passive: false }); d.addEventListener("touchend", up); d.addEventListener("touchcancel", up);
-    return () => { d.removeEventListener("touchstart", down); d.removeEventListener("touchmove", move); d.removeEventListener("touchend", up); d.removeEventListener("touchcancel", up); };
+    return () => { d.removeEventListener("touchstart", down); d.removeEventListener("touchmove", move); d.removeEventListener("touchend", up); d.removeEventListener("touchcancel", up);
+      // Zurück zu dem Knopf, der das Fenster geöffnet hat.
+      d.close(); if (opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true }); };
   }, []);
   return (
     <dialog ref={ref} className="drawer glass mx-auto mt-auto mb-0 max-h-[88dvh] w-full max-w-lg flex-col rounded-t-3xl bg-[#1d2529] text-ink open:flex" aria-label={title} onCancel={(e) => { e.preventDefault(); void leave(); }} onClick={(e) => { if (e.target === e.currentTarget) void leave(); }}>
@@ -44,7 +46,7 @@ export function Drawer({ title, close, children }: { title: string; close: () =>
         <span className="mx-auto block h-1.5 w-10 rounded-full bg-field" aria-hidden />
         <div className="mt-2 flex items-center justify-between gap-3"><h1 ref={heading} tabIndex={-1} className="text-2xl font-medium">{title}</h1><button type="button" className="-mr-2 grid size-11 shrink-0 place-items-center text-soft" aria-label="Schließen" onClick={() => void leave()}><X className="size-6" aria-hidden /></button></div>
       </div>
-      <div ref={scroller} className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">{children}</div>
+      <div ref={scroller} className="min-h-0 scroll-py-3 overflow-y-auto overscroll-contain px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">{children}</div>
     </dialog>
   );
 }

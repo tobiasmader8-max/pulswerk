@@ -1,10 +1,10 @@
-import { Activity, HeartPulse, Hourglass, House, Plus, RefreshCw, Square, type LucideIcon } from "lucide-react";
+import { Activity, HeartPulse, Hourglass, House, Plus, RefreshCw, Settings, Square, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { loadKey, parseKey } from "./key";
 import { itemsOf, NO_FILTER, recentSports } from "./lib/activities";
 import { newChat } from "./lib/coach";
-import { deleteWorkout, loadData, saveJournal, saveWeight, saveWorkout } from "./lib/db";
+import { deleteWorkout, getMeta, loadData, saveJournal, saveWeights, saveWorkout, setMeta } from "./lib/db";
 import { demoData } from "./lib/demo";
 import { clock, dateShort, timer } from "./lib/format";
 import { buildDays, restingOf, zoneBounds, type Day } from "./lib/metrics";
@@ -14,23 +14,24 @@ import { loadProfile, saveProfile } from "./lib/profile";
 import { activeSeconds, clearDraft, loadDraft, recorder, toWorkout, useRecording, type Draft, type Recording } from "./lib/recorder";
 import { switchReadings } from "./lib/readings";
 import { endSearch } from "./lib/search";
-import { sportOf, SPORTS } from "./lib/sports";
+import { nameOf, sportOf, SPORTS } from "./lib/sports";
 import { latestWeight } from "./lib/weight";
-import { addFit, FitError, matchFit, readFit, type FitRide } from "./lib/fit";
+import { addFit, FitError, matchFit, readFit, workoutFromFit, type FitRide } from "./lib/fit";
 import { followRecording } from "./lib/live";
 import { send } from "./lib/bridge";
 import { syncAll } from "./lib/sync";
 import { feel } from "./lib/haptics";
 import { loadApp, loadSeen, notices, saveApp, saveSeen } from "./lib/notices";
-import { hasBluetooth, IN_APP } from "./platform";
+import { BLUEFY, hasBluetooth, IN_APP } from "./platform";
 import type { History } from "./strap/history";
 import { Calendar } from "./ui/calendar";
 import { Drawer } from "./ui/drawer";
 import { useGestures } from "./ui/gestures";
-import { Confirm, DayNav, Mark, primary, secondary } from "./ui/parts";
+import { button, Confirm, DayNav, primary, secondary } from "./ui/parts";
 import { loadCharge, loadStand, saveCharge, saveStand, StrapStatus } from "./ui/status";
+import { useHealth } from "./use-health";
 import { useStrap } from "./use-strap";
-import { Activities, AddPast, Detail, Start } from "./views/activities";
+import { Activities, AddPast, Back, Detail, Start } from "./views/activities";
 import { useNativeBar } from "./ui/native-bar";
 import { NoticeOffer } from "./views/app-settings";
 import { AgeView } from "./views/age";
@@ -54,10 +55,13 @@ const TABS: [string, string, LucideIcon, string][] = [["", "Übersicht", House, 
 const DETAILS = [["", "Übersicht"], ["schlaf", "Schlaf"], ["erholung", "Erholung"], ["belastung", "Belastung"]] as const;
 const ROW: string[] = DETAILS.map(([to]) => to);
 const DAY_VIEWS = ["", "schlaf", "erholung", "belastung", "gesundheit", "stress", "wert", "alter"];
+const VIEWS = [...DAY_VIEWS, "gewicht", "tagebuch", "einfluss", "plan", "schlafplaner", "coach", "nachtragen", "aktivitaeten", "training", "mehr"];
 /** Zu welchem Bereich der unteren Leiste eine Ansicht gehört. */
 const HOME_OF: Record<string, string> = { schlaf: "", erholung: "", belastung: "", stress: "", tagebuch: "", plan: "", schlafplaner: "", coach: "", einfluss: "", bereit: "", wert: "gesundheit", gewicht: "gesundheit", nachtragen: "aktivitaeten", training: "aktivitaeten" };
 const DEMO = "pulswerk.beispiel";
 const HINT = "pulswerk.gesten";
+/** Eine geteilte Datei, die noch auf ihre Aktivität wartet. */
+const WAITING = "fit.wartet";
 const ROOTS = TABS.map(([to]) => to);
 
 export function App() {
@@ -65,7 +69,9 @@ export function App() {
   const [profile, setProfile] = useState(loadProfile), [demo, setDemoState] = useState(() => { try { const on = localStorage.getItem(DEMO) === "1"; if (on) switchReadings(true); return on; } catch { return false; } });
   const [syncing, setSyncing] = useState<string | null>(null), [failed, setFailed] = useState<string[]>([]), [draft, setDraft] = useState<Draft | null>(null), [saveError, setSaveError] = useState(false);
   const [today, setToday] = useState(() => dayKey(Date.now() / 1000)), [day, setDay] = useState<DayKey>(today);
-  const [filter, setFilter] = useState(NO_FILTER), [ride, setRide] = useState<FitRide | null>(null), [fitNote, setFitNote] = useState(""), [quiet, setQuiet] = useState(false);
+  const [filter, setFilter] = useState(NO_FILTER), [ride, setRideState] = useState<FitRide | null>(null), [fitNote, setFitNote] = useState(""), [quiet, setQuiet] = useState(true);
+  const setRide = useCallback((r: FitRide | null) => { setRideState(r); void setMeta(WAITING, r ?? undefined).catch(() => {}); }, []);
+  useEffect(() => { void getMeta<FitRide>(WAITING).then((r) => { if (r) setRideState((now) => now ?? r); }).catch(() => {}); }, []);
   const [app, setAppState] = useState(loadApp), changeApp = (a: typeof app) => { saveApp(a); setAppState(a); };
   const [stand, setStand] = useState(loadStand), [note, setNote] = useState(""), [picking, setPicking] = useState<string | null>(null), [notes, setNotes] = useState<Record<DayKey, string[] | null>>({});
   const [hint, setHint] = useState(() => { try { return matchMedia("(pointer: coarse)").matches && !localStorage.getItem(HINT); } catch { return false; } });
@@ -158,9 +164,9 @@ export function App() {
     const ends: (() => void)[] = [];
     let gone = false;
     const keep = (end: () => void) => { if (gone) end(); else ends.push(end); };
-    void import("./native").then((n) => Promise.all([n.onRefresh(() => woken.current()).then(keep), n.onNoticeTap((to) => { setDay(dayKey(Date.now() / 1000)); go(to); }).then(keep), n.onSharedFile((file) => { setQuiet(false); try { setRide(readFit(file)); setFitNote(""); } catch (e) { setRide(null); setFitNote(e instanceof FitError ? e.message : "Diese Datei ließ sich nicht lesen."); } }).then(keep)])).catch(() => {});
+    void import("./native").then((n) => Promise.all([n.onRefresh(() => woken.current()).then(keep), n.onNoticeTap((to) => { setDay(dayKey(Date.now() / 1000)); go(to); }).then(keep), n.onSharedFile((file) => { setQuiet(!!recorder.get()); try { setRide(readFit(file)); setFitNote(""); } catch (e) { setRide(null); setFitNote(e instanceof FitError ? e.message : "Diese Datei ließ sich nicht lesen."); } }).then(keep)])).catch(() => {});
     return () => { gone = true; ends.forEach((end) => end()); };
-  }, []);
+  }, [setRide]);
   // Beim Öffnen und Neuladen. Der Schlüssel liegt erst nach der ersten Anmeldung vor.
   useEffect(() => { const key = parseKey(loadKey()); if (key && hasBluetooth()) void auto(key); }, [auto]);
   const tapToConnect = () => { const key = parseKey(loadKey()); paused.current = false; if (key) void open(key, false, () => {}); else go("mehr/strap"); };
@@ -200,11 +206,12 @@ export function App() {
   // Eine geteilte FIT-Datei kommt zur passenden Aktivität. Gibt es die noch nicht, wartet sie auf den nächsten Abruf.
   const home = useMemo(() => (ride ? matchFit([...days.values()].flatMap((d) => d.workouts.map((x) => x.workout)).filter((w) => !w.id.startsWith("demo-")), ride) : null), [ride, days]), adding = useRef(false);
   useEffect(() => {
-    if (!ride || !home || adding.current) return;
+    // Während einer Aufzeichnung springt nichts weg, die Datei kommt danach dran.
+    if (!ride || !home || adding.current || rec) return;
     adding.current = true;
-    void saveWorkout(addFit(home, ride)).then(reload).then(() => { feel("erfolg"); setDay(dayKey(home.start)); go(`training/${home.id}`); }, () => setFitNote("Die Datei ließ sich nicht speichern. Teile sie gleich noch einmal.")).finally(() => { adding.current = false; setRide(null); });
-  }, [ride, home, reload]);
-  const fitText = fitNote || (ride && !home && data && !quiet ? `Zur Fahrt vom ${dateShort(dayKey(ride.start))}, ${clock(ride.start)} bis ${clock(ride.end)} Uhr, gibt es noch keine Aktivität. Ruf den Strap ab, dann kommt die Datei von selbst dazu. Pulswerk muss bis dahin offen bleiben.` : "");
+    void saveWorkout(addFit(home, ride)).then(reload).then(() => { if (quiet) return setNote(`FIT-Datei zu ${nameOf(home)} übernommen`); feel("erfolg"); setDay(dayKey(home.start)); go(`training/${home.id}`); }, () => setFitNote("Die Datei ließ sich nicht speichern. Teile sie gleich noch einmal.")).finally(() => { adding.current = false; setRide(null); });
+  }, [ride, home, reload, rec, quiet, setRide]);
+  const fitText = fitNote || (ride && !home && data && !quiet ? `Zur Fahrt vom ${dateShort(dayKey(ride.start))}, ${clock(ride.start)} bis ${clock(ride.end)} Uhr, gibt es noch keine Aktivität. Ruf den Strap ab, dann kommt die Datei von selbst dazu. Bis dahin wartet sie unter Aktivitäten.` : "");
   /** Eine unterbrochene Aktivität geht nicht verloren, wenn die nächste beginnt. */
   const begin = async (sport: string) => {
     if (draft) try { await saveWorkout(toWorkout(draft, draft.pausedSince ?? draft.saved)); setDraft(null); setSaveError(false); void reload(); } catch { setSaveError(true); return goBack(); }
@@ -221,16 +228,17 @@ export function App() {
   };
 
   /** Mit dem jüngsten Gewicht rechnen auch Kalorien und Muskelbelastung. */
-  const writeWeight = async (key: DayKey, kg: number | null) => {
-    const latest = latestWeight(await saveWeight(key, kg))?.kg;
+  const putWeights = async (list: Record<DayKey, number | null>) => {
+    const latest = latestWeight(await saveWeights(list))?.kg;
     if (latest !== undefined && latest !== profile.weight) changeProfile({ ...profile, weight: latest });
-    feel("erfolg");
     await reload();
   };
+  const writeWeight = async (key: DayKey, kg: number | null) => { await putWeights({ [key]: kg }); feel("erfolg"); };
+  const health = useHealth(demo || dbError ? null : data?.weights ?? null, putWeights, write);
 
   const [name, id] = path.split("/"), current = days.get(day) ?? days.get(today);
   const tab = HOME_OF[name] ?? name, back = (to: string) => () => goBack(to);
-  const pressed = (to: string) => { feel("auswahl"); if (path === to) scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); };
+  const pressed = (to: string) => { feel("auswahl"); if (path === to && !to) setDay(today); if (path === to) scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); };
   const recording = !!rec && place.path === "aufnahme", ready = !rec && name === "bereit" && SPORTS.some((x) => x.id === id), full = recording || ready;
   const glass = useNativeBar({ items: TABS.map(([, title, , symbol]) => ({ title, symbol })), selected: TABS.findIndex(([to]) => to === tab), action: rec ? { symbol: "stop.fill", label: "Zur laufenden Aktivität" } : { symbol: "plus", label: "Aktivität starten" } },
     (i) => { if (i < 0) return go(rec ? "aufnahme" : SHEET); pressed(TABS[i][0]); go(TABS[i][0]); }, full);
@@ -254,17 +262,19 @@ export function App() {
     if (last.current !== null && last.current !== screen && h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
     last.current = screen;
   }, [screen, loaded]);
+  const fitDrawer = fitText && <Drawer title="FIT-Datei" close={() => { setFitNote(""); setQuiet(true); }}><p className="text-soft">{fitText}</p>{!fitNote && <button type="button" className={`${secondary} mt-4 w-full`} onClick={() => { setQuiet(true); go("aktivitaeten"); }}>Zu den Aktivitäten</button>}</Drawer>;
   if (rec && recording) {
     return (
       <main className="still fixed inset-0 mx-auto flex max-w-lg flex-col overflow-hidden px-5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <Record screen={wake} rec={rec} bpm={strap.bpm} connected={phase === "on"} profile={profile} rest={restingOf([...days.values()].flatMap((d) => d.sleep ?? []))} tiles={app.tiles} setTiles={(tiles) => changeApp({ ...app, tiles })} connect={() => go("mehr/strap")} finish={() => { const w = recorder.finish(); if (w) void keep(w); }} discard={() => { void recorder.discard(); replace("aktivitaeten"); }} minimize={back("")} />
+        <Record screen={wake} rec={rec} bpm={strap.bpm} connected={phase === "on"} connecting={phase === "choosing" || phase === "connecting" || strap.retryAt !== null} profile={profile} rest={restingOf([...days.values()].flatMap((d) => d.sleep ?? []))} tiles={app.tiles} setTiles={(tiles) => changeApp({ ...app, tiles })} connect={tapToConnect} finish={() => { const w = recorder.finish(); if (w) void keep(w); }} discard={() => { void recorder.discard(); replace("aktivitaeten"); }} minimize={back("")} />
       </main>
     );
   }
   if (ready) {
     return (
-      <main ref={page} className="mx-auto max-w-lg px-5 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <Ready key={id} sport={id} bpm={strap.bpm} connected={phase === "on"} connecting={phase === "choosing" || phase === "connecting"} day={days.get(today)} last={itemsOf(days).find((i) => i.workout.sport === id)} profile={profile} tiles={app.tiles} setTiles={(tiles) => changeApp({ ...app, tiles })} countdown={app.countdown} screen={wake} unsaved={!!draft} back={back("")} other={() => replace(SHEET)} connect={tapToConnect} begin={() => void begin(id)} />
+      <main ref={page} className="mx-auto max-w-lg overflow-x-clip px-5 pt-[max(0.75rem,env(safe-area-inset-top))]">
+        <Ready key={id} sport={id} bpm={strap.bpm} connected={phase === "on"} connecting={phase === "choosing" || phase === "connecting"} day={days.get(today)} days={days} last={itemsOf(days).find((i) => i.workout.sport === id)} profile={profile} tiles={app.tiles} setTiles={(tiles) => changeApp({ ...app, tiles })} countdown={app.countdown} screen={wake} unsaved={!!draft} back={back("")} other={() => replace(SHEET)} connect={tapToConnect} begin={() => void begin(id)} />
+        {fitDrawer}
       </main>
     );
   }
@@ -273,9 +283,9 @@ export function App() {
   return (
     <>
       <header className="mx-auto grid max-w-lg grid-cols-[1fr_auto_1fr] items-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <button type="button" className="-ml-2 grid size-11 place-items-center text-field" aria-label="Zur Übersicht" onClick={() => { setDay(today); go(""); }}><Mark className="size-5" /></button>
+        <button type="button" className="-ml-[10px] grid size-[44px] place-items-center text-soft" aria-label="Einstellungen" onClick={() => go("mehr")}><Settings className="size-6" aria-hidden /></button>
         <div>{dayView ? <DayNav day={current.key} first={days.keys().next().value!} onChange={setDay} pick={() => setPicking(path)} /> : <p className="font-medium">Pulswerk</p>}</div>
-        <button type="button" className="glass flex min-h-11 items-center gap-1.5 justify-self-end rounded-full" onClick={() => go("mehr")} aria-label={`Strap ${phase === "on" ? `verbunden${battery ? `, Akku ${battery}` : ""}` : phase === "off" ? `nicht verbunden${battery ? `, Akku zuletzt ${battery}` : ""}` : "wird verbunden"}, Einstellungen öffnen`}>
+        <button type="button" className="glass flex min-h-11 min-w-11 items-center justify-end gap-1.5 justify-self-end rounded-full" onClick={() => go("mehr/strap")} aria-label={`Strap ${phase === "on" ? `verbunden${battery ? `, Akku ${battery}` : ""}` : phase === "off" ? `nicht verbunden${battery ? `, Akku zuletzt ${battery}` : ""}` : "wird verbunden"}, Einzelheiten öffnen`}>
           {battery && <span className={`figure ${power! <= 15 ? "text-warm" : phase === "on" ? "text-ink" : "text-soft"}`}>{battery}</span>}
           <span className="relative"><svg viewBox="0 0 24 28" className="h-7 w-6" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden><rect x="5" y="2" width="14" height="24" rx="6" /><rect x="9" y="9" width="6" height="10" rx="1.5" /></svg><span className={`absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-[#2b373e] ${phase === "on" ? "bg-gut" : "bg-field"}`} /></span>
         </button>
@@ -284,7 +294,7 @@ export function App() {
       <main ref={page} className="mx-auto max-w-lg px-4 pb-[calc(10rem+env(safe-area-inset-bottom))]">
         {demo && name !== "mehr" && <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-raised px-4 text-sm">Beispieldaten, nicht deine Werte<button type="button" className="min-h-11 underline underline-offset-4" onClick={() => setDemo(false)}>Beenden</button></p>}
         {name !== "mehr" && (!demo || strap.phase !== "off") && <StrapStatus strap={strap} syncing={syncing} stand={dayView || name === "aktivitaeten" ? stand : null} note={note} connect={tapToConnect} now={() => { paused.current = false; resume(); }} />}
-        {hint && dayView && path === "" && <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-raised px-4 py-2 text-sm"><span>Wische seitlich für andere Tage, zieh die Seite herunter zum Aktualisieren. Vom linken Rand wischen geht zurück.</span><button type="button" className="min-h-11 shrink-0 underline underline-offset-4" onClick={learned}>Verstanden</button></p>}
+        {hint && dayView && path === "" && <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-raised px-4 py-2 text-sm"><span className="min-w-0">Wische seitlich für andere Tage, zieh die Seite herunter zum Aktualisieren. Vom linken Rand wischen geht zurück.</span><button type="button" className="min-h-11 shrink-0 underline underline-offset-4" onClick={learned}>Verstanden</button></p>}
         {dbError && <p role="alert" className="mt-2 text-bad">{IN_APP ? "Pulswerk kann gerade nichts speichern. Prüfe, ob auf dem iPhone noch Speicher frei ist." : "Dieser Browser speichert nichts. Im privaten Modus gehen Werte beim Schließen verloren."}</p>}
         {saveError && <p role="alert" className="mt-2 text-bad">Die Aktivität ließ sich nicht speichern. Sie liegt noch als Entwurf vor, versuche es gleich noch einmal.</p>}
         {failed.length > 0 && !syncing && dayView && <p className="mt-2 text-sm text-soft">Nicht abrufbar: {failed.join(", ")}. Beim nächsten Abruf versucht Pulswerk es wieder.</p>}
@@ -297,8 +307,8 @@ export function App() {
         {[...DAY_VIEWS, "tagebuch", "plan", "schlafplaner", "coach", "einfluss"].includes(name) && empty && <Welcome demo={() => setDemo(true)} />}
         {dayView && (
           <>
-            {DETAILS.some(([to]) => to === name) && name !== "" && <nav className="details mt-4 flex justify-between" aria-label="Kennzahlen">{DETAILS.map(([to, label]) => <a key={to} href={`#/${to}`} aria-current={to === name ? "page" : undefined} className={`grid min-h-11 place-items-center border-b-2 text-xs caps ${to === name ? "border-ink" : "border-transparent text-soft"}`}>{label}</a>)}</nav>}
-            {name === "" && <Home day={current} days={days} data={shown!} profile={profile} today={current.key === today} demo={demo} hidden={app.hidden} go={go} />}
+            {DETAILS.some(([to]) => to === name) && name !== "" && <nav className="details mt-4 flex flex-wrap justify-between gap-x-2" aria-label="Kennzahlen">{DETAILS.map(([to, label]) => <a key={to} href={`#/${to}`} aria-current={to === name ? "page" : undefined} className={`grid min-h-11 place-items-center border-b-2 text-xs caps ${to === name ? "border-ink" : "border-transparent text-soft"}`}>{label}</a>)}</nav>}
+            {name === "" && <Home day={current} days={days} data={shown!} profile={profile} today={current.key === today} demo={demo} hidden={app.hidden} recording={!!rec} go={go} />}
             {name === "schlaf" && <SleepView day={current} days={days} data={shown!} today={current.key === today} />}
             {name === "erholung" && <RecoveryView day={current} days={days} data={shown!} today={current.key === today} go={go} />}
             {name === "belastung" && <StrainView day={current} days={days} data={shown!} profile={profile} go={go} today={current.key === today} />}
@@ -309,28 +319,31 @@ export function App() {
             {name === "wert" && id !== "steps" && id in METRICS && <Metric key={id} id={id as MetricId} day={current} days={days} back={back("")} />}
           </>
         )}
-        {name === "gewicht" && shown && <WeightView weights={shown.weights} today={today} known={profile.weight} demo={demo} save={writeWeight} back={back("gesundheit")} />}
+        {name === "gewicht" && shown && <WeightView weights={shown.weights} today={today} known={profile.weight} demo={demo} health={health} save={writeWeight} back={back("gesundheit")} />}
         {name === "tagebuch" && !empty && current && <JournalView from={current.key} today={today} days={days} data={shown!} demo={demo} back={back("")} save={writeJournal} />}
         {name === "einfluss" && !empty && shown && <InfluenceView days={days} data={shown} until={today} back={back("erholung")} go={go} />}
         {name === "plan" && !empty && current && <PlanView day={current.key} days={days} profile={profile} setProfile={changeProfile} back={back("")} />}
         {name === "schlafplaner" && !empty && <PlannerView days={days} today={today} profile={profile} setProfile={changeProfile} back={back("")} />}
         {name === "coach" && !empty && shown && <CoachView key={String(demo)} days={days} data={shown} profile={profile} today={today} demo={demo} back={back("")} />}
         {name === "nachtragen" && <AddPast back={back("")} recent={recentSports(days, 1)} save={async (w) => { await store(w); setDay(dayKey(w.start)); replace(`training/${w.id}`); }} />}
-        {name === "aktivitaeten" && <Activities days={days} go={go} recording={!!rec} today={today} filter={filter} setFilter={setFilter} />}
-        {name === "training" && shown && (item ? <Detail key={id} reading={<WorkoutReading item={item} days={days} data={shown} profile={profile} demo={demo} go={go} />} item={item} days={days} profile={profile} change={id.startsWith("demo-") ? undefined : store} back={back("aktivitaeten")} remove={id.startsWith("demo-") ? undefined : async () => { await deleteWorkout(id); back("aktivitaeten")(); await reload(); }} /> : <p className="mt-6 text-soft">Diese Aktivität gibt es nicht mehr.</p>)}
+        {name === "aktivitaeten" && <Activities stand={demo ? null : stand} waiting={ride && !home ? { ride, create: async () => { const w = workoutFromFit(ride); await store(w); setRide(null); feel("erfolg"); setDay(dayKey(w.start)); go(`training/${w.id}`); }, drop: () => setRide(null) } : null} days={days} go={go} recording={!!rec} today={today} filter={filter} setFilter={setFilter} />}
+        {name === "training" && shown && (item ? <Detail key={id} reading={<WorkoutReading item={item} days={days} data={shown} profile={profile} demo={demo} go={go} />} item={item} days={days} profile={profile} change={id.startsWith("demo-") ? undefined : store} back={back("aktivitaeten")} remove={id.startsWith("demo-") ? undefined : async () => { await deleteWorkout(id); back("aktivitaeten")(); await reload(); }} /> : <Missing title="Aktivität nicht gefunden" text="Diese Aktivität gibt es nicht mehr." to="aktivitaeten" label="Zu den Aktivitäten" back={back("aktivitaeten")} />)}
         {name === "mehr" && <More key={id ?? ""} weights={data?.weights ?? {}} page={id ?? ""} go={go} back={back("mehr")} charge={power} stand={stand} app={app} setApp={changeApp} days={days} strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={changeProfile} demo={demo} setDemo={setDemo} reload={reload} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
+        {!shown && <Loading />}
+        {!VIEWS.includes(name) && (name === "bereit" && rec ? <Missing title="Es läuft schon eine Aktivität" text="Beende sie zuerst, dann kannst du die nächste starten." to="aufnahme" label="Zur laufenden Aktivität" back={back("")} /> : <Missing title="Seite nicht gefunden" text="Diese Seite gibt es nicht." to="" label="Zur Übersicht" back={back("")} />)}
+        {dayView && name === "wert" && id !== "steps" && !(id in METRICS) && <Missing title="Seite nicht gefunden" text="Diesen Wert gibt es nicht." to="gesundheit" label="Zu Gesundheit" back={back("gesundheit")} />}
       </main>
-      {fitText && <Drawer title="FIT-Datei" close={() => { setFitNote(""); setQuiet(true); }}><p className="text-soft">{fitText}</p></Drawer>}
+      {fitDrawer}
       {place.path === SHEET && !rec && <Drawer title="Was machst du?" close={back("")}><Start recent={recentSports(days, 4)} begin={(sport) => replace(`bereit/${sport}`)} /></Drawer>}
       {picking === path && dayView && <Drawer title="Tag wählen" close={() => setPicking(null)}><Calendar day={current.key} first={list[0]} today={today} days={days} pick={(d) => { setDay(d); setPicking(null); }} /></Drawer>}
       <div className="bar pointer-events-none fixed inset-x-0 bottom-0 z-10 bg-linear-to-t from-ground via-ground/85 to-transparent px-3 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="pointer-events-auto mx-auto max-w-lg">
           {rec && <RecordingBar rec={rec} />}
           {glass ? <div className="h-14" /> : <div className="flex gap-2">
-            <nav className="grid flex-1 grid-cols-4 rounded-3xl bg-[#323c43] px-1" aria-label="Bereiche">
-              {TABS.map(([to, label, Icon]) => <a key={to} href={`#/${to}`} aria-current={tab === to ? "page" : undefined} onClick={() => pressed(to)} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-medium max-[350px]:text-[0.625rem] ${tab === to ? "text-ink" : "text-soft"}`}><Icon className="size-6" strokeWidth={tab === to ? 2.4 : 1.8} aria-hidden />{label}</a>)}
+            <nav className="grid min-w-0 flex-1 grid-cols-4 rounded-3xl bg-[#323c43] px-1" aria-label="Bereiche">
+              {TABS.map(([to, label, Icon]) => <a key={to} href={`#/${to}`} aria-current={tab === to ? "page" : undefined} onClick={() => pressed(to)} className={`flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 text-[min(0.75rem,12px)] font-medium max-[350px]:text-[0.6875rem] max-[350px]:tracking-tight ${tab === to ? "text-ink" : "text-soft"}`}><Icon className="size-6" strokeWidth={tab === to ? 2.4 : 1.8} aria-hidden />{label}</a>)}
             </nav>
-            <button type="button" className="grid size-16 shrink-0 place-items-center rounded-3xl bg-[#323c43]" aria-label={rec ? "Zur laufenden Aktivität" : "Aktivität starten"} onClick={() => go(rec ? "aufnahme" : SHEET)}><span className="grid size-10 place-items-center rounded-full border-2 border-strain">{rec ? <Square className="size-4 fill-current" /> : <Plus className="size-5" />}</span></button>
+            <button type="button" className="grid size-[64px] shrink-0 place-items-center rounded-3xl bg-[#323c43]" aria-label={rec ? "Zur laufenden Aktivität" : "Aktivität starten"} onClick={() => go(rec ? "aufnahme" : SHEET)}><span className="grid size-[40px] place-items-center rounded-full border-2 border-strain">{rec ? <Square className="size-4 fill-current" /> : <Plus className="size-5" />}</span></button>
           </div>}
         </div>
       </div>
@@ -343,12 +356,23 @@ function RecordingBar({ rec }: { rec: Recording }) {
   return <button type="button" className="mb-2 flex min-h-12 w-full items-center justify-between rounded-2xl bg-strain px-5 text-ground" onClick={() => go("aufnahme")}><span className="font-medium">{sportOf(rec.draft.sport).name}{rec.draft.pausedSince !== null && ", Pause"}</span><span className="figure text-lg">{timer(activeSeconds(rec.draft, now))}</span></button>;
 }
 
+function Missing({ title, text, to, label, back }: { title: string; text: string; to: string; label: string; back: () => void }) {
+  return <><Back onClick={back} /><h1 className="mt-2 text-2xl font-medium">{title}</h1><p className="mt-2 text-soft">{text}</p><button type="button" className={`${primary} mt-5 w-full`} onClick={() => go(to)}>{label}</button></>;
+}
+/** Erscheint erst, wenn das Laden spürbar dauert. */
+function Loading() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 300); return () => clearTimeout(t); }, []);
+  return <p role="status" className="mt-24 text-center text-soft">{slow && "Deine Werte werden geladen …"}</p>;
+}
+
 function Welcome({ demo }: { demo: () => void }) {
+  const can = hasBluetooth();
   return (
     <div className="mt-10">
       <h1 className="text-3xl font-medium">Schlaf, Erholung und Belastung aus deinem Helio Strap</h1>
-      <p className="mt-3 text-lg text-soft">{hasBluetooth() ? "Verbinde den Strap, dann holt Pulswerk deine Werte per Bluetooth. Nach sieben Nächten kennt es dein Übliches und zeigt die Erholung." : "Dieser Browser kann kein Bluetooth. Du kannst dir alles mit Beispieldaten ansehen und Aktivitäten mit GPS aufzeichnen."}</p>
-      <div className="mt-6 grid gap-3"><button type="button" className={primary} onClick={() => go("mehr/strap")}>Strap verbinden</button><button type="button" className={secondary} onClick={demo}>Mit Beispieldaten ansehen</button><button type="button" className={secondary} onClick={() => go("start")}>Aktivität aufzeichnen</button></div>
+      <p className="mt-3 text-lg text-soft">{can ? "Verbinde den Strap, dann holt Pulswerk deine Werte per Bluetooth. Nach sieben Nächten kennt es dein Übliches und zeigt die Erholung." : "Dieser Browser kann kein Bluetooth. Für deinen Strap öffne diese Seite auf dem iPhone in Bluefy oder nutze die Pulswerk-App. Hier kannst du dir alles mit Beispieldaten ansehen und Aktivitäten mit GPS aufzeichnen."}</p>
+      <div className="mt-6 grid gap-3">{can && <button type="button" className={primary} onClick={() => go("mehr/strap")}>Strap verbinden</button>}<button type="button" className={can ? secondary : primary} onClick={demo}>Mit Beispieldaten ansehen</button><button type="button" className={secondary} onClick={() => go("start")}>Aktivität aufzeichnen</button>{!can && <a className={`${button} text-soft`} href={BLUEFY}>Bluefy laden</a>}</div>
     </div>
   );
 }

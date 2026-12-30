@@ -44,7 +44,8 @@ export function SleepView({ day, days, data, today }: { day: Day; days: Map<DayK
       }}
     </Trend>
   );
-  if (!s) return <><div className="mt-8"><Empty>Für diese Nacht liegen keine Schlafdaten vor. Verbinde den Strap, um sie abzurufen.</Empty></div>{trend}</>;
+  // Minutenwerte hält der Strap nur etwa 43 Stunden.
+  if (!s) return <><Head title={today ? "Schlaf letzte Nacht" : "Schlaf in dieser Nacht"} day={day} today={today} /><div className="mt-4"><Empty>{Date.now() / 1000 - day.end < 43 * 3600 ? "Für diese Nacht liegen keine Schlafdaten vor. Verbinde den Strap, um sie abzurufen." : "Für diese Nacht liegen keine Schlafdaten vor."}</Empty></div>{trend}</>;
   const { night } = s, inBed = (night.end - night.start) / 60, p = day.sleepScore!;
   const past = before(days, day.key, 30).filter((d) => d.sleep), row = { day, past }, picked = night.stages.filter((x) => x.kind === chosen);
   const from = night.start - 1800, to = night.end + 1800, hr = data.minutes.pulse(from, to);
@@ -69,7 +70,7 @@ export function SleepView({ day, days, data, today }: { day: Day; days: Map<DayK
           <Line {...row} name="Schlafmangel" mark={own} pick={(d) => d.shortfall} format={span} good={-1} least={5} />
         </Lines>
       </Sheet>
-      <Insight title={p >= 80 ? "Guter Schlaf" : p >= 60 ? "Mittlerer Schlaf" : "Schlechter Schlaf"}>{s.asleep >= day.need ? "Du hast deinen Schlafbedarf gedeckt." : `Dir fehlen ${span(day.need - s.asleep)} zu deinem Bedarf.${today ? " Geh heute etwas früher ins Bett." : ""}`} {night.score !== null ? `Dein Strap bewertet die Nacht mit ${p} von 100 Punkten.` : `Dauer und Unterbrechungen ergeben ${p} von 100 Punkten.`}</Insight>
+      <Insight title={p >= 80 && day.need - s.asleep > 30 ? "Gute Qualität, aber zu kurz" : p >= 80 ? "Guter Schlaf" : p >= 60 ? "Mittlerer Schlaf" : "Schlechter Schlaf"}>{s.asleep >= day.need ? "Du hast deinen Schlafbedarf gedeckt." : `Dir fehlen ${span(day.need - s.asleep)} zu deinem Bedarf.${today ? " Geh heute etwas früher ins Bett." : ""}`} {night.score !== null ? `Dein Strap bewertet die Nacht mit ${p} von 100 Punkten.` : `Dauer und Unterbrechungen ergeben ${p} von 100 Punkten.`}</Insight>
       <div className="mt-8">{trend}</div>
     </>
   );

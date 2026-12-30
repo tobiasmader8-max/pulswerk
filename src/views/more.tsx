@@ -11,7 +11,7 @@ import { hasProfile } from "../lib/profile";
 import { SPORTS } from "../lib/sports";
 import { forgetTrainer, useTrainer } from "../bike/trainer";
 import { forgetKey, loadKey, parseKey, saveKey } from "../key";
-import { forgetStrap, hasBluetooth, IN_APP } from "../platform";
+import { BLUEFY, forgetStrap, hasBluetooth, IN_APP } from "../platform";
 import { Confirm, primary, quiet, secondary, Section, Toggle } from "../ui/parts";
 import { standText } from "../ui/status";
 import { Back } from "./activities";
@@ -23,7 +23,6 @@ import { AppSection } from "./app-settings";
 import { BridgeSection } from "./bridge";
 import { ZoneSettings } from "./zones";
 
-const BLUEFY = "https://apps.apple.com/de/app/id1492822055";
 const KEY_GUIDE = "https://gadgetbridge.org/basics/pairing/huami-xiaomi-server/#on-a-computer", KEY_TOOL = "https://codeberg.org/argrento/huami-token";
 const link = "text-ink underline underline-offset-4";
 const input = "min-h-12 w-full min-w-0 rounded-lg border border-field bg-ground px-3 text-base";
@@ -61,7 +60,7 @@ export function More(props: Props) {
 }
 
 function Row({ icon: Icon, name, value, onClick }: { icon: LucideIcon; name: string; value?: string; onClick: () => void }) {
-  return <li><button type="button" className="flex min-h-14 w-full items-center gap-3 text-left active:opacity-80" onClick={onClick}><Icon className="size-5 shrink-0 text-soft" aria-hidden /><span className="flex-1">{name}</span>{value && <span className="max-w-[45%] truncate text-soft">{value}</span>}<ChevronRight className="size-5 shrink-0 text-soft" aria-hidden /></button></li>;
+  return <li><button type="button" className="flex min-h-14 w-full items-center gap-3 text-left active:opacity-80" onClick={onClick}><Icon className="size-5 shrink-0 text-soft" aria-hidden /><span className="min-w-0 flex-1 hyphens-auto">{name}</span>{value && <span className="max-w-[50%] text-right text-soft">{value}</span>}<ChevronRight className="size-5 shrink-0 text-soft" aria-hidden /></button></li>;
 }
 const Group = ({ title, children }: { title: string; children: ReactNode }) => <section className="mt-7"><h2 className="mb-2 px-1 text-sm text-soft caps">{title}</h2><ul className="divide-y divide-line rounded-2xl bg-panel px-4">{children}</ul></section>;
 
@@ -133,7 +132,7 @@ function StrapPage({ strap, syncing, sync, onConnect, onDisconnect }: Props) {
               <button type="button" className={secondary} aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? "Verbergen" : "Zeigen"}</button>
             </div>
             <p id="key-help" className={`mt-2 text-sm ${keyError ? "text-bad" : "text-soft"}`} role={keyError ? "alert" : undefined}>{keyError || <>{IN_APP ? "Er bleibt auf diesem iPhone." : "Er bleibt in diesem Browser."}</>}</p>
-            <details className="mt-3 rounded-2xl bg-panel p-4"><summary className="cursor-pointer font-medium">So liest du den Schlüssel aus</summary>
+            <details className="mt-3 rounded-2xl bg-panel p-4"><summary className="-m-4 cursor-pointer p-4 font-medium">So liest du den Schlüssel aus</summary>
               <p className="mt-3 text-soft">Das geht einmalig am Computer mit dem freien Programm huami-token.</p>
               <ol className="mt-3 list-decimal space-y-2 pl-5 text-soft marker:text-ink">
                 <li>Kopple den Strap in Zepp und synchronisiere ihn einmal. Dein Konto braucht eine Anmeldung mit E-Mail und Passwort.</li>
@@ -193,6 +192,7 @@ function ActivityPage({ app, setApp }: Props) {
 }
 
 function HelpPage({ days, strap }: Props) {
+  const log = [...strap.log, ...useTrainer().log].join("\n");
   return (
     <>
       <Section title="Werte vergleichen">
@@ -200,11 +200,11 @@ function HelpPage({ days, strap }: Props) {
         <CopyButton text={compare(days)} label="Werte kopieren" />
       </Section>
       <Section title="Protokoll">
-        {strap.log.length ? <>
+        {log ? <>
           <p className="mb-3 text-sm text-soft">Enthält weder Schlüssel noch Seriennummer oder Messwerte. Klappt etwas nicht, hilft es bei der Fehlersuche.</p>
-          <CopyButton text={strap.log.join("\n")} label="Protokoll kopieren" />
-          <pre className="mt-3 max-h-72 overflow-auto rounded-xl bg-panel p-3 text-xs break-words whitespace-pre-wrap select-text">{strap.log.join("\n")}</pre>
-        </> : <p className="text-soft">Sobald sich der Strap verbindet, steht hier, was dabei passiert.</p>}
+          <CopyButton text={log} label="Protokoll kopieren" />
+          <pre className="mt-3 max-h-72 overflow-auto rounded-xl bg-panel p-3 text-xs break-words whitespace-pre-wrap select-text">{log}</pre>
+        </> : <p className="text-soft">Sobald sich der Strap oder dein Rad verbindet, steht hier, was dabei passiert.</p>}
       </Section>
     </>
   );

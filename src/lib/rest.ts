@@ -1,5 +1,5 @@
-import { clock, dayName } from "./format";
-import { bandOf, type Day, type WorkoutStats } from "./metrics";
+import { clock, dayName, num } from "./format";
+import { bandOf, strainTarget, type Day, type WorkoutStats } from "./metrics";
 import { dayKey, dayStart, type DayKey, type Workout } from "./model";
 
 /**
@@ -68,4 +68,21 @@ export function waitText(ready: number, now: number) {
 export function readyText(ready: number, now: number) {
   const key = dayKey(ready), name = key === dayKey(now) ? "heute" : key === dayKey(dayStart(dayKey(now), 1) + 43200) ? "morgen" : dayName(key, now);
   return `${name} ab ${clock(ready).replace(/^0/, "")} Uhr`;
+}
+
+/** Bis zu dieser Belastung bleibt eine Einheit locker und verlängert die Pause nicht. */
+export const EASY = [0, 8] as const;
+export type Advice = { target: readonly [number, number] | null; /** Die Pause reicht über heute hinaus. */ easy: boolean; /** Solange sie läuft: „morgen ab 7:00 Uhr“. */ wait: string | null; title: string; text: string };
+/** Was heute passt. Erholung und Pause werden hier zusammengeführt, das vorsichtigere gilt. So raten alle Seiten dasselbe. */
+export function adviceFor(day: Day, days: Map<DayKey, Day>, now: number): Advice {
+  const rest = restAfter(days), open = rest && rest.ready > now ? rest.ready : null, wait = open === null ? null : readyText(open, now), easy = open !== null && dayKey(open) > dayKey(now);
+  const score = day.recovery?.score ?? null, v = day.strain ?? 0, target = easy ? EASY : score === null ? null : strainTarget(score);
+  const say = (title: string, text: string): Advice => ({ target, easy, wait, title, text });
+  if (easy) return v > EASY[1] ? say("Genug für heute", `Du bist heute schon bei ${num(v, 1)}. Ab jetzt nur noch locker, hart wieder ${wait}.`) : say("Heute locker", `Deine letzte Einheit wirkt noch nach. Lockeres Training bis zu einer Belastung von ${EASY[1]} passt, hart wieder ${wait}.`);
+  if (!target) return say("Noch kein Ziel", "Ein Ziel erscheint, sobald es einen Erholungswert gibt.");
+  const [lo, hi] = target;
+  if (v > hi) return say("Über dem Ziel", `Du liegst mit ${num(v, 1)} über deinem Ziel von ${lo} bis ${hi}. Lass es ruhiger angehen.`);
+  if (wait) return say("Erst locker", `Deine letzte Einheit wirkt noch nach. Hart wieder ${wait}, vorher passt lockeres Training.`);
+  if (v >= lo) return say("Im Zielbereich", `Mit ${num(v, 1)} bist du in deinem Ziel von ${lo} bis ${hi}.`);
+  return say("Unter dem Ziel", `Zu deiner Erholung passt heute ${{ gut: "ein hartes", mittel: "ein mittleres", niedrig: "höchstens ein leichtes" }[bandOf(score!)]} Training. Bis zu deinem Ziel von ${lo} bis ${hi} fehlen noch ${num(lo - v, 1)}.`);
 }

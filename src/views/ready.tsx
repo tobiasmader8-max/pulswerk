@@ -1,16 +1,17 @@
 import { Bike, ChevronRight, HeartPulse, MapPin, Play, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { releaseTrainer, resumeTrainer, useTrainer } from "../bike/trainer";
 import type { Item } from "../lib/activities";
 import { dayName, km, num, span, speed, speedUnit } from "../lib/format";
 import { feel } from "../lib/haptics";
-import { bandOf, strainTarget, zoneBounds, zoneOf, type Day } from "../lib/metrics";
-import type { Profile } from "../lib/model";
+import { bandOf, zoneBounds, zoneOf, type Day } from "../lib/metrics";
+import type { DayKey, Profile } from "../lib/model";
 import { recorder, type GpsState } from "../lib/recorder";
 import { endSearch, searchGps } from "../lib/search";
+import { adviceFor } from "../lib/rest";
 import { nameOf, sportOf } from "../lib/sports";
 import { tilesFor, tilesOf } from "../lib/tiles";
-import { IN_APP } from "../platform";
+import { hasBluetooth, IN_APP } from "../platform";
 import { Drawer } from "../ui/drawer";
 import { BAND_COLOR, Card, primary, quiet, SportIcon, Value } from "../ui/parts";
 import { Track } from "../ui/sheet";
@@ -24,9 +25,9 @@ function State({ icon: Icon, name, text, tone, children }: { icon: LucideIcon; n
   );
 }
 
-type Props = { sport: string; bpm: number | null; connected: boolean; connecting: boolean; day: Day | undefined; last: Item | undefined; profile: Profile; tiles: Record<string, string[]>; setTiles: (t: Record<string, string[]>) => void; /** Bildschirm anlassen. */ screen: { on: boolean; change: (on: boolean) => void }; countdown: boolean; unsaved: boolean; back: () => void; other: () => void; connect: () => void; begin: () => void };
+type Props = { sport: string; bpm: number | null; connected: boolean; connecting: boolean; day: Day | undefined; days: Map<DayKey, Day>; last: Item | undefined; profile: Profile; tiles: Record<string, string[]>; setTiles: (t: Record<string, string[]>) => void; /** Bildschirm anlassen. */ screen: { on: boolean; change: (on: boolean) => void }; countdown: boolean; unsaved: boolean; back: () => void; other: () => void; connect: () => void; begin: () => void };
 /** Überblick vor dem Start: Was ist verbunden, was passt heute, wie war es beim letzten Mal. */
-export function Ready({ sport: id, bpm, connected, connecting, day, last, profile, tiles, setTiles, countdown, screen, unsaved, back, other, connect, begin }: Props) {
+export function Ready({ sport: id, bpm, connected, connecting, day, days, last, profile, tiles, setTiles, countdown, screen, unsaved, back, other, connect, begin }: Props) {
   const sport = sportOf(id), bike = id === "spin", [gps, setGps] = useState<GpsState>("sucht"), [editing, setEditing] = useState(false), [left, setLeft] = useState<number | null>(null), trainer = useTrainer(), started = useRef(false);
   useEffect(() => { if (!sport.gps) return; searchGps(setGps); return () => void endSearch(); }, [sport.gps]);
   useEffect(() => { if (!bike) return; void resumeTrainer(); return () => { if (!recorder.get()) releaseTrainer(); }; }, [bike]);
@@ -38,7 +39,7 @@ export function Ready({ sport: id, bpm, connected, connecting, day, last, profil
     const t = setTimeout(() => { if (left > 1) { feel("leicht"); setLeft(left - 1); } else if (!started.current) { started.current = true; run.current(); } }, 1000);
     return () => clearTimeout(t);
   }, [left]);
-  const score = day?.recovery?.score ?? null, target = score === null ? null : strainTarget(score), strain = day?.strain ?? 0, zone = bpm === null ? 0 : zoneOf(bpm, zoneBounds(profile));
+  const score = day?.recovery?.score ?? null, advice = useMemo(() => (day ? adviceFor(day, days, Date.now() / 1000) : null), [day, days]), target = advice?.target, strain = day?.strain ?? 0, zone = bpm === null ? 0 : zoneOf(bpm, zoneBounds(profile));
   const names = tilesOf(tiles, id).map((t) => tilesFor(id).find((x) => x.id === t)!.name), kind = sport.speed;
   const w = last?.workout, s = last?.stats;
   const facts: [string, string][] = w && s ? [["Dauer", span(s.active / 60)], ...(w.distance ? [["Strecke", `${km(w.distance)} km`] as [string, string]] : []), ...(w.distance && kind ? [["Im Schnitt", `${speed(w.distance, s.moving, kind)} ${speedUnit(kind)}`] as [string, string]] : []), ...(s.ride?.average != null ? [["Leistung", `${num(s.ride.average)} Watt`] as [string, string]] : []), ...(s.average !== null ? [["Puls", `${num(s.average)} bpm`] as [string, string]] : []), ...(s.strain !== null ? [["Belastung", num(s.strain, 1)] as [string, string]] : [])] : [];
@@ -52,15 +53,16 @@ export function Ready({ sport: id, bpm, connected, connecting, day, last, profil
 
       <Card className="mt-5" title="Verbindungen">
         <ul className="-my-3 divide-y divide-line">
-          <State icon={HeartPulse} name="Puls vom Strap" tone={connected ? (bpm === null ? "warte" : "gut") : connecting ? "warte" : "aus"} text={connected ? (bpm === null ? "Warte auf Puls" : `${bpm} bpm${zone ? `, Zone ${zone}` : ""}`) : connecting ? "Verbindet …" : "Nicht verbunden"}>{!connected && !connecting && <p className="mt-1 pl-8 text-sm text-soft">Es geht auch ohne, der Puls wird beim nächsten Abruf ergänzt. <button type="button" className="min-h-11 text-ink underline underline-offset-4" onClick={connect}>Verbinden</button></p>}</State>
+          <State icon={HeartPulse} name="Puls vom Strap" tone={connected ? (bpm === null ? "warte" : "gut") : connecting ? "warte" : "aus"} text={connected ? (bpm === null ? "Warte auf Puls" : `${bpm} bpm${zone ? `, Zone ${zone}` : ""}`) : connecting ? "Verbindet …" : "Nicht verbunden"}>{!connected && !connecting && <p className="mt-1 pl-8 text-sm text-soft">Es geht auch ohne, der Puls wird beim nächsten Abruf ergänzt.<button type="button" className="block min-h-11 text-ink underline underline-offset-4" onClick={connect}>Verbinden</button></p>}</State>
           {sport.gps && <State icon={MapPin} name="GPS" tone={gps === "gut" ? "gut" : gps === "sucht" || gps === "schwach" ? "warte" : "aus"} text={{ aus: "", sucht: "Wird gesucht …", gut: "Bereit", schwach: "Noch ungenau", verboten: "Nicht erlaubt", fehlt: "Nicht vorhanden" }[gps]}>{(gps === "verboten" || gps === "fehlt") && <p className="mt-1 pl-8 text-sm text-soft">{GPS[gps]}{gps === "fehlt" && "."} Ohne GPS fehlen Strecke und Tempo.</p>}</State>}
-          {bike && <State icon={Bike} name="Rad" tone={trainer.phase === "an" ? "gut" : trainer.phase === "verbindet" || trainer.phase === "weg" ? "warte" : "aus"} text={trainer.phase === "an" ? (trainer.now?.[1] != null ? `${num(trainer.now[1])} Watt` : "Bereit") : trainer.phase === "aus" ? "Nicht verbunden" : "Verbindet …"}><div className="pl-8"><BikeState /></div></State>}
+          {bike && <State icon={Bike} name="Rad" tone={trainer.phase === "an" ? "gut" : trainer.phase === "verbindet" || trainer.phase === "weg" ? "warte" : "aus"} text={trainer.phase === "an" ? (trainer.now?.[1] != null ? `${num(trainer.now[1])} Watt` : "Bereit") : trainer.phase === "aus" ? (hasBluetooth() ? "Nicht verbunden" : "Geht hier nicht") : "Verbindet …"}><div className="pl-8"><BikeState /></div></State>}
         </ul>
       </Card>
 
-      {target && (
+      {advice && target && (
         <Card className="mt-3" title="Passt das heute?">
-          <p className="text-soft"><b className="figure text-lg" style={{ color: BAND_COLOR[bandOf(score!)] }}>{score}%</b> Erholung. {strain > target[1] ? `Du liegst mit ${num(strain, 1)} schon über deinem Bereich, halte es locker.` : strain >= target[0] ? `Mit ${num(strain, 1)} hast du deinen Bereich schon erreicht, bis ${target[1]} ist Platz.` : `Bis zu deinem Bereich von ${target[0]} bis ${target[1]} fehlen noch ${num(target[0] - strain, 1)}.`}</p>
+          <p className="font-medium">{advice.title}</p>
+          <p className="mt-1 text-soft">{score !== null && <><b className="figure text-lg" style={{ color: BAND_COLOR[bandOf(score)] }}>{score}%</b> Erholung. </>}{advice.text}</p>
           <Track className="mt-3" share={strain / 21} range={[target[0] / 21, target[1] / 21]} color="var(--color-strain)" />
         </Card>
       )}
@@ -74,7 +76,7 @@ export function Ready({ sport: id, bpm, connected, connecting, day, last, profil
 
       <button type="button" className="mt-3 flex w-full items-center gap-3 rounded-2xl bg-panel p-4 text-left active:opacity-80" onClick={() => setEditing(true)}><span className="min-w-0 flex-1"><span className="block text-sm caps">Ansicht unterwegs</span><span className="mt-1 block text-soft">{names.length ? names.join(", ") : "Nur die Uhr"}</span></span><ChevronRight className="size-5 shrink-0 text-soft" aria-hidden /></button>
 
-      <div className="mt-3"><ScreenToggle {...screen} /></div>
+      <div className="mt-3"><ScreenToggle {...screen} sport={id} /></div>
 
       {sport.gps && <p className="mt-4 text-sm text-soft">{IN_APP ? "Du kannst das iPhone unterwegs sperren. Schließ Pulswerk nur nicht ganz." : "Lass die Seite offen und den Bildschirm an. Im Hintergrund stoppt der Browser das GPS."}</p>}
       {unsaved && <p className="mt-4 text-sm text-soft">Deine unterbrochene Aktivität wird beim Start gespeichert.</p>}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Day, WorkoutStats } from "../lib/metrics";
 import type { Workout } from "../lib/model";
-import { readyText, restAfter, restHours, waitText } from "../lib/rest";
+import { adviceFor, readyText, restAfter, restHours, waitText } from "../lib/rest";
 
 const at = (day: number, hour: number) => new Date(2026, 11, day, hour).getTime() / 1000;
 const w = (o: Partial<Workout> = {}): Workout => ({ id: "a", sport: "run", start: at(10, 17), end: at(10, 18), pauses: [], hr: [], track: [], distance: null, ...o });
@@ -43,5 +43,17 @@ describe("Pause bis zur nächsten harten Einheit", () => {
     expect(restAfter(days(hard, second))!.ready).toBeGreaterThan(restAfter(days(second))!.ready);
     expect(restAfter(new Map())).toBeNull();
     expect([30, 3600, 3601, 14 * 3600 - 5].map((t) => waitText(at(10, 9) + t, at(10, 9)))).toEqual(["1 Minute", "1 Stunde", "2 Stunden", "14 Stunden"]);
+  });
+  it("rät auf allen Seiten dasselbe: Läuft die Pause noch, gilt sie und nicht das Ziel der Erholung", () => {
+    const today = (strain: number, score: number | null) => ({ strain, recovery: score === null ? null : { score }, workouts: [] }) as unknown as Day, hard = days({ w: w(), s: s({ strain: 17 }) }), none = new Map<string, Day>();
+    const wait = adviceFor(today(2, 90), hard, at(11, 9));
+    expect([wait.easy, wait.target, wait.title]).toEqual([true, [0, 8], "Heute locker"]);
+    expect(wait.text).toContain(`hart wieder ${wait.wait}`);
+    expect(adviceFor(today(15, 90), hard, at(10, 19)).title).toBe("Genug für heute");
+    expect(adviceFor(today(2, null), hard, at(11, 9)).target).toEqual([0, 8]);
+    const later = adviceFor(today(2, 90), days({ w: w({ start: at(11, 6), end: at(11, 7) }), s: s({ strain: 8, hard: 0.5 }) }), at(11, 9));
+    expect([later.easy, later.target, later.title]).toEqual([false, [14, 18], "Erst locker"]);
+    expect([[2, 90], [15, 90], [20, 90], [2, 20]].map(([v, r]) => adviceFor(today(v, r), none, at(11, 9)).title)).toEqual(["Unter dem Ziel", "Im Zielbereich", "Über dem Ziel", "Unter dem Ziel"]);
+    expect(adviceFor(today(2, null), none, at(11, 9))).toMatchObject({ target: null, wait: null, title: "Noch kein Ziel" });
   });
 });

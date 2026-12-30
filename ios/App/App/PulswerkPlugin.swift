@@ -2,6 +2,7 @@ import ActivityKit
 import BackgroundTasks
 import Capacitor
 import CoreLocation
+import HealthKit
 import UIKit
 import WebKit
 
@@ -23,7 +24,10 @@ public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         CAPPluginMethod(name: "liveEnd", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "awake", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "takeFile", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "pasteFile", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "pasteFile", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "healthOpen", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "healthRead", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "healthWrite", returnType: CAPPluginReturnPromise)
     ]
 
     static let taskId = "de.pulswerk.abruf"
@@ -40,6 +44,7 @@ public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
     private var tabBar: UITabBar?
     private var round: UIButton?
     private var liveId: String?
+    private lazy var health = HKHealthStore()
     private var grace: UIBackgroundTaskIdentifier = .invalid
 
     override public func load() {
@@ -332,6 +337,46 @@ public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
                 }
             }
             next(0)
+        }
+    }
+
+    // MARK: Apple Health, nur das Gewicht
+
+    /// `fehlt` heißt: Diese Installation hat das Recht nicht, das hängt an der Signatur.
+    @objc func healthOpen(_ call: CAPPluginCall) {
+        let mass = HKQuantityType(.bodyMass)
+        guard HKHealthStore.isHealthDataAvailable() else { return call.resolve(["state": "fehlt"]) }
+        health.requestAuthorization(toShare: [mass], read: [mass]) { ok, error in
+            if let error { return call.resolve(["state": error.localizedDescription.contains("entitlement") ? "fehlt" : "fehler", "text": error.localizedDescription]) }
+            // Ob gelesen werden darf, verrät das iPhone nicht, nur das Schreiben.
+            call.resolve(["state": ok && self.health.authorizationStatus(for: mass) == .sharingAuthorized ? "an" : "verboten"])
+        }
+    }
+
+    @objc func healthRead(_ call: CAPPluginCall) {
+        let own = HKSource.default(), unit = HKUnit.gramUnit(with: .kilo)
+        let newest = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)
+        health.execute(HKSampleQuery(sampleType: HKQuantityType(.bodyMass), predicate: nil, limit: 5000, sortDescriptors: [newest]) { _, found, error in
+            if let error { return call.reject(error.localizedDescription) }
+            call.resolve(["samples": (found as? [HKQuantitySample] ?? []).map { s -> [String: Any] in
+                ["time": s.endDate.timeIntervalSince1970, "kg": s.quantity.doubleValue(for: unit), "own": s.sourceRevision.source == own]
+            }])
+        })
+    }
+
+    /// Ersetzt den eigenen Eintrag eines Tages. Ohne `kg` wird er nur gelöscht. Einträge anderer Apps bleiben immer stehen.
+    @objc func healthWrite(_ call: CAPPluginCall) {
+        guard let from = call.getDouble("from"), let to = call.getDouble("to") else { return call.reject("Tag fehlt") }
+        let mass = HKQuantityType(.bodyMass)
+        let day = HKQuery.predicateForSamples(withStart: Date(timeIntervalSince1970: from), end: Date(timeIntervalSince1970: to), options: .strictStartDate)
+        let mine = NSCompoundPredicate(andPredicateWithSubpredicates: [day, HKQuery.predicateForObjects(from: HKSource.default())])
+        // Gab es keinen eigenen Eintrag, ist das kein Fehler.
+        health.deleteObjects(of: mass, predicate: mine) { _, _, _ in
+            guard let kg = call.getDouble("kg"), let time = call.getDouble("time") else { return call.resolve() }
+            let at = Date(timeIntervalSince1970: time)
+            self.health.save(HKQuantitySample(type: mass, quantity: HKQuantity(unit: .gramUnit(with: .kilo), doubleValue: kg), start: at, end: at)) { _, error in
+                if let error { call.reject(error.localizedDescription) } else { call.resolve() }
+            }
         }
     }
 

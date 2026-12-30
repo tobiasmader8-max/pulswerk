@@ -1,8 +1,9 @@
 import { InfluenceCard } from "./habits";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { clock, fine, num, span } from "../lib/format";
 import { bandOf, NIGHTS_NEEDED, type Day } from "../lib/metrics";
 import type { Data, DayKey, SampleKind } from "../lib/model";
+import { adviceFor } from "../lib/rest";
 import { smooth } from "../lib/smooth";
 import { BarChart, LineChart, pulseScale, SignalChart, type Signal } from "../ui/charts";
 import { BAND_COLOR, Empty, Insight } from "../ui/parts";
@@ -26,7 +27,7 @@ function signal(id: SignalId, data: Data, from: number, to: number): Signal {
 }
 
 export function RecoveryView({ day, days, data, today, go }: { day: Day; days: Map<DayKey, Day>; data: Data; today: boolean; go: (to: string) => void }) {
-  const [chosen, setChosen] = useState<SignalId>("hrv"), r = day.recovery, s = day.sleep, score = r?.score ?? null, band = score === null ? null : bandOf(score);
+  const [chosen, setChosen] = useState<SignalId>("hrv"), r = day.recovery, s = day.sleep, score = r?.score ?? null, band = score === null ? null : bandOf(score), advice = useMemo(() => (today ? adviceFor(day, days, Date.now() / 1000) : null), [today, day, days]);
   const past = before(days, day.key, 30).filter((d) => d.sleep), row = { day, past }, vitals = vitalsOf(day, days), vital = (id: SignalId) => vitals.find((v) => v.id === id)!;
   const color = (id: SignalId) => (vital(id).state ? vitalLook(vital(id))[1] : "var(--color-sleep)");
   const chart = () => {
@@ -58,7 +59,7 @@ export function RecoveryView({ day, days, data, today, go }: { day: Day; days: M
         </Sheet>
       )}
       {r && score === null && <div className="mt-3"><Empty>{r.nights < NIGHTS_NEEDED ? `Die Erholung vergleicht dich mit dir selbst. Dafür braucht Pulswerk ${NIGHTS_NEEDED} Nächte mit HRV und Puls, bisher sind es ${r.nights}.` : "In dieser Nacht fehlten HRV oder Puls. Saß der Strap fest genug?"}</Empty></div>}
-      {band && <Insight title={{ gut: "Gut erholt", mittel: "Teilweise erholt", niedrig: "Wenig erholt" }[band]}>{{ gut: "Dein Körper ist bereit für ein hartes Training.", mittel: "Dein Körper arbeitet normal. Ein mittleres Training passt gut.", niedrig: "Dein Körper braucht Ruhe. Halte es locker und schlaf früh." }[band]}</Insight>}
+      {band && <Insight title={{ gut: "Gut erholt", mittel: "Teilweise erholt", niedrig: "Wenig erholt" }[band]}>{advice?.wait && band !== "niedrig" ? `${band === "gut" ? "Die Nacht war gut, d" : "D"}eine letzte Einheit wirkt aber noch nach. ${advice.easy ? "Heute" : "Vorher"} passt lockeres Training, hart wieder ${advice.wait}.` : { gut: "Dein Körper ist bereit für ein hartes Training.", mittel: "Dein Körper arbeitet normal. Ein mittleres Training passt gut.", niedrig: "Dein Körper braucht Ruhe. Halte es locker und schlaf früh." }[band]}</Insight>}
 
       <div className="mt-8" />
       <InfluenceCard days={days} data={data} until={day.key} go={go} />

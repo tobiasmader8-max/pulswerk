@@ -33,8 +33,8 @@
 
 :root { color-scheme: dark; accent-color: #eef3f2; }
 html { background: var(--color-ground); scrollbar-color: var(--color-line) transparent; }
-body::before { content: ""; position: absolute; inset: 0 0 auto; height: 60rem; z-index: -1; background: linear-gradient(#2b373e, #101518); }
-body { @apply relative z-0 bg-ground font-sans text-base text-ink antialiased; -webkit-tap-highlight-color: transparent; }
+body::before { content: ""; position: absolute; inset: 0 0 auto; height: min(60rem, 100%); z-index: -1; background: linear-gradient(#2b373e, #101518); }
+body { min-height: 100dvh; @apply relative z-0 bg-ground font-sans text-base text-ink antialiased; -webkit-tap-highlight-color: transparent; }
 ::selection { background: var(--color-strain); color: #06121f; }
 :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
 /* Beim Seitenwechsel bekommt die Überschrift den Fokus, damit Vorleseprogramme sie ansagen. Sie ist kein Bedienelement. */
@@ -43,6 +43,8 @@ h1:focus { outline: none; }
 html { scroll-padding: calc(1rem + env(safe-area-inset-top)) 0 calc(8rem + env(safe-area-inset-bottom)); }
 h1, h2, h3 { text-wrap: balance; }
 button { cursor: pointer; }
+/* Zeichen geben nie nach, auch wenn daneben der Platz knapp wird. */
+.lucide { flex-shrink: 0; }
 button:disabled { cursor: default; opacity: 0.5; }
 
 @utility figure { font-family: var(--font-figure); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0; }

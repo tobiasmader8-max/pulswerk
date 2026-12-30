@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { addFit, fitFromText, matchFit, readFit, removeFit } from "../lib/fit";
+import { addFit, fitFromText, matchFit, readFit, removeFit, workoutFromFit } from "../lib/fit";
 import { DEFAULT_PROFILE, Minutes, type Workout } from "../lib/model";
 import { workoutStats } from "../lib/metrics";
 
@@ -42,4 +42,15 @@ it("liest den Text eines Kurzbefehls und findet die passende Aktivität", () => 
   const near = { ...strap, id: "s-2", start: START + 30, end: START + 60 }, far = { ...strap, id: "s-3", start: START + 5000, end: START + 6000 };
   expect(matchFit([far, near, strap], f)?.id).toBe("s-1");
   expect(matchFit([far], f)).toBeNull();
+});
+it("erkennt die Rolle, nimmt ihr keine Höhenmeter ab und macht aus einer Datei eine eigene Aktivität", () => {
+  const file = (sub: number) => {
+    const body = [0x40, 0, 1, 0, 20, 2, 253, 4, 0x86, 7, 2, 0x84, 0, 0, 0, 0, 30, 0, 200, 0, 0, 0, 1, 30, 0, 210,
+      /* Zusammenfassung: Sportart 2, Unterart, 515 Höhenmeter */ 0x41, 0, 1, 0, 18, 4, 253, 4, 0x86, 5, 1, 0, 6, 1, 0, 22, 2, 0x84, 1, 0, 0, 1, 30, 2, sub, 2, 3];
+    return readFit(Uint8Array.from([12, 16, 0, 0, body.length, 0, 0, 0, 0x2e, 0x46, 0x49, 0x54, ...body]).buffer);
+  };
+  expect([file(6), file(58), file(7)].map((f) => [f.sport, f.ascent])).toEqual([["spin", null], ["spin", null], ["spin", 515]]);
+  const w = workoutFromFit(readFit(bytes().buffer));
+  expect(w).toMatchObject({ sport: "bike", start: START, end: START + 40, distance: 216 });
+  expect([w.hr.length, w.ride!.length, w.id]).toEqual([27, 27, `m-${START}-bike`]);
 });

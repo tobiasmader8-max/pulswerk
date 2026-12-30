@@ -18,14 +18,14 @@ export function Health({ day, days, weights, today, go }: { weights: Weights; to
   const list = vitalsOf(day, days), known = list.filter((v) => v.state), odd = known.filter((v) => v.state === "auffällig"), last = latestWeight(weights), trend = weightTrend(weights, today);
   return (
     <>
-      <h1 className="mt-6 text-center text-xl caps">Gesundheitsmonitor</h1>
+      <h1 className="mt-6 text-center text-xl caps">Gesundheits­monitor</h1>
       <p className="mt-1 text-center text-soft">{known.length ? `${known.length - odd.length} von ${known.length} Werten in deiner normalen Spanne` : `Braucht ${NIGHTS_NEEDED} Nächte zum Vergleich`}</p>
       <div className="mt-6 space-y-2">
         {list.map((v) => {
           const m = METRICS[v.id], Icon = m.icon, [word, color] = vitalLook(v);
           return (
             <button key={v.id} type="button" className="block w-full rounded-2xl bg-panel p-4 text-left active:opacity-80" onClick={() => go(`wert/${v.id}`)}>
-              <span className="flex items-center gap-3"><Icon className="size-5 text-soft" aria-hidden /><span className="flex-1 text-sm caps">{m.name}</span><span className="figure text-2xl">{v.value === null ? "–" : m.format(v.value)}<span className="ml-1 text-sm text-soft">{m.unit}</span></span></span>
+              <span className="flex flex-wrap items-center gap-x-3"><Icon className="size-5 text-soft" aria-hidden /><span className="flex-[1_0_auto] max-w-[80%] text-sm caps">{m.name}</span><span className="figure text-2xl">{v.value === null ? "–" : m.format(v.value)}<span className="ml-1 text-sm text-soft">{m.unit}</span></span></span>
               {v.range && <Track className="mt-3" share={vitalShare(v)} range={NORMAL} color={color} />}
               <span className="mt-2 flex justify-between text-sm text-soft"><span style={{ color }}>{word}</span>{v.range && <span className="tabular-nums">normal {m.format(v.range[0])} bis {m.format(v.range[1])}</span>}</span>
             </button>
@@ -104,7 +104,7 @@ export function StressView({ day, days, data, today, back }: { day: Day; days: M
           <Card title="Verteilung" className="mt-6">
             {past.length >= 7 && <p className="mb-3 text-sm text-soft"><RangeKey>Üblicher Bereich der letzten vier Wochen</RangeKey></p>}
             <ul className="space-y-3">{BANDS.map((k) => { const range = typical(past.map((x) => x.minutes[k] / x.total)), own = s.minutes[k] / s.total; return (
-              <li key={k}><span className="flex items-baseline gap-2.5 text-sm caps">{k}<span className="figure text-base" style={{ color: STRESS_COLOR[k] }}>{Math.round(own * 100)}%</span><span className="figure ml-auto text-xl"><Value text={span(s.minutes[k])} /></span></span>
+              <li key={k}><span className="flex flex-wrap items-baseline gap-x-2.5 text-sm caps">{k}<span className="figure text-base" style={{ color: STRESS_COLOR[k] }}>{Math.round(own * 100)}%</span><span className="figure ml-auto text-xl"><Value text={span(s.minutes[k])} /></span></span>
                 <Track className="mt-1" share={own} range={range} color={STRESS_COLOR[k]} />{range && <span className="sr-only">üblich {Math.round(range[0] * 100)} bis {Math.round(range[1] * 100)} Prozent</span>}</li>
             ); })}</ul>
           </Card>
@@ -138,7 +138,7 @@ export function JournalView({ from, today, days, data, demo, back, save }: { fro
 const range = (from: number, to: number, step: number) => Array.from({ length: (to - from) / step + 1 }, (_, i) => from + i * step);
 export function PlanView({ day, days, profile, setProfile, back }: { day: DayKey; days: Map<DayKey, Day>; profile: Profile; setProfile: (p: Profile) => void; back: () => void }) {
   const goals = profile.plan, plan = planProgress(days, day, goalsOf(profile));
-  const field = (id: keyof Profile["plan"], name: string, values: number[], text: (v: number) => string) => <label key={id} className="flex min-h-14 items-center justify-between gap-3"><span>{name}</span><select className="min-h-11 rounded-lg border border-field bg-ground px-3" value={goals[id] ?? ""} onChange={(e) => setProfile({ ...profile, plan: { ...goals, [id]: e.target.value ? Number(e.target.value) : null } })}>{id === "sleep" && <option value="">Wie Schlafziel ({span(profile.sleepGoal)})</option>}{values.map((v) => <option key={v} value={v}>{text(v)}</option>)}</select></label>;
+  const field = (id: keyof Profile["plan"], name: string, values: number[], text: (v: number) => string) => <label key={id} className="flex min-h-14 items-center justify-between gap-3"><span className="min-w-0 hyphens-auto">{name}</span><select className="min-h-11 max-w-[55%] rounded-lg border border-field bg-ground px-3" value={goals[id] ?? ""} onChange={(e) => setProfile({ ...profile, plan: { ...goals, [id]: e.target.value ? Number(e.target.value) : null } })}>{id === "sleep" && <option value="">Schlafziel, {span(profile.sleepGoal)}</option>}{values.map((v) => <option key={v} value={v}>{text(v)}</option>)}</select></label>;
   return (
     <>
       <Back onClick={back} />
