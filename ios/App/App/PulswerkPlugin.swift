@@ -21,12 +21,16 @@ public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         CAPPluginMethod(name: "bar", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "live", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "liveEnd", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "awake", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "awake", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "takeFile", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pasteFile", returnType: CAPPluginReturnPromise)
     ]
 
     static let taskId = "de.pulswerk.abruf"
     private static let refreshKey = "pulswerk.abruf"
     private static weak var current: PulswerkPlugin?
+    /// Eine geteilte Datei, bis die Oberfläche sie abholt.
+    private static var file: Data?
 
     // Alles Folgende nur auf dem Hauptthread.
     private var manager: CLLocationManager?
@@ -285,6 +289,49 @@ public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         Task {
             for activity in old { await activity.end(nil, dismissalPolicy: .immediate) }
             done()
+        }
+    }
+
+    // MARK: FIT-Dateien
+
+    /// Eine andere App hat eine Datei mit Pulswerk geteilt. Beim Kaltstart ist die Oberfläche noch nicht da und holt sie später.
+    static func receive(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        // Was keine lesbare Datei ist, meldet die Oberfläche als falsche Datei.
+        let data = (try? Data(contentsOf: url)) ?? Data()
+        // iOS legt eine eigene Kopie in den Eingang der App, sie wird nicht mehr gebraucht.
+        if url.path.contains("/Documents/Inbox/") { try? FileManager.default.removeItem(at: url) }
+        DispatchQueue.main.async {
+            file = data
+            current?.notifyListeners("file", data: [:])
+        }
+    }
+
+    @objc func takeFile(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let data = PulswerkPlugin.file
+            PulswerkPlugin.file = nil
+            call.resolve(data.map { ["data": $0.base64EncodedString()] } ?? [:])
+        }
+    }
+
+    /// Eine kopierte FIT-Datei oder der Base64-Text, den ein Kurzbefehl kopiert hat.
+    @objc func pasteFile(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let board = UIPasteboard.general
+            let copies = board.itemProviders.flatMap { item in item.registeredTypeIdentifiers.map { (item, $0) } }
+            func next(_ i: Int) {
+                guard i < copies.count else { return call.resolve(board.string.map { ["data": $0] } ?? [:]) }
+                copies[i].0.loadDataRepresentation(forTypeIdentifier: copies[i].1) { data, _ in
+                    DispatchQueue.main.async {
+                        // Jede FIT-Datei trägt ab dem neunten Byte ihre Kennung.
+                        if let data, data.count > 12, data.dropFirst(8).prefix(4) == Data(".FIT".utf8) { return call.resolve(["data": data.base64EncodedString()]) }
+                        next(i + 1)
+                    }
+                }
+            }
+            next(0)
         }
     }
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { FITNESS, POWER, subscribe, type FoundBike, type Reading } from "../bike/bike";
+import { BikeError, FITNESS, POWER, subscribe, type FoundBike, type Reading } from "../bike/bike";
 
 const fake = vi.hoisted(() => ({ connected: [] as { deviceId: string; name?: string }[], scan: null as null | ((r: object) => void), options: null as null | Record<string, unknown>, fail: {} as Record<string, string>, calls: [] as string[] }));
 vi.mock("@capacitor-community/bluetooth-le", () => ({ BleClient: {
@@ -11,6 +11,7 @@ vi.mock("@capacitor-community/bluetooth-le", () => ({ BleClient: {
   disconnect: async () => { fake.calls.push("disconnect"); },
   startNotifications: async (_: string, s: string) => { if (fake.fail[s]) throw new Error(fake.fail[s]); },
 } }));
+import { reason } from "../bike/trainer";
 import { pickBike } from "../bike/bike-native";
 
 const adv = (deviceId: string, name?: string, uuids: string[] = []) => fake.scan!({ device: { deviceId, name }, localName: name, uuids });
@@ -41,6 +42,7 @@ describe("Rad in der App", () => {
     expect(fake.calls).toContain("disconnect");
   });
 });
+it("erklärt eine veraltete Kopplung", () => expect(reason(new BikeError("verbinden", new Error("Peer removed pairing information")))).toContain("Dieses Gerät ignorieren"));
 describe("Beide Dienste", () => {
   const ride = new DataView(Uint8Array.of(0x44, 0, 0, 0, 0, 0, 200, 0).buffer), power = new DataView(Uint8Array.of(0, 0, 150, 0).buffer);
   const setup = async (missing: string[] = []) => {

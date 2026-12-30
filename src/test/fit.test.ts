@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { addFit, readFit, removeFit } from "../lib/fit";
+import { addFit, fitFromText, matchFit, readFit, removeFit } from "../lib/fit";
 import { DEFAULT_PROFILE, Minutes, type Workout } from "../lib/model";
 import { workoutStats } from "../lib/metrics";
 
@@ -34,4 +34,12 @@ it("versteht die kurze Zeitangabe und umgekehrte Bytefolge", () => {
   const body = [0x40, 0, 1, 0, 20, 2, 253, 4, 0x86, 7, 2, 0x84, /* Zeit 30 */ 0, 0, 0, 0, 30, 0, 200, /* andere Art nur mit Watt */ 0x41, 0, 1, 0, 20, 1, 7, 2, 0x84, 0x80 | 0x20 | 1, 1, 44];
   const f = readFit(Uint8Array.from([12, 16, 0, 0, body.length, 0, 0, 0, 0x2e, 0x46, 0x49, 0x54, ...body]).buffer);
   expect([f.end - f.start, f.ride.map((r) => r[1])]).toEqual([3, [200, 300]]);
+});
+it("liest den Text eines Kurzbefehls und findet die passende Aktivität", () => {
+  const lines = FILE.replace(/.{76}/g, "$&\r\n"), f = readFit(fitFromText(lines)!);
+  expect(f.distance).toBe(216);
+  expect([fitFromText(""), fitFromText("Hallo, wie geht es dir heute?"), fitFromText("https://example.com/fahrt.fit")]).toEqual([null, null, null]);
+  const near = { ...strap, id: "s-2", start: START + 30, end: START + 60 }, far = { ...strap, id: "s-3", start: START + 5000, end: START + 6000 };
+  expect(matchFit([far, near, strap], f)?.id).toBe("s-1");
+  expect(matchFit([far], f)).toBeNull();
 });

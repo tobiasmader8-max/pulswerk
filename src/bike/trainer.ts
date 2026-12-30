@@ -13,10 +13,12 @@ let state: Trainer = { phase: "aus", name: known()?.name ?? "", error: "", detai
 const listeners = new Set<() => void>(), set = (s: Partial<Trainer>) => { state = { ...state, ...s }; listeners.forEach((f) => f()); };
 export const useTrainer = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => state);
 
-function reason(e: unknown): string {
+export function reason(e: unknown): string {
   const text = e instanceof Error ? `${e.name} ${e.message}` : String(e);
   if (/aus$|not enabled|adapter/i.test(text)) return "Bluetooth ist aus. Schalte es ein und versuche es noch einmal.";
   if (/verboten|denied/i.test(text)) return "Bluetooth ist nicht erlaubt. Erlaube es in den iPhone-Einstellungen.";
+  // Das iPhone hat die Kopplung noch, das Rad nicht mehr. Lösen kann sie nur, wer das iPhone bedient.
+  if (/removed pairing|pairing information/i.test(text)) return "Das Rad hat die alte Kopplung vergessen, dein iPhone nicht. Öffne in den iPhone-Einstellungen Bluetooth, tippe beim Rad auf das i und dann auf „Dieses Gerät ignorieren“. Danach verbinde es hier neu.";
   if (e instanceof BikeError && e.stage === "suche") return "Kein Rad gefunden. Tritt ein paar Sekunden, damit es aufwacht, und schließ andere Apps und Geräte, die damit verbunden sind.";
   if (e instanceof BikeError && e.stage === "daten") return "Das Rad ist da, schickt aber keine Leistung. Zieh kurz seinen Stecker und versuche es noch einmal.";
   return "Das Rad ließ sich nicht verbinden. Tritt ein paar Sekunden, damit es aufwacht, und schließ andere Apps und Geräte, die damit verbunden sind.";

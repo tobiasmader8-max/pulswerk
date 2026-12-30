@@ -1,9 +1,9 @@
-import { ChevronLeft, FileUp, HeartPulse, MapPin, Pencil, Play, Plus } from "lucide-react";
+import { ChevronLeft, HeartPulse, MapPin, Pencil, Play, Plus } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { climb, legs, splits } from "../lib/geo";
 import { applyFilter, byWeek, itemsOf, NO_FILTER, slots, sportsOf, totals, type Filter, type Item, type Slot } from "../lib/activities";
 import { clock, dateShort, dayName, exact, hours, km, num, shortDay, span, speed, speedUnit, timer } from "../lib/format";
-import { addFit, FitError, readFit, removeFit } from "../lib/fit";
+import { removeFit } from "../lib/fit";
 import type { Cooldown } from "../lib/cooldown";
 import { pulseCurve, weekOf, zoneBounds, zoneOf, zoneRange, type Day, type WorkoutStats } from "../lib/metrics";
 import { dayKey, dayStart, shiftDay, type DayKey, type Profile, type Workout } from "../lib/model";
@@ -13,6 +13,7 @@ import { Confirm, Empty, primary, secondary, Section, SportIcon, Value } from ".
 import { TrackMap } from "../ui/map";
 import { RangeKey, Track, typical } from "../ui/sheet";
 import { readyText, restAfter } from "../lib/rest";
+import { FitImport } from "./fit";
 import { Zones } from "./strain";
 import { MuscleSection } from "./strength";
 
@@ -164,12 +165,6 @@ export function Detail({ reading, item, days, profile, back, remove, change }: {
   const attempt = (job: Promise<void>, text: string) => { setError(""); job.catch(() => setError(text)); };
   const curve = useMemo(() => pulseCurve(w, s.hr), [w, s]), pulseAt = (y: number | null, after: string) => ({ y, label: `nach ${after}${y === null ? "" : `, ${zoneName(zoneOf(y, zoneBounds(profile)))}`}` });
   const track = useMemo(() => legs(w.track, w.fit?.pauses ?? w.pauses), [w]), up = w.fit ? w.fit.ascent : climb(w.track), parts = sport.speed === "pace" ? splits(w.track, w.fit?.pauses ?? w.pauses) : [];
-  const load = async (file: File | undefined) => {
-    if (!file || !change) return;
-    setError("");
-    try { await change(addFit(w, readFit(await file.arrayBuffer()))); scrollTo({ top: 0 }); }
-    catch (e) { setError(e instanceof FitError ? e.message : "Die Datei ließ sich nicht hinzufügen. Versuche es gleich noch einmal."); }
-  };
   const fastest = Math.min(...parts.filter((p) => p.meters === 1000).map((p) => p.seconds)), slowest = Math.max(...parts.map((p) => p.seconds / p.meters));
   /** Frühere Aktivitäten derselben Sportart. */
   const same = [...days.values()].flatMap((d) => d.workouts.filter((x) => x.workout.start < w.start && nameOf(x.workout) === nameOf(w) && x.stats.source !== null)).slice(-30);
@@ -239,11 +234,7 @@ export function Detail({ reading, item, days, profile, back, remove, change }: {
       {change && (w.fit
         ? <div className="mt-10"><Confirm label="FIT-Datei entfernen" question="Strecke, Karte und Leistung aus der Datei wieder entfernen? Puls und Belastung bleiben." yes="Entfernen" run={() => attempt(change(removeFit(w)), "Die Datei ließ sich nicht entfernen. Versuche es gleich noch einmal.")} /></div>
         : (sport.gps || sport.speed) && (
-          <div className="mt-10">
-            {/* Ohne die allgemeine Angabe graut iOS Dateien mit unbekannter Endung aus. */}
-            <label className={`${secondary} w-full cursor-pointer focus-within:outline-2`}><FileUp className="size-4" aria-hidden />FIT-Datei hinzufügen<input type="file" accept=".fit,application/octet-stream" className="sr-only" onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ""; }} /></label>
-            <p className="mt-2 text-sm text-soft">Vom Radcomputer, zum Beispiel Wahoo ELEMNT. Strecke, Karte, Tempo und Leistung kommen dann aus der Datei, der Puls bleibt vom Strap.</p>
-          </div>
+          <FitImport workout={w} change={change} />
         ))}
       {change && added && <button type="button" className={`${secondary} mt-10 w-full`} onClick={() => setEditing(true)}><Pencil className="size-4" aria-hidden />Sportart, Beginn oder Dauer ändern</button>}
       {change && !added && (

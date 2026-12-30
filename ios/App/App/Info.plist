@@ -24,6 +24,44 @@
 	<string>Pulswerk verbindet sich mit deinem Helio Strap und liest deine Werte aus.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Pulswerk zeichnet damit Strecke und Tempo deiner Aktivitäten auf, auch bei gesperrtem iPhone. Die Daten bleiben auf dem iPhone.</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>FIT-Datei</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>de.pulswerk.fit</string>
+				<string>public.data</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>de.pulswerk.fit</string>
+			<key>UTTypeDescription</key>
+			<string>FIT-Datei</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>fit</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<false/>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>

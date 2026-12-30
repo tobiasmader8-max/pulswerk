@@ -81,7 +81,7 @@ export function Record({ rec, bpm, connected, profile, rest, tiles, setTiles, sc
     rad: <BikeState />, gps: <p className="text-sm text-bad">{GPS[rec.gps]}</p>, leer: note("Keine Kachel gewählt. Oben rechts fügst du welche hinzu."),
   };
   const blocks: Block[] = [
-    ...(noBike ? [{ id: "rad", wide: true, height: t.phase !== "aus" ? 64 : t.error ? 208 : 156 }] : []), ...(noGps ? [{ id: "gps", wide: true, height: 84 }] : []),
+    ...(noBike ? [{ id: "rad", wide: true, height: t.phase !== "aus" ? 64 : t.error ? 232 : 156 }] : []), ...(noGps ? [{ id: "gps", wide: true, height: 84 }] : []),
     ...list.map((id) => ({ id, wide: id in WIDE, height: WIDE[id] ?? 80 })).map((b) => (b.id === "puls" && !connected ? { ...b, height: b.height + 40 } : b)),
     ...(list.length ? [] : [{ id: "leer", wide: true, height: 64 }]),
   ];

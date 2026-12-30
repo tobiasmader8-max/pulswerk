@@ -6,7 +6,7 @@ import { itemsOf, NO_FILTER, recentSports } from "./lib/activities";
 import { newChat } from "./lib/coach";
 import { deleteWorkout, loadData, saveJournal, saveWeight, saveWorkout } from "./lib/db";
 import { demoData } from "./lib/demo";
-import { timer } from "./lib/format";
+import { clock, dateShort, timer } from "./lib/format";
 import { buildDays, restingOf, zoneBounds, type Day } from "./lib/metrics";
 import { dayKey, emptyData, type Data, type DayKey, type Journal } from "./lib/model";
 import { calm, go, goBack, replace, SHEET, useRoute, withoutMotion } from "./lib/nav";
@@ -16,6 +16,7 @@ import { switchReadings } from "./lib/readings";
 import { endSearch } from "./lib/search";
 import { sportOf, SPORTS } from "./lib/sports";
 import { latestWeight } from "./lib/weight";
+import { addFit, FitError, matchFit, readFit, type FitRide } from "./lib/fit";
 import { followRecording } from "./lib/live";
 import { send } from "./lib/bridge";
 import { syncAll } from "./lib/sync";
@@ -64,7 +65,7 @@ export function App() {
   const [profile, setProfile] = useState(loadProfile), [demo, setDemoState] = useState(() => { try { const on = localStorage.getItem(DEMO) === "1"; if (on) switchReadings(true); return on; } catch { return false; } });
   const [syncing, setSyncing] = useState<string | null>(null), [failed, setFailed] = useState<string[]>([]), [draft, setDraft] = useState<Draft | null>(null), [saveError, setSaveError] = useState(false);
   const [today, setToday] = useState(() => dayKey(Date.now() / 1000)), [day, setDay] = useState<DayKey>(today);
-  const [filter, setFilter] = useState(NO_FILTER);
+  const [filter, setFilter] = useState(NO_FILTER), [ride, setRide] = useState<FitRide | null>(null), [fitNote, setFitNote] = useState(""), [quiet, setQuiet] = useState(false);
   const [app, setAppState] = useState(loadApp), changeApp = (a: typeof app) => { saveApp(a); setAppState(a); };
   const [stand, setStand] = useState(loadStand), [note, setNote] = useState(""), [picking, setPicking] = useState<string | null>(null), [notes, setNotes] = useState<Record<DayKey, string[] | null>>({});
   const [hint, setHint] = useState(() => { try { return matchMedia("(pointer: coarse)").matches && !localStorage.getItem(HINT); } catch { return false; } });
@@ -157,7 +158,7 @@ export function App() {
     const ends: (() => void)[] = [];
     let gone = false;
     const keep = (end: () => void) => { if (gone) end(); else ends.push(end); };
-    void import("./native").then((n) => Promise.all([n.onRefresh(() => woken.current()).then(keep), n.onNoticeTap((to) => { setDay(dayKey(Date.now() / 1000)); go(to); }).then(keep)])).catch(() => {});
+    void import("./native").then((n) => Promise.all([n.onRefresh(() => woken.current()).then(keep), n.onNoticeTap((to) => { setDay(dayKey(Date.now() / 1000)); go(to); }).then(keep), n.onSharedFile((file) => { setQuiet(false); try { setRide(readFit(file)); setFitNote(""); } catch (e) { setRide(null); setFitNote(e instanceof FitError ? e.message : "Diese Datei ließ sich nicht lesen."); } }).then(keep)])).catch(() => {});
     return () => { gone = true; ends.forEach((end) => end()); };
   }, []);
   // Beim Öffnen und Neuladen. Der Schlüssel liegt erst nach der ersten Anmeldung vor.
@@ -196,6 +197,14 @@ export function App() {
   };
 
   const store = async (w: Parameters<typeof saveWorkout>[0]) => { await saveWorkout(w); await reload(); };
+  // Eine geteilte FIT-Datei kommt zur passenden Aktivität. Gibt es die noch nicht, wartet sie auf den nächsten Abruf.
+  const home = useMemo(() => (ride ? matchFit([...days.values()].flatMap((d) => d.workouts.map((x) => x.workout)).filter((w) => !w.id.startsWith("demo-")), ride) : null), [ride, days]), adding = useRef(false);
+  useEffect(() => {
+    if (!ride || !home || adding.current) return;
+    adding.current = true;
+    void saveWorkout(addFit(home, ride)).then(reload).then(() => { feel("erfolg"); setDay(dayKey(home.start)); go(`training/${home.id}`); }, () => setFitNote("Die Datei ließ sich nicht speichern. Teile sie gleich noch einmal.")).finally(() => { adding.current = false; setRide(null); });
+  }, [ride, home, reload]);
+  const fitText = fitNote || (ride && !home && data && !quiet ? `Zur Fahrt vom ${dateShort(dayKey(ride.start))}, ${clock(ride.start)} bis ${clock(ride.end)} Uhr, gibt es noch keine Aktivität. Ruf den Strap ab, dann kommt die Datei von selbst dazu. Pulswerk muss bis dahin offen bleiben.` : "");
   /** Eine unterbrochene Aktivität geht nicht verloren, wenn die nächste beginnt. */
   const begin = async (sport: string) => {
     if (draft) try { await saveWorkout(toWorkout(draft, draft.pausedSince ?? draft.saved)); setDraft(null); setSaveError(false); void reload(); } catch { setSaveError(true); return goBack(); }
@@ -311,6 +320,7 @@ export function App() {
         {name === "training" && shown && (item ? <Detail key={id} reading={<WorkoutReading item={item} days={days} data={shown} profile={profile} demo={demo} go={go} />} item={item} days={days} profile={profile} change={id.startsWith("demo-") ? undefined : store} back={back("aktivitaeten")} remove={id.startsWith("demo-") ? undefined : async () => { await deleteWorkout(id); back("aktivitaeten")(); await reload(); }} /> : <p className="mt-6 text-soft">Diese Aktivität gibt es nicht mehr.</p>)}
         {name === "mehr" && <More key={id ?? ""} weights={data?.weights ?? {}} page={id ?? ""} go={go} back={back("mehr")} charge={power} stand={stand} app={app} setApp={changeApp} days={days} strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={changeProfile} demo={demo} setDemo={setDemo} reload={reload} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
       </main>
+      {fitText && <Drawer title="FIT-Datei" close={() => { setFitNote(""); setQuiet(true); }}><p className="text-soft">{fitText}</p></Drawer>}
       {place.path === SHEET && !rec && <Drawer title="Was machst du?" close={back("")}><Start recent={recentSports(days, 4)} begin={(sport) => replace(`bereit/${sport}`)} /></Drawer>}
       {picking === path && dayView && <Drawer title="Tag wählen" close={() => setPicking(null)}><Calendar day={current.key} first={list[0]} today={today} days={days} pick={(d) => { setDay(d); setPicking(null); }} /></Drawer>}
       <div className="bar pointer-events-none fixed inset-x-0 bottom-0 z-10 bg-linear-to-t from-ground via-ground/85 to-transparent px-3 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">

@@ -1,5 +1,6 @@
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
+import { fitFromText } from "./lib/fit";
 import type { Live } from "./lib/live";
 import type { TrackPoint } from "./lib/model";
 import { SCHEDULED, type Notice } from "./lib/notices";
@@ -18,8 +19,11 @@ interface Plugin {
   bar(o: { items: { title: string; symbol: string }[]; selected: number; hidden: boolean; action: { symbol: string; label: string } }): Promise<{ glass: boolean }>;
   live(o: Live): Promise<void>;
   liveEnd(): Promise<void>;
+  /** Base64. Leer, wenn nichts geteilt wurde. */
+  takeFile(): Promise<{ data?: string }>;
+  pasteFile(): Promise<{ data?: string }>;
   awake(options: { on: boolean }): Promise<void>;
-  addListener(name: "gps" | "refresh", fn: () => void): Promise<PluginListenerHandle>;
+  addListener(name: "gps" | "refresh" | "file", fn: () => void): Promise<PluginListenerHandle>;
   addListener(name: "bar", fn: (e: { index: number }) => void): Promise<PluginListenerHandle>;
 }
 const plugin = registerPlugin<Plugin>("Pulswerk");
@@ -77,6 +81,15 @@ export const showLive = (l: Live) => plugin.live(l);
 /** Hält den Bildschirm an. Nach dem Neuladen der Oberfläche gilt wieder die Einstellung des iPhones. */
 export const keepAwake = (on: boolean) => plugin.awake({ on });
 export const endLive = () => plugin.liveEnd();
+
+export const pasteFit = async () => fitFromText((await plugin.pasteFile()).data ?? "");
+/** Dateien, die eine andere App mit Pulswerk geteilt hat, auch die, mit der die App gerade gestartet ist. */
+export async function onSharedFile(fn: (file: ArrayBuffer) => void): Promise<() => void> {
+  const take = async () => { const { data } = await plugin.takeFile(); if (data !== undefined) fn(fitFromText(data) ?? new ArrayBuffer(0)); };
+  const l = await plugin.addListener("file", () => void take());
+  await take();
+  return () => void l.remove();
+}
 
 export const mayNotify = async () => (await LocalNotifications.checkPermissions()).display === "granted";
 export const askNotify = async () => (await LocalNotifications.requestPermissions()).display === "granted";

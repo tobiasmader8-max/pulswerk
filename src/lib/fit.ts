@@ -98,10 +98,22 @@ export function readFit(file: ArrayBuffer): FitRide {
   return { start: first, end: last, active, pauses, track, ride, hr, distance: distance > 0 ? Math.round(distance) : null, ascent: ascent ?? climb(track) };
 }
 
+/** Ein Kurzbefehl legt die Datei als Base64-Text in die Zwischenablage. */
+export function fitFromText(text: string): ArrayBuffer | null {
+  const plain = text.replace(/^data:[^,]*,/, "").replace(/\s+/g, "");
+  if (plain.length < 20 || !/^[A-Za-z0-9+/]+={0,2}$/.test(plain)) return null;
+  try { return Uint8Array.from(atob(plain), (c) => c.charCodeAt(0)).buffer; } catch { return null; }
+}
+
+const together = (w: Workout, f: FitRide) => Math.min(w.end, f.end) - Math.max(w.start, f.start);
+const belongs = (w: Workout, f: FitRide) => together(w, f) >= Math.min(w.end - w.start, f.end - f.start) / 2;
+/** Zu welcher Aktivität eine geteilte Datei gehört. */
+export const matchFit = (list: Workout[], f: FitRide): Workout | null =>
+  list.filter((w) => belongs(w, f)).sort((a, b) => together(b, f) - together(a, f))[0] ?? null;
+
 /** Der Puls bleibt, wie der Strap ihn gemessen hat. Strecke, Karte, Tempo und Leistung kommen aus der Datei. */
 export function addFit(w: Workout, f: FitRide): Workout {
-  const together = Math.min(w.end, f.end) - Math.max(w.start, f.start);
-  if (together < Math.min(w.end - w.start, f.end - f.start) / 2) throw new FitError(`Die Datei passt nicht zu dieser Aktivität. Sie ist vom ${dateShort(dayKey(f.start))}, ${clock(f.start)} bis ${clock(f.end)} Uhr.`);
+  if (!belongs(w, f)) throw new FitError(`Die Datei passt nicht zu dieser Aktivität. Sie ist vom ${dateShort(dayKey(f.start))}, ${clock(f.start)} bis ${clock(f.end)} Uhr.`);
   const base = w.fit ? removeFit(w) : w, bike = w.sport === "bike" || w.sport === "spin", { track, distance, ride, hr } = base;
   return {
     ...base, track: f.track.length > 1 ? f.track : track, distance: f.distance ?? distance, ...(bike && f.ride.length ? { ride: f.ride } : {}), hr: hr.length ? hr : f.hr,
