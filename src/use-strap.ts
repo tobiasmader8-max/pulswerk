@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorDetail, errorText } from "./errors";
 import { chooseStrap, recallStrap, rememberStrap } from "./platform";
-import { DisconnectedError, liveHeartRate, readBattery, type Chosen, type StrapRadio } from "./strap/ble";
+import { DisconnectedError, liveHeartRate, RadioError, readBattery, type Chosen, type StrapRadio } from "./strap/ble";
 import { History, HistoryType, lastNight, nightHrv, parseHrv, parseSleep, type Night } from "./strap/history";
 import { AuthError, Session } from "./strap/session";
 
@@ -173,7 +173,8 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
       setError(errorText(e));
       setPhase("off");
       // Status 5: Auf dem Strap läuft gerade ein Training. Der Schlüssel stimmt also.
-      if (known && e instanceof AuthError && e.status === 5 && insists.current()) retry();
+      if (e instanceof RadioError && e.reason === "neu wählen") { again.current = null; setNeedsTap(true); }
+      else if (known && e instanceof AuthError && e.status === 5 && insists.current()) retry();
       else if (e instanceof AuthError) { again.current = null; if (e.status === 5) setNeedsTap(true); else setRejected(true); } else if (known) retry(); else setNeedsTap(true);
     }
   }, [loadNight, retry, startPulse, step, write]);

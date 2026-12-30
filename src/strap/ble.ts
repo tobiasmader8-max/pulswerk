@@ -29,7 +29,7 @@ export class DisconnectedError extends Error {
   constructor() { super("Verbindung getrennt"); }
 }
 export class RadioError extends Error {
-  constructor(public readonly reason: "aus" | "verboten" | "fehlt" | "nichts gefunden" | "abgebrochen") { super(`Bluetooth: ${reason}`); }
+  constructor(public readonly reason: "aus" | "verboten" | "fehlt" | "nichts gefunden" | "abgebrochen" | "neu wählen") { super(`Bluetooth: ${reason}`); }
 }
 
 type Properties = Partial<Record<"read" | "write" | "writeWithoutResponse" | "notify" | "indicate", boolean>>;

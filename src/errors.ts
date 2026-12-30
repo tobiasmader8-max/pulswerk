@@ -9,6 +9,7 @@ const RADIO: Record<RadioError["reason"], string> = {
   fehlt: "Dieses Gerät hat kein Bluetooth.",
   "nichts gefunden": "Kein Strap gefunden. Beende Zepp ganz, halte den Strap ans iPhone und versuche es noch einmal.",
   abgebrochen: "Kein Strap ausgewählt.",
+  "neu wählen": "Dieser Browser verbindet nicht von selbst. Tippe auf Verbinden und wähle den Strap aus.",
 };
 
 /** Was schiefging und was jetzt hilft. */

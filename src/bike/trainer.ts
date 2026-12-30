@@ -24,7 +24,7 @@ export function reason(e: unknown): string {
   return "Das Rad ließ sich nicht verbinden. Tritt ein paar Sekunden, damit es aufwacht, und schließ andere Apps und Geräte, die damit verbunden sind.";
 }
 const detailOf = (e: unknown) => (e instanceof BikeError ? `${e.stage}: ${e.detail}` : e instanceof Error ? e.message || e.name : String(e));
-const noted = (e: unknown) => [...state.log.slice(-49), `${new Date().toTimeString().slice(0, 8)} Rad, ${detailOf(e)}`];
+const line = (text: string) => [...state.log.slice(-49), `${new Date().toTimeString().slice(0, 8)} Rad, ${text}`], noted = (e: unknown) => line(detailOf(e));
 let choose: ((id: string | null) => void) | null = null;
 export const chooseBike = (id: string | null) => choose?.(id);
 
@@ -33,7 +33,7 @@ async function join(bike: ChosenBike, mine: number): Promise<void> {
   const next = await bike.open(take, () => { if (mine === round) { link = null; set({ phase: "weg", now: null }); void again(bike, mine); } });
   if (mine !== round) return next.close();
   link = next;
-  set({ phase: "an", error: "" });
+  set({ phase: "an", error: "", log: line("verbunden") });
 }
 /** Verbindet nach einem Abbruch weiter, bis das Rad freigegeben wird. */
 async function again(bike: ChosenBike, mine: number) {
@@ -54,7 +54,7 @@ export async function connectTrainer() {
   try {
     const bike = await (await radio()).pickBike(show);
     if (mine !== round) return;
-    set({ name: bike.name, found: null });
+    set({ name: bike.name, found: null, log: line("ausgewählt") });
     await join(bike, mine);
     try { localStorage.setItem(PLACE, JSON.stringify({ id: bike.id, name: bike.name })); } catch { /* gilt nur jetzt */ }
   } catch (e) {

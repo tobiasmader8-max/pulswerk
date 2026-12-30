@@ -1,13 +1,19 @@
-import { channel, CHANNELS, describeChannel, DisconnectedError, FIRMWARE, HEART, INFO, MAIN, NAMES, parsePulse, parseText, PULSE, type Chosen, type StrapRadio } from "./ble";
+import { channel, CHANNELS, describeChannel, DisconnectedError, FIRMWARE, HEART, INFO, MAIN, NAMES, parsePulse, parseText, PULSE, RadioError, type Chosen, type StrapRadio } from "./ble";
 import { Emitter } from "./emitter";
 import type { Log } from "./session";
+
+/** Der zuletzt angetippte Strap, bis die Seite neu lädt. */
+let picked: BluetoothDevice | null = null;
+/** Bluefy nennt gemerkte Geräte, weist das Verbinden mit ihnen aber mit einer bloßen Zahl ab. Dann hilft nur die Auswahl. */
+const USELESS = "pulswerk.gemerkt-geht-nicht";
+const bareNumber = (e: unknown) => /^\d+$/.test(String(e));
 
 /** Muss direkt aus einem Fingertipp kommen, sonst verweigert der Browser die Auswahl. */
 export async function chooseInBrowser(all: boolean): Promise<Chosen> {
   const optionalServices = [MAIN, HEART, INFO];
-  const device = await navigator.bluetooth.requestDevice(
+  picked = await navigator.bluetooth.requestDevice(
     all ? { acceptAllDevices: true, optionalServices } : { filters: NAMES.map((namePrefix) => ({ namePrefix })), optionalServices });
-  return chosen(device);
+  return chosen(picked);
 }
 const chosen = (device: BluetoothDevice): Chosen => ({ id: device.id, open: (log, onLost) => WebLink.open(device, log, onLost) });
 
@@ -16,11 +22,21 @@ const chosen = (device: BluetoothDevice): Chosen => ({ id: device.id, open: (log
  * darum zählt sonst der Name. Der Text sagt fürs Protokoll, woran es lag.
  */
 export async function recallInBrowser(id: string | null): Promise<Chosen | string> {
+  if (picked && picked.id === id) return chosen(picked);
+  if (localStorage.getItem(USELESS)) return "Dieser Browser verbindet gemerkte Geräte nicht";
   if (typeof navigator.bluetooth?.getDevices !== "function") return "Dieser Browser merkt sich keine Geräte";
   const list = await withTimeout(navigator.bluetooth.getDevices(), 5_000, "Gemerkte Geräte");
   const device = list.find((d) => d.id === id) ?? list.find((d) => NAMES.some((n) => d.name?.startsWith(n)));
-  return device ? chosen(device) : `Kein gemerkter Strap, ${list.length} andere Geräte`;
+  return device ? remembered(device) : `Kein gemerkter Strap, ${list.length} andere Geräte`;
 }
+
+const remembered = (device: BluetoothDevice): Chosen => ({ id: device.id, open: async (log, onLost) => {
+  try { return await WebLink.open(device, log, onLost); } catch (e) {
+    if (!bareNumber(e)) throw e;
+    localStorage.setItem(USELESS, "1");
+    throw new RadioError("neu wählen");
+  }
+} });
 
 const withTimeout = <T,>(p: Promise<T>, ms: number, what: string) => {
   let timer: ReturnType<typeof setTimeout>;
