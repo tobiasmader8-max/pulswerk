@@ -41,6 +41,8 @@ export type Workout = {
   effort?: number;
   /** VO₂max in ml/kg/min, die der Strap zu dieser Aktivität nennt. */
   vo2max?: number;
+  /** Strecke, Karte und Leistung stammen aus der FIT-Datei eines Radcomputers. Er lief nicht genau gleich lang, darum gelten für sie seine Zeiten. */
+  fit?: { start: number; end: number; /** Sekunden ohne Pausen. */ active: number; pauses: [number, number][]; ascent: number | null; /** Was vorher da war, zum Entfernen. */ before: Pick<Workout, "track" | "distance" | "ride"> & { hr?: Workout["hr"] } };
   /** Nur bei Aktivitäten vom Strap: seine eigene Messung. */
   strap?: { active: number | null; kcal: number | null; zones?: StrapZones };
 };

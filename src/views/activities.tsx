@@ -1,8 +1,9 @@
-import { ChevronLeft, HeartPulse, MapPin, Pencil, Play, Plus } from "lucide-react";
+import { ChevronLeft, FileUp, HeartPulse, MapPin, Pencil, Play, Plus } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { climb, legs, splits } from "../lib/geo";
 import { applyFilter, byWeek, itemsOf, NO_FILTER, slots, sportsOf, totals, type Filter, type Item, type Slot } from "../lib/activities";
 import { clock, dateShort, dayName, exact, hours, km, num, shortDay, span, speed, speedUnit, timer } from "../lib/format";
+import { addFit, FitError, readFit, removeFit } from "../lib/fit";
 import type { Cooldown } from "../lib/cooldown";
 import { pulseCurve, weekOf, zoneBounds, zoneOf, zoneRange, type Day, type WorkoutStats } from "../lib/metrics";
 import { dayKey, dayStart, shiftDay, type DayKey, type Profile, type Workout } from "../lib/model";
@@ -162,13 +163,20 @@ export function Detail({ reading, item, days, profile, back, remove, change }: {
   const { workout: w, stats: s } = item, sport = sportOf(w.sport), added = w.id.startsWith("m-"), [editing, setEditing] = useState(false), [error, setError] = useState("");
   const attempt = (job: Promise<void>, text: string) => { setError(""); job.catch(() => setError(text)); };
   const curve = useMemo(() => pulseCurve(w, s.hr), [w, s]), pulseAt = (y: number | null, after: string) => ({ y, label: `nach ${after}${y === null ? "" : `, ${zoneName(zoneOf(y, zoneBounds(profile)))}`}` });
-  const track = useMemo(() => legs(w.track, w.pauses), [w]), up = climb(w.track), parts = sport.speed === "pace" ? splits(w.track, w.pauses) : [];
+  const track = useMemo(() => legs(w.track, w.fit?.pauses ?? w.pauses), [w]), up = w.fit ? w.fit.ascent : climb(w.track), parts = sport.speed === "pace" ? splits(w.track, w.fit?.pauses ?? w.pauses) : [];
+  const load = async (file: File | undefined) => {
+    if (!file || !change) return;
+    setError("");
+    try { await change(addFit(w, readFit(await file.arrayBuffer()))); scrollTo({ top: 0 }); }
+    catch (e) { setError(e instanceof FitError ? e.message : "Die Datei ließ sich nicht hinzufügen. Versuche es gleich noch einmal."); }
+  };
   const fastest = Math.min(...parts.filter((p) => p.meters === 1000).map((p) => p.seconds)), slowest = Math.max(...parts.map((p) => p.seconds / p.meters));
   /** Frühere Aktivitäten derselben Sportart. */
   const same = [...days.values()].flatMap((d) => d.workouts.filter((x) => x.workout.start < w.start && nameOf(x.workout) === nameOf(w) && x.stats.source !== null)).slice(-30);
   const facts: [string, string, string?][] = [["Dauer", ...(/^(.*) (min|h)$/.exec(span(s.active / 60))!.slice(1) as [string, string])]];
+  if (w.fit) facts.push(["Fahrzeit", timer(Math.round(w.fit.active)), w.fit.active >= 3600 ? "h" : "min"]);
   if (w.distance) facts.push(["Strecke", km(w.distance), "km"]);
-  if (w.distance && sport.speed) facts.push([sport.speed === "pace" ? "Tempo" : "Schnitt", speed(w.distance, s.active, sport.speed), speedUnit(sport.speed)]);
+  if (w.distance && sport.speed) facts.push([sport.speed === "pace" ? "Tempo" : "Schnitt", speed(w.distance, s.moving, sport.speed), speedUnit(sport.speed)]);
   facts.push(["Puls im Schnitt", s.average === null ? "–" : String(s.average), "bpm"], ["Höchster Puls", s.peak === null ? "–" : String(s.peak), "bpm"]);
   if (s.ride?.average != null) facts.push(["Leistung im Schnitt", num(s.ride.average), "Watt"], ["Höchste Leistung", num(s.ride.peak!), "Watt"]);
   if (s.ride?.cadence) facts.push(["Trittfrequenz", num(s.ride.cadence), "U/min"]);
@@ -186,7 +194,7 @@ export function Detail({ reading, item, days, profile, back, remove, change }: {
     <>
       <Back onClick={back} />
       <div className="mt-2 flex items-start justify-between gap-4">
-        <div><h1 className="text-2xl font-medium">{nameOf(w)}</h1><p className="text-soft tabular-nums">{dayName(dayKey(w.start))}, {clock(w.start)} bis {clock(w.end)}</p>{w.strap && <p className="text-sm text-soft">Vom Strap aufgezeichnet</p>}</div>
+        <div><h1 className="text-2xl font-medium">{nameOf(w)}</h1><p className="text-soft tabular-nums">{dayName(dayKey(w.start))}, {clock(w.start)} bis {clock(w.end)}</p>{w.strap && <p className="text-sm text-soft">Vom Strap aufgezeichnet</p>}{w.fit && <p className="text-sm text-soft">Mit FIT-Datei vom Radcomputer</p>}</div>
         <div className="text-right"><p className="figure text-4xl leading-none text-strain">{s.strain === null ? "–" : num(s.strain, 1)}</p><p className="mt-1 text-sm text-soft">Belastung</p></div>
       </div>
       {track.length > 0 && <TrackMap legs={track} />}
@@ -198,7 +206,7 @@ export function Detail({ reading, item, days, profile, back, remove, change }: {
       <Section title="Pulsverlauf">
         {s.source === null ? <Empty>Für diese Zeit liegt kein Puls vor. Rufst du den Strap innerhalb von etwa 43 Stunden ab, wird er ergänzt.</Empty> : (
           <>
-            <LineChart label="Puls während der Aktivität" height={220} points={curve.values.map((y, i) => pulseAt(y, curve.step === 60 ? `${i} min` : `${timer(i * curve.step)} min`))} table={s.hr.map((y, i) => pulseAt(y, `${i} min`))} color="var(--color-strain)" scale={zoneSteps(zoneBounds(profile))} format={(v) => `${num(v)} bpm`} idle={s.source === "live" ? `Alle ${curve.step} Sekunden ein Punkt, ${w.strap ? "vom Strap jede Sekunde gemessen" : "live mitgeschrieben"}` : "Aus den Minutenwerten des Straps ergänzt"}
+            <LineChart label="Puls während der Aktivität" height={220} points={curve.values.map((y, i) => pulseAt(y, curve.step === 60 ? `${i} min` : `${timer(i * curve.step)} min`))} table={s.hr.map((y, i) => pulseAt(y, `${i} min`))} color="var(--color-strain)" scale={zoneSteps(zoneBounds(profile))} format={(v) => `${num(v)} bpm`} idle={s.source === "live" ? `Alle ${curve.step} Sekunden ein Punkt, ${w.fit?.before.hr ? "vom Radcomputer gemessen" : w.strap ? "vom Strap jede Sekunde gemessen" : "live mitgeschrieben"}` : "Aus den Minutenwerten des Straps ergänzt"}
               ticks={[0, 0.5, 1].map((p) => { const at = Math.round(p * (curve.values.length - 1)); return { at, text: `${Math.round((at * curve.step) / 60)} min` }; })} />
             <h3 className="mt-5 text-sm caps">Zeit in Pulszonen</h3>
             <div className="mt-1"><Zones zones={s.zones} usual={same.map((x) => x.stats.zones)} profile={profile} /></div>
@@ -228,6 +236,15 @@ export function Detail({ reading, item, days, profile, back, remove, change }: {
           <p className="mt-3 text-sm text-soft">Minuten pro Kilometer, der schnellste ist hervorgehoben.</p>
         </Section>
       )}
+      {change && (w.fit
+        ? <div className="mt-10"><Confirm label="FIT-Datei entfernen" question="Strecke, Karte und Leistung aus der Datei wieder entfernen? Puls und Belastung bleiben." yes="Entfernen" run={() => attempt(change(removeFit(w)), "Die Datei ließ sich nicht entfernen. Versuche es gleich noch einmal.")} /></div>
+        : (sport.gps || sport.speed) && (
+          <div className="mt-10">
+            {/* Ohne die allgemeine Angabe graut iOS Dateien mit unbekannter Endung aus. */}
+            <label className={`${secondary} w-full cursor-pointer focus-within:outline-2`}><FileUp className="size-4" aria-hidden />FIT-Datei hinzufügen<input type="file" accept=".fit,application/octet-stream" className="sr-only" onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ""; }} /></label>
+            <p className="mt-2 text-sm text-soft">Vom Radcomputer, zum Beispiel Wahoo ELEMNT. Strecke, Karte, Tempo und Leistung kommen dann aus der Datei, der Puls bleibt vom Strap.</p>
+          </div>
+        ))}
       {change && added && <button type="button" className={`${secondary} mt-10 w-full`} onClick={() => setEditing(true)}><Pencil className="size-4" aria-hidden />Sportart, Beginn oder Dauer ändern</button>}
       {change && !added && (
         <label className="mt-10 block">Sportart ändern

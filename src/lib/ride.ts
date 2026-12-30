@@ -35,4 +35,6 @@ export function rideStats(w: Pick<Workout, "ride" | "pauses" | "start" | "end">)
     kcal: ridden ? Math.round(joule / 4184 / 0.24) : null, watts: sum.map((s, i) => (time[i] ? s / time[i] : null)),
   };
 }
+type Fit = NonNullable<Workout["fit"]>;
+export const validFit = (f: Fit) => !!f && [f.start, f.end, f.active].every(Number.isFinite) && Array.isArray(f.pauses) && Array.isArray(f.before?.track) && (f.before.ride === undefined || validRide(f.before.ride)) && (f.before.hr === undefined || Array.isArray(f.before.hr));
 export const validRide = (r: unknown): r is RideSample[] => Array.isArray(r) && r.every((s) => Array.isArray(s) && s.length === 4 && Number.isFinite(s[0]) && s.slice(1).every((x) => x === null || (Number.isFinite(x) && x >= 0 && x < 5000)));
