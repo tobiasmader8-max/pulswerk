@@ -75,6 +75,9 @@ export function Table({ rows }: { rows: { key: string; label: string; text: stri
 }
 export const Readout = ({ children }: { children: ReactNode }) => <p className="mb-1 min-h-6 text-sm text-soft tabular-nums" aria-live="polite">{children}</p>;
 
+/** Der auslaufende Verlauf unter jeder Linie, überall gleich. */
+export const Fade = ({ id, from, to }: { id: string; from: number; to: number }) => <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={from} y2={to}><stop offset="0" stopColor="var(--color-curve)" stopOpacity={0.2} /><stop offset="1" stopColor="var(--color-curve)" stopOpacity={0} /></linearGradient>;
+
 export type Point = { label: string; y: number | null };
 /** Verlaufslinie. `marks` hebt Zeiträume hervor, `ticks` beschriftet die Zeitachse. */
 export function LineChart({ points, color, height = 170, label, format, axis = short(format), idle, ticks, marks = [], dots = false, low, high, usual, scale, bridge, table = points, band }: Common & {
@@ -87,15 +90,19 @@ export function LineChart({ points, color, height = 170, label, format, axis = s
   const min = low ?? lowest - pad, max = high ?? highest + pad;
   const h = height - TOP - BOTTOM, slot = plot / points.length;
   const x = (i: number) => (i + 0.5) * slot, y = (v: number) => TOP + h - ((v - min) / (max - min)) * h;
-  let d = "", holes = "", last = -1;
+  let d = "", holes = "", area = "", first = -1, last = -1;
+  const close = () => { if (last > first) area += `V${TOP + h}H${x(first).toFixed(1)}Z`; };
   points.forEach((p, i) => {
     if (p.y === null) return;
     const here = `${x(i).toFixed(1)} ${y(p.y).toFixed(1)}`, joined = last >= 0 && i - last - 1 <= (bridge ?? 0);
     // `h0` macht auch eine einzelne Messung als Punkt sichtbar.
+    if (!joined) { close(); first = i; }
+    area += joined ? `L${here}` : `M${here}`;
     d += joined ? `L${here}` : `M${here}h0`;
     if (last >= 0 && !joined && bridge !== undefined) holes += `M${x(last).toFixed(1)} ${y(points[last].y!).toFixed(1)}L${here}`;
     last = i;
   });
+  close();
   const chosen = at === null ? null : points[at];
   return (
     <div>
@@ -103,12 +110,13 @@ export function LineChart({ points, color, height = 170, label, format, axis = s
       <div ref={ref}>
         {width > 0 && (
           <svg width={width} height={height} role="img" aria-label={summary(label, ys, format)} {...touch}>
-            {scale && <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={y(min)} y2={y(max)}>{scale.map(([v, c], i) => <stop key={i} offset={(v - min) / (max - min)} stopColor={c} />)}</linearGradient></defs>}
+            <defs><Fade id={`${id}-f`} from={y(highest)} to={TOP + h} />{scale && <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={y(min)} y2={y(max)}>{scale.map(([v, c], i) => <stop key={i} offset={(v - min) / (max - min)} stopColor={c} />)}</linearGradient>}</defs>
             {band && <rect x={0} width={plot} y={y(Math.min(max, band[1]))} height={Math.max(0, y(Math.max(min, band[0])) - y(Math.min(max, band[1])))} fill="var(--color-raised)" />}
             {marks.map((m) => <rect key={m.from} x={m.from * slot} width={Math.max(2, (m.to - m.from) * slot)} y={TOP} height={h} fill="var(--color-raised)" rx={3} />)}
             {niceTicks(min, max).map((v) => <g key={v}><line x1={0} x2={plot} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={width} y={y(v) + 4} textAnchor="end" className="fill-soft text-xs tabular-nums">{axis(v)}</text></g>)}
             {usual !== undefined && <line x1={0} x2={plot} y1={y(usual)} y2={y(usual)} stroke="var(--color-soft)" strokeWidth={1.5} strokeDasharray="6 4" />}
             {ticks.map((t) => <text key={t.at} x={x(t.at) < 20 ? 0 : Math.min(plot, x(t.at))} y={height - 4} textAnchor={x(t.at) < 20 ? "start" : x(t.at) > plot - 20 ? "end" : "middle"} className="fill-soft text-xs tabular-nums">{t.text}</text>)}
+            <path d={area} fill={`url(#${id}-f)`} />
             {holes && <path d={holes} fill="none" stroke={scale ? `url(#${id})` : color} strokeWidth={1.5} strokeDasharray="3 5" opacity={0.6} />}
             <path d={d} fill="none" stroke={scale ? `url(#${id})` : color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
             {dots && ys.length <= 14 && points.map((p, i) => p.y !== null && <circle key={i} cx={x(i)} cy={y(p.y)} r={4} fill={color} stroke="var(--color-ground)" strokeWidth={2} />)}
@@ -234,11 +242,11 @@ export function SignalChart({ from, to, points, scale, color, label, idle, forma
       <div ref={ref}>
         {width > 0 && (
           <svg width={width} height={height} role="img" aria-label={summary(label, values, format)} {...touch}>
-            <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={color} stopOpacity={0.32} /><stop offset="1" stopColor={color} stopOpacity={0} /></linearGradient>
+            <defs><Fade id={id} from={y(most)} to={top + h} />
               {colors && <linearGradient id={`${id}-s`} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={top + h} y2={top}>{colors.map(([v, c], i) => <stop key={i} offset={Math.max(0, Math.min(1, (v - min) / (max - min)))} stopColor={c} />)}</linearGradient>}</defs>
             {asleep && <>
               {ticks.map((t) => <line key={t} x1={left} x2={width} y1={y(t)} y2={y(t)} stroke="var(--color-line)" />)}
-              <rect x={x(asleep[0])} width={x(asleep[1]) - x(asleep[0])} y={top} height={h} fill={color} opacity={0.12} /><line x1={x(asleep[0])} x2={x(asleep[1])} y1={top} y2={top} stroke={color} strokeWidth={2} />
+              <rect x={x(asleep[0])} width={x(asleep[1]) - x(asleep[0])} y={top} height={h} fill={color} opacity={0.07} /><line x1={x(asleep[0])} x2={x(asleep[1])} y1={top} y2={top} stroke={color} strokeWidth={2} />
               <path transform={`translate(${(x(asleep[0]) + x(asleep[1])) / 2 - 9} 6)`} d="M18 11.2A8.5 8.5 0 1 1 7.6 1a7 7 0 0 0 10.4 10.2z" fill="#fff" />
               <text x={left} y={height - 5} className="fill-soft text-sm tabular-nums">{clock(from)}</text>
               {Array.from({ length: Math.ceil((to - from) / 3600) }, (_, i) => (Math.ceil(from / 3600) + i) * 3600).filter((t) => t < to && new Date(t * 1000).getHours() % 3 === 0 && x(t) > left + 60 && x(t) < width - 62).map((t) => <g key={t}><line x1={x(t)} x2={x(t)} y1={top} y2={top + h} stroke="var(--color-line)" /><text x={x(t)} y={height - 5} textAnchor="middle" className="fill-soft text-sm tabular-nums">{clock(t)}</text></g>)}
@@ -246,7 +254,7 @@ export function SignalChart({ from, to, points, scale, color, label, idle, forma
             {ticks.map((t) => <text key={t} x={26} y={y(t) + 5} textAnchor="end" className="figure fill-soft text-sm">{t.toLocaleString("de-DE", asleep && { minimumFractionDigits: 1 })}</text>)}
             {spans.map((s) => <rect key={s.start} x={x(s.start)} width={Math.max(1.5, x(s.end) - x(s.start))} y={top} height={h} fill={s.color} opacity={0.16} />)}
             {band && <rect x={left} width={plot} y={y(band[1])} height={Math.max(0, y(band[0]) - y(band[1]))} fill={chosen?.color ?? color} opacity={0.16} />}
-            {!asleep && <path d={line((t) => t >= a && t <= b, true)} fill={`url(#${id})`} />}
+            <path d={line((t) => t >= a && t <= b, true)} fill={`url(#${id})`} />
             <g fill="none" stroke={colors ? `url(#${id}-s)` : color} strokeWidth={1.5} strokeLinejoin="round"><path d={line((t) => t <= a)} opacity={0.4} /><path d={line((t) => t >= b)} opacity={0.4} /><path d={line((t) => t >= a && t <= b)} opacity={chosen ? 0.45 : 1} /></g>
             {chosen && <path d={line(chosen.match)} fill="none" stroke={chosen.color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />}
             {edges.map(({ time: t, text }, i) => <g key={t}><line x1={x(t)} x2={x(t)} y1={top} y2={top + h} stroke="#fff" strokeOpacity={0.8} strokeWidth={1.5} strokeDasharray="5 4" /><circle cx={x(t)} cy={top + h} r={4} fill="#fff" />{text && <text x={x(t) + (i || asleep ? 4 : -4)} y={height - 4} textAnchor={i || asleep ? "end" : "start"} className="figure fill-ink text-base">{text}</text>}</g>)}

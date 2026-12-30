@@ -56,7 +56,7 @@ export function WeightView({ weights, today, known, demo, save, back }: { weight
       {last && <Card className="mt-3">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2"><h2 className="text-sm caps">Verlauf</h2>
           <div className="flex rounded-lg bg-ground p-0.5 text-sm">{([[30, "30 Tage"], [90, "90 Tage"], [0, "Alles"]] as const).map(([n, name]) => <button key={n} type="button" aria-pressed={span === n} onClick={() => setSpan(n)} className={`min-h-11 rounded-md px-3 max-[350px]:px-2 ${span === n ? "bg-raised font-semibold" : "text-soft"}`}>{name}</button>)}</div></div>
-        {seen.length ? <LineChart key={span} label="Gewicht" points={points} color="var(--color-gut)" dots bridge={count} format={(v) => `${num(v, 1)} kg`} idle={seen.length > 1 ? `${signed(seen.at(-1)! - seen[0])} kg in diesem Zeitraum` : "Ein Eintrag in diesem Zeitraum"} ticks={[0, 0.5, 1].map((s) => { const at = Math.round(s * (count - 1)); return { at, text: dateShort(points[at].key) }; })} /> : <Empty>In diesem Zeitraum gibt es keinen Eintrag.</Empty>}
+        {seen.length ? <LineChart key={span} label="Gewicht" points={points} color="var(--color-curve)" dots bridge={count} format={(v) => `${num(v, 1)} kg`} idle={seen.length > 1 ? `${signed(seen.at(-1)! - seen[0])} kg in diesem Zeitraum` : "Ein Eintrag in diesem Zeitraum"} ticks={[0, 0.5, 1].map((s) => { const at = Math.round(s * (count - 1)); return { at, text: dateShort(points[at].key) }; })} /> : <Empty>In diesem Zeitraum gibt es keinen Eintrag.</Empty>}
       </Card>}
 
       {last && <Section title="Letzte Einträge"><ul className="divide-y divide-line rounded-2xl bg-panel px-4">

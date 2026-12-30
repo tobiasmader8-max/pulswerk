@@ -1,4 +1,4 @@
-import { ChevronRight, Info } from "lucide-react";
+import { ArrowRight, ChevronRight, Info } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Day, Vital } from "../lib/metrics";
 import { Arrow, Ring, Value } from "./parts";
@@ -96,3 +96,12 @@ export function Line({ name, mark, day, past, pick, format, good, least, onClick
   );
   return <li>{onClick ? <button type="button" className={`${row} active:opacity-80`} onClick={onClick}>{inner}<ChevronRight className="-ml-1 size-5 shrink-0 text-soft" aria-hidden /></button> : <div className={row}>{inner}</div>}</li>;
 }
+
+/** Einordnung des Coachs: oben, was heute zu tun ist, darunter der Grund. Zahlen in Klammern stehen hervorgehoben. */
+export const CoachCard = ({ title, text, ask }: { title: string; text: string; ask: () => void }) => (
+  <section className="mt-3 rounded-2xl border border-sleep/70 bg-panel p-4" aria-label="Einordnung">
+    <p className="text-xl leading-snug font-semibold text-balance">{title}</p>
+    <p className="mt-2 text-pretty text-soft">{text.split(/(\([^)]*\))/).map((t, i) => (i % 2 ? <b key={i} className="font-semibold text-ink">{t}</b> : t))}</p>
+    <button type="button" className="mt-1 -mb-2 flex min-h-11 items-center gap-2 text-sm caps text-sleep" onClick={ask}>Mit dem Coach besprechen<ArrowRight className="size-5" aria-hidden /></button>
+  </section>
+);

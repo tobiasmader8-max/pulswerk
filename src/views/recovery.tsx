@@ -1,4 +1,3 @@
-import { ArrowRight } from "lucide-react";
 import { verdict } from "../lib/verdict";
 import { InfluenceCard, YesterdayCard } from "./habits";
 import { useMemo, useState } from "react";
@@ -9,7 +8,7 @@ import { adviceFor } from "../lib/rest";
 import { smooth } from "../lib/smooth";
 import { pulseScale, SignalChart, type Signal } from "../ui/charts";
 import { BAND_COLOR, Empty } from "../ui/parts";
-import { Hero, Lane, Lanes, Line, Lines, NORMAL, Sheet, vitalLook, vitalShare } from "../ui/sheet";
+import { CoachCard, Hero, Lane, Lanes, Line, Lines, NORMAL, Sheet, vitalLook, vitalShare } from "../ui/sheet";
 import { average } from "../ui/trend";
 import { KeyRows, WeekTrends } from "./marks";
 import { before, METRICS, vitalsOf } from "./home";
@@ -36,15 +35,14 @@ export function RecoveryView({ day, days, data, today, go, ask }: { /** Öffnet 
   const chart = () => {
     const { night } = s!, from = night.start - 1800, to = night.end + 1800, points = smooth(signal(chosen, data, from, to)), m = METRICS[chosen], usual = average(past.map(m.pick));
     if (points.length < 2) return <p className="grid min-h-32 place-content-center text-center text-soft">Zu dieser Nacht gibt es hier keinen Verlauf.</p>;
-    return <SignalChart key={night.start} from={from} to={to} points={points} scale={chosen === "rhr" ? pulseScale(points) : undefined} span={SPAN[chosen]} color={color(chosen)} label={`${CURVE[chosen]} in der Nacht von ${clock(night.start)} bis ${clock(night.end)}`} format={(v) => `rund ${m.format(v)} ${m.unit}`}
+    return <SignalChart key={night.start} from={from} to={to} points={points} scale={chosen === "rhr" ? pulseScale(points) : undefined} span={SPAN[chosen]} color="var(--color-curve)" label={`${CURVE[chosen]} in der Nacht von ${clock(night.start)} bis ${clock(night.end)}`} format={(v) => `rund ${m.format(v)} ${m.unit}`}
       idle={`${CURVE[chosen]} in der Nacht${usual === null ? "" : `, ${chosen === "rhr" ? "Ruhepuls " : ""}Ø 30 Tage ${m.format(usual)} ${m.unit}`}`} solid={[night.start, night.end]} edges={[{ time: night.start, text: clock(night.start) }, { time: night.end, text: clock(night.end) }]} />;
   };
   return (
     <>
       <Hero title={today ? "Erholung heute" : "Erholung an diesem Tag"} name="Erholung" value={score === null ? null : num(score)} unit="%" share={score === null ? null : score / 100} color={band ? BAND_COLOR[band] : "var(--color-field)"} usual={usual === null ? null : `${num(usual)} %`} />
       {s && <KeyRows ids={["hrv", "rhr", "breath", "schlafwert"]} day={day} days={days} past={past} today={today} go={go} />}
-      {r && band && <section className="mt-3 rounded-2xl border border-sleep/70 bg-panel p-4" aria-label="Einordnung"><p className="text-xl leading-snug font-semibold text-balance">{advice?.wait && band !== "niedrig" ? `${advice.easy ? "Heute locker" : "Locker bleiben"}, hart wieder ${advice.wait}` : { gut: "Bereit für ein hartes Training", mittel: "Ein mittleres Training passt gut", niedrig: "Heute Ruhe und früh schlafen" }[band]}</p>
-        <p className="mt-2 text-pretty text-soft">{verdict(r, vitals)?.split(/(\([^)]*\))/).map((t, i) => (i % 2 ? <b key={i} className="font-semibold text-ink">{t}</b> : t))}{advice?.wait && band !== "niedrig" && " Deine letzte Einheit wirkt noch nach."}</p><button type="button" className="mt-1 -mb-2 flex min-h-11 items-center gap-2 text-sm caps text-sleep" onClick={ask}>Mit dem Coach besprechen<ArrowRight className="size-5" aria-hidden /></button></section>}
+      {r && band && <CoachCard ask={ask} title={advice?.wait && band !== "niedrig" ? `${advice.easy ? "Heute locker" : "Locker bleiben"}, hart wieder ${advice.wait}` : { gut: "Bereit für ein hartes Training", mittel: "Ein mittleres Training passt gut", niedrig: "Heute Ruhe und früh schlafen" }[band]} text={`${verdict(r, vitals) ?? ""}${advice?.wait && band !== "niedrig" ? " Deine letzte Einheit wirkt noch nach." : ""}`} />}
       {s && <YesterdayCard days={days} data={data} until={day.key} go={go} />}
       {!s || !r ? <div className="mt-4"><Empty>Für diese Nacht liegen keine Schlafdaten vor. Ohne sie gibt es keinen Erholungswert.</Empty></div> : (
         <Sheet title="Werte der Nacht" usual={null} format={(v) => `${num(v)}%`} good={1} least={1} info="Eine ganz normale Nacht ergibt rund 80. Am meisten zählen HRV, dabei auch der Schnitt der letzten sieben Nächte, dann Ruhepuls und Schlaf. Der gestrichelte Bereich ist deine normale Spanne aus den letzten 60 Tagen, dieselbe wie im Gesundheitsmonitor. Tippe auf einen Kreis, um den geglätteten Verlauf in der Nacht zu sehen. Kein medizinischer Befund.">

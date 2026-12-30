@@ -139,7 +139,7 @@ export function AgeView({ day, days, profile, go }: { day: Day; days: Map<DayKey
       {a.delta !== null && <Pace pace={a.pace} />}
       {a.delta !== null && <Insight title="Dein größter Hebel">{advice(a, profile)}</Insight>}
       {a.delta !== null && <Balance age={a} />}
-      {known.length > 1 && <Card className="mt-6" title="Verlauf"><LineChart points={history} color={TONES[mood][0]} usual={profile.age!} ticks={[history[0], history[6], history[12]].map((h, i) => ({ at: i * 6, text: dateShort(h.key) }))} dots label="Körperalter je Woche" format={(v) => `${num(v, 1)} Jahre`} idle="Je Woche, gestrichelt dein echtes Alter" /></Card>}
+      {known.length > 1 && <Card className="mt-6" title="Verlauf"><LineChart points={history} color="var(--color-curve)" usual={profile.age!} ticks={[history[0], history[6], history[12]].map((h, i) => ({ at: i * 6, text: dateShort(h.key) }))} dots label="Körperalter je Woche" format={(v) => `${num(v, 1)} Jahre`} idle="Je Woche, gestrichelt dein echtes Alter" /></Card>}
       <Factors age={a} profile={profile} vo2={vo2Source(days, day.key, profile)} />
       <details className="mt-8 rounded-2xl bg-panel p-4 text-soft"><summary className="-m-4 cursor-pointer p-4 font-medium text-ink">So wird gerechnet</summary>
         <p className="mt-3">Jeder Wert der letzten sechs Monate, oder der Zeit seit deinem ersten Abruf, zählt ein paar Zehntel bis wenige Jahre zu deinem Alter dazu oder zieht sie ab. Fehlt ein Wert, bleibt er außen vor. Muskelmasse, die Whoop auch nutzt, misst der Strap nicht.</p>

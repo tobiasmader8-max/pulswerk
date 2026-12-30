@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { calm, curve } from "../lib/curve";
-import { Readout, Table, usePick, useWidth } from "./charts";
+import { Fade, Readout, Table, usePick, useWidth } from "./charts";
 
 export type Column = {
   key: string; /** Leer heißt ohne Beschriftung. */ tick: string; /** Zweite Zeile darunter, der Tag im Monat. */ sub?: string; label: string; /** Der Wert in Worten, null ohne Messung. */ text: string | null;
@@ -28,7 +28,7 @@ export function ColumnChart({ columns, tracks = [], min, max, ticks, axis, down 
     <div>
       {plain ? legend && <p className="mb-1"><Legend items={legend} right /></p> : <Readout>{chosen ? <><b className="font-semibold text-ink">{chosen.text ?? "keine Messung"}</b> {chosen.label}</> : <span className="flex justify-between gap-3">{legend && <Legend items={legend} />}{long && tracks.length === 1 && <span className="ml-auto text-right">Geglättet, tippe für den Tag</span>}</span>}</Readout>}
       <div ref={ref}>{width > 0 && <svg width={width} height={height} role="img" aria-label={n <= 7 ? said : label} {...(plain ? {} : touch)}>
-        <defs>{tracks.length === 1 && <linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--color-sleep)" stopOpacity={0.34} /><stop offset="1" stopColor="var(--color-sleep)" stopOpacity={0} /></linearGradient>}</defs>
+        <defs>{tracks.length === 1 && <Fade id={id} from={Math.min(top + h, ...tracks[0].values.flatMap((v) => (v === null ? [] : [y(v)])))} to={top + h} />}</defs>
         {columns.map((c, i) => c.key === lit && <rect key={c.key} x={x(i) - Math.min(slot, 24) / 2} width={Math.min(slot, 24)} y={top - 4} height={height - top + 3} rx={4} fill="#fff" opacity={0.04} />)}
         {band && <rect x={left} width={plot} y={y(band[1])} height={Math.max(0, y(band[0]) - y(band[1]))} fill="#fff" opacity={0.1} />}
         {ticks.map((v) => <g key={v}><line x1={left} x2={width} y1={y(v)} y2={y(v)} stroke="var(--color-line)" />{!plain && <text x={0} y={y(v) + 4} className="fill-soft text-xs font-medium tabular-nums">{axis(v)}</text>}</g>)}
@@ -45,7 +45,7 @@ export function ColumnChart({ columns, tracks = [], min, max, ticks, axis, down 
         })}
         {avg != null && <line x1={left} x2={width} y1={y(avg)} y2={y(avg)} stroke="var(--color-ink)" strokeWidth={1.5} strokeDasharray="4 3" />}
         {tracks.length === 1 && tracks.map((t) => { const known = t.values.flatMap((v, i) => (v === null ? [] : [i])); return known.length > 1 && <path key={t.name} d={`${path(t.values)}L${x(known.at(-1)!)} ${top + h}L${x(known[0])} ${top + h}Z`} fill={`url(#${id})`} />; })}
-        {tracks.map((t) => <path key={t.name} d={path(t.values)} fill="none" stroke={t.color} strokeOpacity={0.75} strokeWidth={long ? 1.5 : 2} strokeLinecap="round" strokeLinejoin="round" />)}
+        {tracks.map((t) => <path key={t.name} d={path(t.values)} fill="none" stroke={t.color} strokeWidth={long ? 1.5 : 2} strokeLinecap="round" strokeLinejoin="round" />)}
         {tracks.map((t, k) => t.values.map((v, i) => {
           // Über eine Woche hinaus steht nur am letzten Wert eine Zahl.
           if (v === null || (n > 7 && (tracks.length > 1 || i !== t.values.findLastIndex((o) => o !== null)))) return null;

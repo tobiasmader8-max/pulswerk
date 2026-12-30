@@ -311,7 +311,7 @@ export function App() {
         {dayView && (
           <>
             {name === "" && <Home day={current} days={days} data={shown!} profile={profile} today={current.key === today} demo={demo} hidden={app.hidden} recording={!!rec} go={go} />}
-            {name === "schlaf" && <SleepView day={current} days={days} data={shown!} today={current.key === today} go={go} />}
+            {name === "schlaf" && <SleepView ask={() => setAsking(path)} profile={profile} day={current} days={days} data={shown!} today={current.key === today} go={go} />}
             {name === "erholung" && <RecoveryView ask={() => setAsking(path)} day={current} days={days} data={shown!} today={current.key === today} go={go} />}
             {name === "belastung" && <StrainView day={current} days={days} data={shown!} profile={profile} go={go} today={current.key === today} />}
             {name === "alter" && <AgeView day={current} days={days} profile={profile} go={go} />}

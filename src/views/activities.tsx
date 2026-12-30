@@ -158,7 +158,7 @@ function CooldownSection({ cooldown: c, earlier, profile }: { cooldown: Cooldown
         <Track className="mt-4" share={own / top} range={usual && [usual[0] / top, usual[1] / top]} color="var(--color-sleep)" />
         <p className="mt-2 text-sm text-soft">{usual ? <RangeKey>Üblich bei dieser Sportart: {timer(Math.round(usual[0]))} bis {lasting(Math.round(usual[1]))}</RangeKey> : "Dein üblicher Bereich erscheint ab sieben Aktivitäten dieser Sportart."}</p>
         {(c.drop[0] !== null || c.drop[1] !== null) && <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4">{c.drop.map((d, i) => d !== null && <div key={i}><dt className="text-xs text-soft caps">Nach {i + 1} min</dt><dd className="figure mt-0.5 text-2xl">{d > 0 ? "−" : "+"}{Math.abs(d)}<span className="ml-1 text-sm text-soft">Schläge</span></dd></div>)}</dl>}
-        {points.length > 2 && <div className="mt-4 border-t border-line pt-3"><SignalChart from={end} to={to} points={[[end, c.from], ...points]} scale={pulseScale([[end, c.from], ...points])} steps={zoneSteps(zoneBounds(profile))} color="var(--color-sleep)" label="Puls nach dem Ende der Aktivität" format={(v) => `${num(v)} bpm`} idle={c.pedal ? "Puls nach dem letzten Tritt" : "Puls nach dem Ende"}
+        {points.length > 2 && <div className="mt-4 border-t border-line pt-3"><SignalChart from={end} to={to} points={[[end, c.from], ...points]} scale={pulseScale([[end, c.from], ...points])} steps={zoneSteps(zoneBounds(profile))} color="var(--color-curve)" label="Puls nach dem Ende der Aktivität" format={(v) => `${num(v)} bpm`} idle={c.pedal ? "Puls nach dem letzten Tritt" : "Puls nach dem Ende"}
           edges={[...(c.seconds !== null && c.seconds < (to - end) * 0.45 ? [] : [{ time: end, text: c.pedal ? "Letzter Tritt" : "Ende" }]), ...(c.seconds === null ? [] : [{ time: end + c.seconds, text: `nach ${timer(c.seconds)}` }])]} /></div>}
       </div>
       <p className="mt-2 text-sm text-soft">Als erholt gilt dein Puls, sobald er im Schnitt einer Minute unter {num(c.target)} bpm liegt. Das sind 30 % des Wegs von deinem Ruhepuls zu deinem Höchstpuls. Wird die Zeit über Wochen kürzer, spricht das für bessere Fitness.</p>
@@ -229,7 +229,7 @@ export function Detail({ reading, item, days, profile, back, remove, change }: {
       <Section title="Pulsverlauf">
         {s.source === null ? <Empty>Für diese Zeit liegt kein Puls vor. Rufst du den Strap innerhalb von etwa 43 Stunden ab, wird er ergänzt.</Empty> : (
           <>
-            <LineChart label="Puls während der Aktivität" height={220} points={curve.values.map((y, i) => pulseAt(y, curve.step === 60 ? `${i} min` : `${timer(i * curve.step)} min`))} table={s.hr.map((y, i) => pulseAt(y, `${i} min`))} color="var(--color-strain)" scale={zoneSteps(zoneBounds(profile))} format={(v) => `${num(v)} bpm`} idle={s.source === "live" ? `Alle ${curve.step} Sekunden ein Punkt, ${w.fit?.before.hr ? "vom Radcomputer gemessen" : w.strap ? "vom Strap jede Sekunde gemessen" : "live mitgeschrieben"}` : "Aus den Minutenwerten des Straps ergänzt"}
+            <LineChart label="Puls während der Aktivität" height={220} points={curve.values.map((y, i) => pulseAt(y, curve.step === 60 ? `${i} min` : `${timer(i * curve.step)} min`))} table={s.hr.map((y, i) => pulseAt(y, `${i} min`))} color="var(--color-curve)" scale={zoneSteps(zoneBounds(profile))} format={(v) => `${num(v)} bpm`} idle={s.source === "live" ? `Alle ${curve.step} Sekunden ein Punkt, ${w.fit?.before.hr ? "vom Radcomputer gemessen" : w.strap ? "vom Strap jede Sekunde gemessen" : "live mitgeschrieben"}` : "Aus den Minutenwerten des Straps ergänzt"}
               ticks={[0, 0.5, 1].map((p) => { const at = Math.round(p * (curve.values.length - 1)); return { at, text: `${Math.round((at * curve.step) / 60)} min` }; })} />
             <h3 className="mt-5 text-sm caps">Zeit in Pulszonen</h3>
             <div className="mt-1"><Zones zones={s.zones} usual={same.map((x) => x.stats.zones)} profile={profile} /></div>
@@ -239,7 +239,7 @@ export function Detail({ reading, item, days, profile, back, remove, change }: {
       </Section>
       {s.ride?.average != null && (
         <Section title="Leistung">
-          <LineChart label="Leistung während der Fahrt" points={s.ride.watts.map((y, i) => ({ y, label: `nach ${i} min` }))} color="var(--color-strain)" low={0} usual={s.ride.average} format={(v) => `${num(v)} Watt`} idle={`Im Schnitt ${num(s.ride.average)} Watt`}
+          <LineChart label="Leistung während der Fahrt" points={s.ride.watts.map((y, i) => ({ y, label: `nach ${i} min` }))} color="var(--color-curve)" low={0} usual={s.ride.average} format={(v) => `${num(v)} Watt`} idle={`Im Schnitt ${num(s.ride.average)} Watt`}
             ticks={[0, 0.5, 1].map((p) => { const at = Math.round(p * (s.ride!.watts.length - 1)); return { at, text: `${at} min` }; })} />
         </Section>
       )}

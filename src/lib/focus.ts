@@ -20,7 +20,7 @@ const VALUES: Record<string, Show> = {
   hrv: ["HRV", (d) => d.sleep?.hrv, (v) => `${fine(v)} ms`], rhr: ["Ruhepuls", (d) => d.sleep?.rhr, (v) => `${fine(v)} bpm`], breath: ["Atemfrequenz", (d) => d.sleep?.breath, (v) => `${num(v, 1)} pro Minute`],
   spo2: ["Blutsauerstoff", (d) => d.sleep?.spo2, (v) => `${fine(v)} %`], temperature: ["Hauttemperatur", (d) => d.sleep?.temperature, (v) => `${num(v, 2)} °C`], asleep: ["Schlafdauer", (d) => d.sleep?.asleep, hm], steps: ["Schritte", (d) => d.steps, (v) => num(v)],
   schlafwert: ["Schlafwert", (d) => d.sleepScore, (v) => num(v)], dauer: ["Schlafdauer", (d) => d.sleep?.asleep, hm], bedarf: ["Anteil des Schlafbedarfs, der geschlafen wurde", (d) => d.covered, pc], erholsam: ["Erholsamer Schlaf, also Tief und REM", (d) => d.sleep && d.sleep.night.minutes.tief + (d.sleep.night.minutes.rem ?? 0), hm],
-  konstanz: ["Schlafkonstanz, 100 % heißt immer dieselben Zeiten", (d) => d.rhythm, pc], bett: ["Zeit im Bett", (d) => d.sleep && (d.sleep.night.end - d.sleep.night.start) / 60, hm], effizienz: ["Schlafeffizienz", (d) => d.sleep?.efficiency, pc], nachtstress: ["Anteil der Nacht mit hohem Stress", (d) => d.nightStress?.hoch, pc], mangel: ["Schlafmangel je Nacht", (d) => d.shortfall, hm],
+  konstanz: ["Schlafkonstanz, 100 % heißt immer dieselben Zeiten", (d) => d.rhythm, pc], bett: ["Zeit im Bett", (d) => d.sleep && (d.sleep.night.end - d.sleep.night.start) / 60, hm], effizienz: ["Schlafeffizienz", (d) => d.sleep?.efficiency, pc], nachtstress: ["Anteil der Nacht mit hohem Stress, gemessen an den eigenen letzten 30 Nächten", (d) => d.nightStress?.hoch, pc], mangel: ["Schlafmangel je Nacht", (d) => d.shortfall, hm],
 };
 
 /** Wert des Tages, die Woche davor einzeln und die Schnitte zum Vergleich. */

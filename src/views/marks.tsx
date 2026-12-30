@@ -1,7 +1,7 @@
 import { Activity, BedDouble, ChevronDown, ChevronLeft, ChevronRight, Clock3, Gauge, Hourglass, MoonStar, Repeat, Sparkles, Star, Timer, Zap, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { clock, dateShort, dayName, hours, num, shortDay } from "../lib/format";
-import { bedSpan, NIGHT_STRESS, type Day, type StressBand } from "../lib/metrics";
+import { bedSpan, type Day, type StressBand } from "../lib/metrics";
 import { shiftDay, type Data, type DayKey } from "../lib/model";
 import { ColumnChart } from "../ui/columns";
 import { SignalChart, useWidth, type Signal } from "../ui/charts";
@@ -32,7 +32,7 @@ export const MARKS: Record<MarkId, Mark> = {
   konstanz: { name: "Schlafkonstanz", icon: Repeat, good: 1, steps: [70, 80], pick: (d) => d.rhythm, about: "Wie ähnlich du zu den vier Nächten davor ins Bett gehst und aufstehst. Immer dieselben Zeiten ergeben 100 %.", missing: "Dafür braucht es drei der vier Nächte davor." },
   bett: { name: "Zeit im Bett", icon: Timer, good: 0, pick: inBed, about: "Wann deine Nacht begann und endete, Wachphasen eingerechnet.", missing: NO_NIGHT },
   effizienz: { name: "Schlafeffizienz", icon: MoonStar, good: 1, steps: [80, 90], pick: (d) => d.sleep?.efficiency ?? null, about: "Der Anteil der Zeit im Bett, in der du wirklich geschlafen hast.", missing: NO_NIGHT },
-  nachtstress: { name: "Hoher Schlafstress", icon: Gauge, good: -1, steps: [20, 10], pick: (d) => d.nightStress && Math.round(d.nightStress.hoch), mean: (d) => d.nightStress && (d.nightStress.hoch / 100) * (inBed(d) ?? 0), meanName: "Ø hoher Stress", about: "Der Anteil der Nacht, in dem der Strap hohen Stress misst. Je weniger, desto ruhiger war dein Körper.", missing: "Für diese Nacht hat der Strap keine Stresswerte geliefert." },
+  nachtstress: { name: "Hoher Schlafstress", icon: Gauge, good: -1, steps: [20, 10], pick: (d) => d.nightStress && Math.round(d.nightStress.hoch), mean: (d) => d.nightStress && (d.nightStress.hoch / 100) * (inBed(d) ?? 0), meanName: "Ø hoher Stress", about: "Der Anteil der Nacht mit für dich hohem Stress. Maßstab sind deine letzten 30 Nächte: Im Schnitt liegen rund 15 % der Zeit bei mittel und 5 % bei hoch. Eine Nacht mit mehr war unruhiger als sonst, etwa nach Alkohol, spätem Essen oder hartem Training.", missing: "Für diese Nacht hat der Strap keine Stresswerte geliefert." },
   mangel: { name: "Schlafmangel", icon: Hourglass, good: -1, pick: (d) => d.shortfall, about: "Wie viel dir pro Nacht im Schnitt zum Schlafziel fehlt, aus den letzten zwei Wochen. Jüngere Nächte zählen mehr.", missing: "Dafür braucht es sieben Nächte aus zwei Wochen." },
   erholung: { name: "Erholung", icon: Activity, good: 1, steps: [34, 67], levels: [["Niedrig", BAND_COLOR.niedrig], ["Mittel", BAND_COLOR.mittel], ["Gut", BAND_COLOR.gut]], pick: (d) => d.recovery?.score ?? null, about: "Wie bereit dein Körper für Belastung ist, verglichen mit dir selbst. Am meisten zählen HRV, Ruhepuls und Schlaf.", missing: "Dafür braucht es sieben Nächte mit HRV und Puls." },
   hrv: vital("hrv", "Die Herzfrequenzvariabilität misst, wie stark der Abstand zwischen deinen Herzschlägen schwankt. Hohe Werte sprechen für Erholung, Alkohol, Stress, harte Einheiten und Infekte drücken sie. Vergleiche nur mit dir selbst, zwischen Menschen sind die Unterschiede groß."),
@@ -116,14 +116,14 @@ export function EfficiencyCard({ day, past, go }: { day: Day; past: Day[]; go: (
 
 /** Stress der Nacht als Kurve, je fünf Minuten, darunter seine Anteile. */
 export function StressCard({ day, data, past, go }: { day: Day; data: Data; past: Day[]; go: (to: string) => void }) {
-  const { start, end } = day.sleep!.night, shares = day.nightStress, from = start - 1800, to = end + 1800, points: Signal = [];
+  const { start, end } = day.sleep!.night, shares = day.nightStress, [middle, high] = day.nightZones.map((v) => (v * 3) / 100), from = start - 1800, to = end + 1800, points: Signal = [];
   for (let t = from; t < to; t += 300) { const v = [0, 60, 120, 180, 240].flatMap((s) => data.minutes.stress(t + s) ?? []); if (v.length) points.push([t + 120, (average(v)! * 3) / 100]); }
   return (
     <section className="mt-3 rounded-2xl bg-panel p-4">
       <Title id="nachtstress" day={day} usual={average(past.map(MARKS.nachtstress.pick))} go={go} />
       {!shares ? <p className="mt-3 text-soft">{MARKS.nachtstress.missing}</p> : <>
         <div className="mt-1"><SignalChart key={start} from={from} to={to} points={points} scale={[0, 1, 2, 3]} color={STRESS_COLOR.niedrig} label={`Stress in der Nacht von ${clock(start)} bis ${clock(end)}`} idle="" format={(v) => num(v, 1)} asleep={[start, end]} edges={[{ time: to, text: clock(to) }]}
-          steps={[[0, STRESS_COLOR.niedrig], [NIGHT_STRESS[0] - 0.1, STRESS_COLOR.niedrig], [NIGHT_STRESS[0] + 0.1, STRESS_COLOR.mittel], [NIGHT_STRESS[1] - 0.1, STRESS_COLOR.mittel], [NIGHT_STRESS[1] + 0.1, STRESS_COLOR.hoch], [3, STRESS_COLOR.hoch]]} /></div>
+          steps={[[0, STRESS_COLOR.niedrig], [middle - 0.1, STRESS_COLOR.niedrig], [middle + 0.1, STRESS_COLOR.mittel], [high - 0.1, STRESS_COLOR.mittel], [high + 0.1, STRESS_COLOR.hoch], [3, STRESS_COLOR.hoch]]} /></div>
         <ul className="mt-6 space-y-4">{[...STRESS].reverse().map((s) => <li key={s.name}><p className="flex items-baseline gap-2.5 text-sm caps">{s.name}<span className="figure text-base" style={{ color: s.color }}>{Math.round(shares[s.band])}%</span><span className="figure ml-auto text-xl"><Value text={`${hours((shares[s.band] / 100) * ((end - start) / 60))} h`} /></span></p><Track className="mt-1" share={shares[s.band] / 100} color={s.color} /></li>)}</ul>
       </>}
     </section>
@@ -162,7 +162,7 @@ function HalfYear({ id, slots }: { id: MarkId; slots: Slot[] }) {
   // Bei Prozent und Grad führt ein Anteil in die Irre, darum steht dort der Abstand.
   const change = (from: number, to: number) => { const plain = percents || id === "temperature" || id === "spo2", digits = id === "temperature" || id === "spo2" ? 1 : 0, v = plain ? to - from : from ? ((to - from) / from) * 100 : 0, size = num(Math.abs(v), digits); if (time && from < 20) { const m = Math.round(to) - Math.round(from); return m ? `${m > 0 ? "+" : "−"}${Math.abs(m)} min` : ""; }
     return Number(Math.abs(v).toFixed(digits)) === 0 ? "" : `${v > 0 ? "+" : "−"}${size}${plain ? "" : "%"}`; };
-  return <MonthChart values={values} ticks={ticks} axis={(v) => (time ? hours(v) : percents ? `${num(v)}%` : id === "steps" ? (v ? `${num(v / 1000)}k` : "0") : num(v, v % 1 ? 1 : 0))} brief={short} format={time ? (v) => `${hours(v)} h` : formatOf(m)} change={change} good={m.good} color={m.color ?? "var(--color-sleep)"} label={`${m.name} im halben Jahr`} />;
+  return <MonthChart values={values} ticks={ticks} axis={(v) => (time ? hours(v) : percents ? `${num(v)}%` : id === "steps" ? (v ? `${num(v / 1000)}k` : "0") : num(v, v % 1 ? 1 : 0))} brief={short} format={time ? (v) => `${hours(v)} h` : formatOf(m)} change={change} good={m.good} label={`${m.name} im halben Jahr`} />;
 }
 
 /** Schon in der Woche eine Linie: Sie bewegen sich in einem engen Bereich oder zählen als Verlauf. */
@@ -193,8 +193,8 @@ function MarkChart({ id, slots, lit, band: banded = false, plain = false }: { id
   }
   if (id === "dauer") {
     const slept = slots.map((s) => value(s, m.pick)), need = slots.map((s) => value(s, (d) => d.sleep && d.need)), all = [...slept, ...need].flatMap((v) => v ?? []), ticks = niceTicks(Math.max(0, Math.min(...all) - 40), Math.max(...all) + 40, true);
-    return <ColumnChart {...base} min={ticks[0]} max={ticks.at(-1)!} ticks={ticks} axis={hours} legend={[{ name: "Geschlafen", color: own, ring: true }, { name: "Gebraucht", color: "var(--color-gut)", ring: true }]} columns={slots.map((s, i) => ({ ...head(s), text: slept[i] === null ? null : `${time(slept[i])} von ${time(need[i]!)}` }))}
-      tracks={[{ name: "need", color: "var(--color-gut)", values: need, format: hours }, { name: "slept", color: own, values: slept, format: hours }]} />;
+    return <ColumnChart {...base} min={ticks[0]} max={ticks.at(-1)!} ticks={ticks} axis={hours} legend={[{ name: "Geschlafen", color: "var(--color-curve)", ring: true }, { name: "Gebraucht", color: "var(--color-gut)", ring: true }]} columns={slots.map((s, i) => ({ ...head(s), text: slept[i] === null ? null : `${time(slept[i])} von ${time(need[i]!)}` }))}
+      tracks={[{ name: "need", color: "var(--color-gut)", values: need, format: hours }, { name: "slept", color: "var(--color-curve)", values: slept, format: hours }]} />;
   }
   const y = slots.map((s) => value(s, m.pick)), format = formatOf(m), brief = shortOf(m), known = y.flatMap((v) => v ?? []);
   if (id === "training") {
@@ -209,7 +209,7 @@ function MarkChart({ id, slots, lit, band: banded = false, plain = false }: { id
     const middle = average(known), band = banded && middle !== null ? ([middle - AROUND[id]! / 2, middle + AROUND[id]! / 2] as const) : null, all = [...known, ...(band ?? [])], lowest = Math.min(...all), highest = Math.max(...all), inHours = !m.own && !m.steps, pad = Math.max((highest - lowest) * 0.25, isVital(id) ? METRICS[id as "hrv"].least : inHours ? 10 : 1), roof = m.steps || id === "spo2" ? 100 : m.own && id === "last" ? 21 : Infinity;
     const ticks = niceTicks(Math.max(0, lowest - pad), Math.min(roof, highest + pad), inHours);
     return <ColumnChart {...base} band={band} avg={plain || band ? null : average(known)} min={ticks[0]} max={ticks.at(-1)!} ticks={ticks} axis={inHours ? hours : m.steps ? (v) => `${num(v)}%` : id === "steps" ? thousands : (v) => num(v, v % 1 ? 1 : 0)} legend={band ? [{ name: "Durchschnitt", color: "var(--color-field)" }] : undefined}
-      columns={slots.map((s, i) => ({ ...head(s), text: y[i] === null ? null : format(y[i]) }))} tracks={[{ name: m.name, color: own, values: y, format: isVital(id) ? (v) => num(v, id === "temperature" || id === "breath" ? 1 : 0) : brief }]} />;
+      columns={slots.map((s, i) => ({ ...head(s), text: y[i] === null ? null : format(y[i]) }))} tracks={[{ name: m.name, color: "var(--color-curve)", values: y, format: isVital(id) ? (v) => num(v, id === "temperature" || id === "breath" ? 1 : 0) : brief }]} />;
   }
   const count = (top: number) => { const step = [500, 1000, 2000, 5000, 10000].find((x) => top / x <= 5) ?? 20000, max = Math.ceil(top / step) * step || step; return { min: 0, max, ticks: Array.from({ length: max / step + 1 }, (_, i) => i * step), axis: thousands }; };
   return <ColumnChart {...base} {...(m.steps ? hundred : id === "mangel" ? hourAxis(Math.max(120, most(y))) : count(most(y)))} columns={slots.map((s, i) => ({ ...head(s), text: y[i] === null ? null : format(y[i]), above: y[i] !== null ? brief(y[i]) : undefined, parts: y[i] === null ? undefined : [{ from: 0, to: y[i], color: m.levels ? m.levels[levelOf(m.steps!, y[i])][1] : own }] }))} />;

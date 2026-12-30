@@ -1,5 +1,5 @@
 import { fine, num, span } from "./format";
-import type { Contributor, Factor, Recovery, Vital } from "./metrics";
+import type { Contributor, Day, Factor, Recovery, Vital } from "./metrics";
 
 const WORD: Record<Factor, { name: string; say: (v: number) => string }> = {
   hrv: { name: "Deine HRV", say: (v) => `${fine(v)} ms` }, rhr: { name: "Dein Ruhepuls", say: (v) => `${fine(v)} bpm` }, sleep: { name: "Dein Schlafwert", say: (v) => num(v) }, balance: { name: "Dein Schlafmangel", say: (v) => span(v) },
@@ -17,4 +17,19 @@ export function verdict(r: Recovery, vitals: Vital[]): string | null {
   const { name, say } = WORD[c.factor], range = vitals.find((v) => v.id === c.factor)?.range, off = c.score - NORMAL;
   const where = range ? (c.value < range[0] ? `liegt unter deiner normalen Spanne von ${say(range[0])} bis ${say(range[1])}` : c.value > range[1] ? `liegt über deiner normalen Spanne von ${say(range[0])} bis ${say(range[1])}` : `liegt in deiner normalen Spanne von ${say(range[0])} bis ${say(range[1])}`) : c.usual !== null ? `steht neben üblichen ${say(c.usual)}` : "";
   return `${name} (${say(c.value)}) ${where && `${where} und `}${off >= 5 ? "hebt deine Erholung am stärksten" : off <= -5 ? "drückt deine Erholung am stärksten" : "hält deine Erholung auf normalem Niveau"}.`;
+}
+
+/** Was die Nacht am stärksten gebremst hat und was heute Abend hilft. `bed` ist die Bettzeit für heute in Minuten ab Mitternacht, null bei früheren Tagen. */
+export function sleepVerdict(day: Pick<Day, "sleep" | "need" | "sleepScore" | "nightStress" | "rhythm">, bed: number | null): { title: string; text: string } | null {
+  const s = day.sleep;
+  if (!s) return null;
+  const at = bed === null ? null : `${Math.floor(bed / 60)}:${String(bed % 60).padStart(2, "0")} Uhr`, missing = day.need - s.asleep, high = day.nightStress?.hoch ?? 0, good = (day.sleepScore ?? 0) >= 80;
+  // Jeweils ab 0 auffällig, ab etwa 1 deutlich.
+  const causes = [
+    { size: (missing - 20) / 90, title: at ? `Heute um ${at} ins Bett` : "Zu kurz geschlafen", text: `Dir fehlte Schlaf (${span(missing)}) zu deinem Bedarf von ${span(day.need)}.${good ? " Die Qualität war gut." : ""}` },
+    { size: (high - 10) / 15, title: at ? "Heute Abend früh zur Ruhe kommen" : "Unruhige Nacht", text: `Dein Körper hatte viel hohen Stress (${num(high)} % der Nacht), im Schnitt sind es rund 5 %. Spätes Essen, Alkohol oder hartes Training am Abend können das auslösen.` },
+    { size: s.efficiency === null ? 0 : (88 - s.efficiency) / 10, title: at ? "Heute Abend ruhig ausklingen lassen" : "Oft wach gelegen", text: `Du lagst länger wach (${span(s.awake)}) und hast ${num(s.efficiency ?? 0)} % der Zeit im Bett geschlafen.` },
+    { size: day.rhythm === null ? 0 : (70 - day.rhythm) / 20, title: at ? `Heute um ${at} ins Bett, morgen wie üblich auf` : "Ungewohnte Schlafzeiten", text: `Deine Schlafzeiten wichen stark von den Nächten davor ab (Konstanz ${num(day.rhythm ?? 0)} %).` },
+  ].filter((c) => c.size > 0).sort((a, b) => b.size - a.size);
+  return causes[0] ?? { title: at ? `Weiter so, heute um ${at} ins Bett` : "Guter Schlaf", text: `Du hast genug geschlafen (${span(s.asleep)})${good ? " und die Qualität war gut" : ""}.` };
 }

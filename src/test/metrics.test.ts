@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoData } from "../lib/demo";
-import { baseline, buildDays, nightStats, nightStress, sleepRhythm, planProgress, pulseCurve, pulseTime, goalsOf, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
+import { baseline, buildDays, nightStats, nightStress, nightStressOf, stressZones, sleepRhythm, planProgress, pulseCurve, pulseTime, goalsOf, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
 import { dayKey, dayStart, DEFAULT_PROFILE, emptyData, Minutes, shiftDay, type Workout } from "../lib/model";
 import { smooth } from "../lib/smooth";
 import { validZones } from "../lib/profile";
@@ -231,15 +231,23 @@ describe("Schlafkonstanz und Stress im Schlaf", () => {
     expect(sleepRhythm(night(0), before.slice(-2))).toBeNull();
     expect(sleepRhythm(night(0), [9, 8, 7, 6].map((b) => night(b)))).toBeNull();
   });
-  it("zählt nur Minuten mit Messwert als hohen Stress", () => {
+  it("mittelt den Stress der Nacht je fünf Minuten und lässt Lücken aus", () => {
     const n = night(0), m = new Minutes();
     for (let i = 0; i < 40; i++) m.putStress(n.night.start + i * 60, i < 10 ? 80 : 20);
-    expect(nightStress(n, m)).toEqual({ niedrig: 75, mittel: 0, hoch: 25 });
-    expect(nightStress(n, new Minutes())).toBeNull();
+    expect(nightStress(nightStressOf(n, m), [30, 45])).toEqual({ niedrig: 75, mittel: 0, hoch: 25 });
+    expect(nightStress(nightStressOf(n, new Minutes()), [30, 45])).toBeNull();
   });
-  it("trennt den Stress der Nacht an den Grenzen der Zepp-App", () => {
-    const n = night(0), m = new Minutes();
-    for (let i = 0; i < 40; i++) m.putStress(n.night.start + i * 60, [59, 60, 79, 80][i % 4]);
-    expect(nightStress(n, m)).toEqual({ niedrig: 25, mittel: 50, hoch: 25 });
+  it("misst Stress im Schlaf an den eigenen Nächten", () => {
+    const calm = Array.from({ length: 100 }, (_, i) => 10 + i * 0.4), nights = Array.from({ length: 10 }, () => calm), zones = stressZones(nights);
+    // Von einer üblichen Nacht liegt rund ein Fünftel über der ersten Grenze und wenig über der zweiten.
+    const usual = nightStress(calm, zones)!, rough = nightStress(calm.map((v) => v + 10), zones)!;
+    expect(usual.mittel + usual.hoch).toBeGreaterThan(18);
+    expect(usual.hoch).toBeGreaterThan(0);
+    expect(usual.hoch).toBeLessThan(8);
+    expect(rough.hoch).toBeGreaterThan(usual.hoch * 3);
+    // Sehr ruhiger Schlaf bleibt niedrig, dauerhaft hoher Stress wird nicht zum Normalen.
+    expect(nightStress(calm.map(() => 8), stressZones(nights.map(() => calm.map(() => 8))))).toEqual({ niedrig: 100, mittel: 0, hoch: 0 });
+    expect(stressZones(nights.map(() => calm.map(() => 95)))).toEqual([60, 80]);
+    expect(stressZones(nights.slice(0, 4))).toEqual([30, 45]);
   });
 });

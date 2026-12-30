@@ -64,7 +64,7 @@ export function DayNav({ day, first, onChange, pick }: { day: DayKey; first: Day
   );
 }
 
-export const STRESS_COLOR: Record<StressBand, string> = { niedrig: "#6db3f0", mittel: "var(--color-gut)", hoch: "var(--color-warm)" };
+export const STRESS_COLOR: Record<StressBand, string> = { niedrig: "var(--color-curve)", mittel: "var(--color-gut)", hoch: "var(--color-warm)" };
 export const BAND_COLOR: Record<Band, string> = { gut: "var(--color-gut)", mittel: "var(--color-mittel)", niedrig: "var(--color-niedrig)" };
 
 /** Voller Ring ab oben. `share` geht von 0 bis 1, `target` markiert einen empfohlenen Bereich. */
