@@ -114,6 +114,9 @@ body::after { content: ""; position: fixed; inset: 0 0 auto; z-index: 15; height
 /* Der Ausblick: vom warmen Morgen ins kühle Blau. */
 .outlook { background: linear-gradient(100deg, #7d7468, #6c6a68 45%, #3b5568); }
 
+/* Oben im Tagebuch: warmes Licht, das ins Dunkel ausläuft. */
+.dawn { background: linear-gradient(#a08e78, #6f7475 38%, #2f4352 68%, transparent); }
+
 /* Rückt im Stapel nach vorn. */
 @keyframes front { from { opacity: 0.4; transform: translateY(0.75rem) scale(0.96); } }
 .stack-front { animation: front 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }

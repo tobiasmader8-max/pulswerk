@@ -1,11 +1,11 @@
-import { Activity, BedDouble, Check, ChevronRight, Droplets, Footprints, HeartPulse, Lightbulb, Maximize2, Pencil, Plus, Sun, Sunrise, Sunset, Thermometer, Timer, Wind, type LucideIcon } from "lucide-react";
+import { Activity, BedDouble, Check, ChevronDown, ChevronRight, Droplets, Footprints, HeartPulse, Lightbulb, Maximize2, Pencil, Plus, Sun, Sunrise, Sunset, Thermometer, Timer, Wind, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clock, fine, hours, num, shortDay, span } from "../lib/format";
 import { bandOf, goalsOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, tonight, vitals, weekOf, type Day } from "../lib/metrics";
 import { adviceFor } from "../lib/rest";
 import { shiftDay, type Data, type DayKey, type Profile } from "../lib/model";
-import { Arrow, Card, Events, Ring, button, scores, Section, Stat, STRESS_COLOR } from "../ui/parts";
-import { RangeKey, Track, vitalLook } from "../ui/sheet";
+import { Arrow, Events, Ring, button, scores, Stat, STRESS_COLOR } from "../ui/parts";
+import { vitalLook } from "../ui/sheet";
 import { average } from "../ui/trend";
 import { Stack } from "../ui/stack";
 import { ReadingStack } from "./readings";
@@ -60,10 +60,10 @@ const loadRead = (): Read => { try { return JSON.parse(localStorage.getItem(READ
 const saveRead = (r: Read) => { try { localStorage.setItem(READ, JSON.stringify(Object.fromEntries(Object.entries(r).sort().slice(-30)))); } catch { /* gilt nur jetzt */ } };
 
 /** Teile der Übersicht, die sich in den Einstellungen abwählen lassen. */
-export const HOME_PARTS: [string, string][] = [["hinweise", "Hinweise des Tages"], ["monitore", "Gesundheits- und Stressmonitor"], ["aktivitaeten", "Aktivitäten"], ["einblicke", "Einblicke der KI"], ["coach", "Tagesausblick"], ["tag", "Mein Tag"], ["plan", "Mein Plan"], ["werte", "Meine Werte"]];
+export const HOME_PARTS: [string, string][] = [["hinweise", "Hinweise des Tages"], ["monitore", "Gesundheits- und Stressmonitor"], ["aktivitaeten", "Aktivitäten"], ["einblicke", "Einblicke der KI"], ["coach", "Tagesausblick"], ["tag", "Schlaf heute Nacht und Tagebuch"], ["plan", "Mein Plan"], ["werte", "Mein Dashboard"]];
 
-export function Home({ day, days, data, profile, today, demo, hidden, recording, go }: { demo: boolean; /** Es läuft gerade eine Aktivität. */ recording: boolean; /** Abgewählte Teile. */ hidden: string[]; day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean; go: (to: string) => void }) {
-  const [seen, setSeen] = useState(loadRead), [stuck, setStuck] = useState(false), rings = useRef<HTMLDivElement>(null), head = useRef<HTMLHeadingElement>(null), ticks = useRef<HTMLDivElement>(null);
+export function Home({ day, days, data, profile, today, demo, hidden, recording, board, go }: { /** Das eigene Dashboard. */ board: ReactNode; demo: boolean; /** Es läuft gerade eine Aktivität. */ recording: boolean; /** Abgewählte Teile. */ hidden: string[]; day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean; go: (to: string) => void }) {
+  const [seen, setSeen] = useState(loadRead), [stuck, setStuck] = useState(false), [wide, setWide] = useState(false), rings = useRef<HTMLDivElement>(null), head = useRef<HTMLHeadingElement>(null), ticks = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = rings.current;
     if (!el) return;
@@ -76,7 +76,7 @@ export function Home({ day, days, data, profile, today, demo, hidden, recording,
   const three = scores(day, advice ? target : r === null ? null : strainTarget(r)), read = seen[day.key] ?? [], cards = !show("hinweise") ? [] : insights(day, days, today).filter((c) => !read.includes(c.title));
   const checks = vitalsOf(day, days), known = checks.filter((v) => v.state), fine = known.filter((v) => v.state !== "auffällig").length;
   const stress = stressOf(day, data), stressValue = today ? stress.now?.value ?? null : stress.average, band = stressValue === null ? null : stressBand(stressValue);
-  const plan = planProgress(days, day.key, goalsOf(profile));
+  const plan = planProgress(days, day.key, goalsOf(profile)), left = 6 - weekOf(day.key).indexOf(day.key);
   const latest = day.workouts.reduce<Day["workouts"][number] | null>((a, b) => (a && a.workout.end > b.workout.end ? a : b), null);
   const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), profile.sleepGoal, day.strain ?? 0, profile.wake);
   return (
@@ -101,6 +101,8 @@ export function Home({ day, days, data, profile, today, demo, hidden, recording,
           <button type="button" data-tick className="grid min-h-14 w-11 shrink-0 place-items-center rounded-xl bg-raised py-1.5" aria-label={`Gelesen, noch ${cards.length}`} onClick={() => { const next = { ...seen, [day.key]: [...read, card.title] }; setSeen(next); saveRead(next); requestAnimationFrame(() => (ticks.current?.querySelector<HTMLElement>("[data-tick]") ?? head.current)?.focus({ preventScroll: true })); }}><Check className="size-5" strokeWidth={3} /><span className="figure text-sm">{cards.length}</span></button>
         </div>
       ) }))} /></div>
+
+      {today && show("einblicke") && <ReadingStack day={day} latest={latest} days={days} data={data} profile={profile} demo={demo} go={go} />}
 
       {show("monitore") && <div className={`${cards.length ? "mt-3" : "mt-7"} grid grid-cols-2 gap-3`}>
         <Tile title="Gesundheits&shy;monitor" onClick={() => go("gesundheit")} badge={known.length ? (fine === known.length ? <Check className="size-5" strokeWidth={3} /> : known.length - fine) : "–"} color={!known.length ? "var(--color-soft)" : fine === known.length ? "var(--color-gut)" : "var(--color-warm)"} head={!known.length ? "Lernt noch" : fine === known.length ? "Im Bereich" : "Auffällig"} note={known.length ? `${fine}/${known.length} Werte` : "Ab 7 Nächten"} />
@@ -133,27 +135,19 @@ export function Home({ day, days, data, profile, today, demo, hidden, recording,
         <button type="button" className={`${soft} mt-5 w-full`} onClick={() => go("einfluss")}><Lightbulb className="size-4" aria-hidden />Einblicke ins Verhalten</button>
       </section>}
 
-      {today && show("einblicke") && <ReadingStack day={day} latest={latest} days={days} data={data} profile={profile} demo={demo} go={go} />}
 
-      {today && show("tag") && <div className="mt-3">
-            <Card title="Tagesziel Belastung" onClick={() => go("belastung")}>
-              {!target ? <p className="text-soft">{advice!.text}</p> : (
-                <><p className="flex items-baseline justify-between"><span className="figure text-4xl">{target[0] ? `${target[0]} bis ${target[1]}` : `Bis ${target[1]}`}</span><span className="text-soft">bisher <b className="figure text-xl text-ink">{num(day.strain ?? 0, 1)}</b></span></p>
-                  <Track className="mt-3" share={(day.strain ?? 0) / 21} range={[target[0] / 21, target[1] / 21]} color="var(--color-strain)" /><p className="mt-2 text-soft">{advice!.text}</p></>
-              )}
-            </Card>
-      </div>}
 
-      {show("plan") && <Section title="Mein Plan">
-        <Card title="Wochenziele" onClick={() => go("plan")}>
-          <p className="text-sm text-soft caps"><span className="figure mr-1 text-xl text-ink">{Math.round(plan.share * 100)}%</span>geschafft</p>
-          <Track className="mt-2" share={plan.share} range={[weekOf(day.key).indexOf(day.key) / 7, (weekOf(day.key).indexOf(day.key) + 1) / 7]} color="var(--color-gut)" />
-          <p className="mt-2 text-sm text-soft"><RangeKey>{today ? "Hier solltest du heute stehen" : "Soll an diesem Tag"}</RangeKey></p>
-          <PlanList plan={plan.parts} goals={goalsOf(profile)} />
-        </Card>
-      </Section>}
+      {show("plan") && <section className="mt-9"><h2 className="mb-3 text-2xl font-medium">Mein Plan</h2>
+        <div className="rounded-2xl bg-panel p-4">
+          <div className="flex items-start justify-between gap-3"><button type="button" className="min-w-0 flex-1 text-left" onClick={() => go("plan")}><span className="block text-sm caps">Wochenziele</span><span className="mt-0.5 block text-sm text-soft">{left === 0 ? "Letzter Tag der Woche" : `Noch ${left} ${left === 1 ? "Tag" : "Tage"}`}</span></button>
+            <button type="button" className="-m-2.5 grid size-11 shrink-0 place-items-center text-soft" aria-expanded={wide} aria-label="Einzelne Ziele zeigen" onClick={() => setWide(!wide)}><ChevronDown className={`size-5 transition-transform motion-reduce:transition-none ${wide ? "rotate-180" : ""}`} aria-hidden /></button></div>
+          <p className="mt-3 text-sm text-soft caps"><span className="figure mr-1 text-xl text-ink">{Math.round(plan.share * 100)}%</span>geschafft</p>
+          <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-line" aria-hidden><span className="block h-full rounded-full bg-gut" style={{ width: `${plan.share * 100}%` }} /></span>
+          {wide && <PlanList plan={plan.parts} goals={goalsOf(profile)} />}
+        </div>
+      </section>}
 
-      {show("werte") && <Section title="Meine Werte"><div className="space-y-2">{(Object.keys(METRICS) as MetricId[]).map((id) => <MetricRow key={id} id={id} day={day} days={days} go={go} />)}</div><p className="mt-3 text-sm text-soft">Ø ist dein Schnitt der letzten 30 Tage.</p></Section>}
+      {show("werte") && board}
     </>
   );
 }

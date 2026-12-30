@@ -13,7 +13,7 @@ import { EfficiencyCard, NeedCard, RhythmCard, SleepMarks, StressCard, WeekTrend
 
 const LANES: [StageKind, string][] = [["wach", "Wach"], ["leicht", "Leicht"], ["tief", "Tief"], ["rem", "REM"]];
 
-function Hypnogram({ day, chosen }: { day: Day; chosen: StageKind | null }) {
+export function Hypnogram({ day, chosen }: { day: Day; chosen: StageKind | null }) {
   const { night } = day.sleep!, span = night.end - night.start, order: StageKind[] = ["wach", "rem", "leicht", "tief"];
   return (
     <div className="grid grid-cols-[3.25rem_1fr] gap-x-2">

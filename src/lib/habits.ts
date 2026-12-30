@@ -1,69 +1,79 @@
+import { answerOf, behavior, yesOf } from "./behaviors";
 import { clock, num, span } from "./format";
 import { median, stressOf, type Day } from "./metrics";
 import { shiftDay, type Data, type DayKey, type Journal } from "./model";
 import { sportOf } from "./sports";
 
-/** Kennung und Text im Tagebuch. */
-export const HABITS: [string, string][] = [["alkohol", "Alkohol getrunken"], ["koffein", "Koffein nach 16 Uhr"], ["essen", "Spät gegessen"], ["bildschirm", "Bildschirm im Bett"], ["stress", "Stressiger Tag"], ["krank", "Krank gefühlt"], ["gedehnt", "Gedehnt oder meditiert"], ["lesen", "Vor dem Schlafen gelesen"]];
-export const habitName = (id: string) => HABITS.find((h) => h[0] === id)?.[1] ?? id;
-
 /** So viele Tage mit und ohne braucht es, bevor ein Unterschied etwas aussagt. */
 export const HABIT_DAYS = 5;
 const SPAN = 90;
-type Pick = (d: Day) => number | null | undefined;
-const PICKS = { recovery: (d) => d.recovery?.score, hrv: (d) => d.sleep?.hrv, rhr: (d) => d.sleep?.rhr, asleep: (d) => d.sleep?.asleep } satisfies Record<string, Pick>;
+/** Ein Tag, soweit bekannt, und der Morgen danach. */
+type Pair = { day: Day | null; next: Day };
+type Pick = (p: Pair) => number | null | undefined;
+const PICKS = { recovery: (p) => p.next.recovery?.score, sleep: (p) => p.next.sleepScore, strain: (p) => p.day?.strain, hrv: (p) => p.next.sleep?.hrv, rhr: (p) => p.next.sleep?.rhr, asleep: (p) => p.next.sleep?.asleep } satisfies Record<string, Pick>;
+/** Worauf jede Sache geprüft wird, mit dem kleinsten Unterschied, der zählt. */
+const LEAST = { recovery: 3, sleep: 3, strain: 0.8 };
+export type Target = keyof typeof LEAST;
+export const TARGETS: [Target, string][] = [["recovery", "Erholung"], ["sleep", "Schlaf"], ["strain", "Belastung"]];
 export type Effect = {
   id: string; name: string; /** Tage mit und ohne, denen ein Erholungswert folgt. */ yes: number; no: number;
-  /** Unterschied am Morgen danach, mit minus ohne. Null, solange es zu wenige Tage sind. */
+  /** Unterschied, mit minus ohne: Belastung am Tag selbst, alles andere am Morgen danach. Null, solange es zu wenige Tage sind. */
   diff: Record<keyof typeof PICKS, number | null> | null;
   /** Erholung im Schnitt, mit und ohne. */
   mean: readonly [number, number] | null;
-  /** Der Unterschied ist größer als das übliche Auf und Ab. */
+  /** Der Unterschied der Erholung ist größer als das übliche Auf und Ab. */
   clear: boolean;
+  /** Dasselbe je Wert. */
+  sure: Record<Target, boolean>;
   /** Traf am Tag vor `until` zu. */
   applied: boolean;
 };
 const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 const variance = (v: number[]) => { const m = mean(v); return v.reduce((a, b) => a + (b - m) ** 2, 0) / (v.length - 1); };
 
-/** `a` und `b` sind die Tage, deren Morgen verglichen wird: danach mit und danach ohne. */
-function compare(id: string, name: string, a: Day[], b: Day[], applied: boolean): Effect {
+/** Vergleicht die Tage mit und ohne. */
+function compare(id: string, name: string, a: Pair[], b: Pair[], applied: boolean): Effect {
   const out = { id, name, applied, yes: a.length, no: b.length };
-  if (a.length < HABIT_DAYS || b.length < HABIT_DAYS) return { ...out, diff: null, mean: null, clear: false };
-  const values = (list: Day[], f: Pick) => list.flatMap((d) => f(d) ?? []);
+  if (a.length < HABIT_DAYS || b.length < HABIT_DAYS) return { ...out, diff: null, mean: null, clear: false, sure: { recovery: false, sleep: false, strain: false } };
+  const values = (list: Pair[], f: Pick) => list.flatMap((p) => f(p) ?? []);
   const diff = Object.fromEntries(Object.entries(PICKS).map(([k, f]) => { const x = values(a, f), y = values(b, f); return [k, x.length && y.length ? mean(x) - mean(y) : null]; })) as NonNullable<Effect["diff"]>;
-  const x = values(a, PICKS.recovery), y = values(b, PICKS.recovery), noise = Math.sqrt(variance(x) / x.length + variance(y) / y.length);
-  // Bei so vielen Vergleichen zugleich wäre das übliche Zweifache der Streuung zu oft Zufall.
-  return { ...out, diff, mean: [mean(x), mean(y)], clear: Math.abs(diff.recovery!) >= 3 && Math.abs(diff.recovery!) > 2.5 * noise };
+  const test = (k: Target) => {
+    const x = values(a, PICKS[k]), y = values(b, PICKS[k]);
+    if (x.length < HABIT_DAYS || y.length < HABIT_DAYS) return false;
+    // Bei so vielen Vergleichen zugleich wäre das übliche Zweifache der Streuung zu oft Zufall.
+    return Math.abs(diff[k]!) >= LEAST[k] && Math.abs(diff[k]!) > 2.5 * Math.sqrt(variance(x) / x.length + variance(y) / y.length);
+  };
+  const sure = { recovery: test("recovery"), sleep: test("sleep"), strain: test("strain") };
+  return { ...out, diff, mean: [mean(values(a, PICKS.recovery)), mean(values(b, PICKS.recovery))], clear: sure.recovery, sure };
 }
 const order = (p: Effect, q: Effect) => Number(!!q.diff) - Number(!!p.diff) || Number(q.clear) - Number(p.clear) || Math.abs(q.diff?.recovery ?? 0) - Math.abs(p.diff?.recovery ?? 0) || q.yes - p.yes;
 
-/** Vergleicht die Erholung nach Tagen mit und ohne eine Gewohnheit. Ein Eintrag gilt für die Nacht danach. */
+/** Vergleicht Tage mit und ohne eine Gewohnheit. Ein Eintrag gilt für den Tag und die Nacht danach. Unbeantwortete Fragen zählen nicht mit. */
 export function effects(days: Map<DayKey, Day>, journal: Journal, until: DayKey): Effect[] {
-  const since = shiftDay(until, -SPAN), pairs = Object.entries(journal).flatMap(([k, tags]) => {
-    if (k < since || k >= until) return [];
+  const since = shiftDay(until, -SPAN), entries = Object.entries(journal).filter(([k]) => k >= since && k < until), pairs = entries.flatMap(([k, tags]) => {
     const next = days.get(shiftDay(k, 1));
-    return next?.recovery?.score != null ? [{ tags, next }] : [];
+    return next?.recovery?.score != null ? [{ tags, day: days.get(k) ?? null, next }] : [];
   });
-  return HABITS.map(([id, name]) => compare(id, name, pairs.filter((p) => p.tags.includes(id)).map((p) => p.next), pairs.filter((p) => !p.tags.includes(id)).map((p) => p.next), !!journal[shiftDay(until, -1)]?.includes(id))).sort(order);
+  const ids = new Set(entries.flatMap(([, tags]) => tags.map((t) => t.replace(/^!/, "")).filter(Boolean)));
+  return [...ids].map((id) => compare(id, behavior(id).name, pairs.filter((p) => answerOf(p.tags, id) === true), pairs.filter((p) => answerOf(p.tags, id) === false), yesOf(journal[shiftDay(until, -1)] ?? []).includes(id))).sort(order);
 }
 
 const minutesOf = (t: number) => { const d = new Date(t * 1000); return (d.getHours() * 60 + d.getMinutes() + 720) % 1440; }; // ab Mittag, damit Mitternacht nicht trennt
-type Pair = { day: Day; next: Day };
+type Whole = { day: Day; next: Day };
 /** Was der Strap selbst gemessen hat, verglichen mit der Erholung am Morgen danach. Von mehreren Grenzen gilt die erste, für die es auf beiden Seiten genug Tage gibt. */
 export function influences(days: Map<DayKey, Day>, data: Data, until: DayKey): Effect[] {
-  const pairs: Pair[] = [];
+  const pairs: Whole[] = [];
   // Ohne den laufenden Tag und nur Tage, an denen der Strap überwiegend getragen wurde.
   for (let k = shiftDay(until, -SPAN); k < until; k = shiftDay(k, 1)) {
     const day = days.get(k), next = days.get(shiftDay(k, 1));
     if (day && next?.recovery?.score != null && (day.seen >= 480 || day.workouts.length)) pairs.push({ day, next });
   }
   const last = pairs.find((p) => p.next.key === until);
-  const split = (id: string, name: string, test: (p: Pair) => boolean | null) => {
-    const known = pairs.map((p) => [p.next, test(p)] as const).filter((x) => x[1] !== null);
+  const split = (id: string, name: string, test: (p: Whole) => boolean | null) => {
+    const known = pairs.map((p) => [p, test(p)] as const).filter((x) => x[1] !== null);
     return compare(id, name, known.filter((x) => x[1]).map((x) => x[0]), known.filter((x) => !x[1]).map((x) => x[0]), !!last && test(last) === true);
   };
-  const limit = (id: string, name: (v: number) => string, limits: number[], pick: (p: Pair) => number | null, below = false) => {
+  const limit = (id: string, name: (v: number) => string, limits: number[], pick: (p: Whole) => number | null, below = false) => {
     const values = pairs.map(pick), at = limits.find((l) => { const n = values.filter((v) => v !== null && (below ? v < l : v >= l)).length, all = values.filter((v) => v !== null).length; return n >= HABIT_DAYS && all - n >= HABIT_DAYS; }) ?? limits[0];
     return split(id, name(at), (p) => { const v = pick(p); return v === null ? null : below ? v < at : v >= at; });
   };

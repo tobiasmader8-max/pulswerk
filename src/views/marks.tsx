@@ -63,12 +63,12 @@ export const MARKS: Record<MarkId, Mark> = {
   steps: { name: "Schritte", icon: METRICS.steps.icon, good: 1, color: "var(--color-strain)", own: { format: (v) => num(v), short: (v) => num(v), digits: 0 }, pick: (d) => d.steps, about: "", missing: "Dafür fehlen Tage mit Daten." },
   kalorien: { name: "Kalorien", icon: Flame, good: 0, color: "var(--color-strain)", own: { format: (v) => `${num(v)} kcal`, short: (v) => num(v), digits: 0 }, pick: (d) => d.kcal, about: "Dein geschätzter Verbrauch: der Grundumsatz aus Alter, Gewicht und Geschlecht, dazu Aktivitäten, Schritte und Zeiten mit erhöhtem Puls. Ein Armband kann das nur ungefähr bestimmen.", missing: "Dafür braucht es Alter und Gewicht im Profil und Tage mit Puls." },
 };
-const VITALS = ["hrv", "rhr", "breath", "temperature", "spo2"], isVital = (id: MarkId) => VITALS.includes(id);
+export const VITALS = ["hrv", "rhr", "breath", "temperature", "spo2"], isVital = (id: MarkId) => VITALS.includes(id);
 /** Der Tag gehört in die Kategorie, in der sein Wert steht. Auf der Seite lässt sich nur darin wechseln. */
 export const GROUPS = { schlaf: ["schlafwert", "dauer", "bedarf", "erholsam", "konstanz", "bett", "effizienz", "nachtstress", "mangel"], erholung: ["erholung", "hrv", "rhr", "breath", "temperature", "spo2"], belastung: ["last", "zonen13", "zonen45", "steps", "kalorien", "kraft", "training"] } satisfies Record<string, MarkId[]>;
 export type Group = keyof typeof GROUPS;
 export const groupOf = (id: MarkId) => (Object.keys(GROUPS) as Group[]).find((g) => (GROUPS[g] as MarkId[]).includes(id))!;
-const formatOf = (m: Mark) => m.own?.format ?? (m.steps ? percent : (v: number) => `${hours(v)} h`), shortOf = (m: Mark) => m.own?.short ?? (m.steps ? (v: number) => `${num(v)}%` : hours);
+export const formatOf = (m: Mark) => m.own?.format ?? (m.steps ? percent : (v: number) => `${hours(v)} h`), shortOf = (m: Mark) => m.own?.short ?? (m.steps ? (v: number) => `${num(v)}%` : hours);
 const GLANCE: MarkId[] = ["bedarf", "konstanz", "effizienz", "nachtstress"];
 const LEVELS: [string, string][] = [["Schlecht", "var(--color-warm)"], ["Ausreichend", "var(--color-soft)"], ["Optimal", "var(--color-gut)"]];
 /** 0 schlecht, 1 ausreichend, 2 optimal. */
@@ -296,17 +296,22 @@ export function KeyRows({ ids, day, days, past, today, go }: { ids: MarkId[]; da
   );
 }
 
+/** Eine Woche eines Werts. Die ganze Karte lässt sich antippen, für Tastatur und VoiceOver zählt der Knopf im Kopf. */
+export function TrendCard({ id, day, days, go }: { id: MarkId; day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
+  const slots = slotsOf(days, day.key, 7);
+  return (
+    <section className="cursor-pointer rounded-2xl bg-panel p-4 active:opacity-80" onClick={() => go(`wert/${id}`)}>
+      <h3><button type="button" className="mb-2 flex min-h-8 w-full items-center justify-between text-left text-sm caps">{MARKS[id].long ?? MARKS[id].name}<ChevronRight className="size-5 text-soft" aria-hidden /></button></h3>
+      {slots.some((s) => s.day && MARKS[id].pick(s.day) !== null) ? <MarkChart id={id} slots={slots} lit={day.key} plain /> : <p className="text-soft">In dieser Woche gibt es keine Werte. {MARKS[id].missing}</p>}
+    </section>
+  );
+}
 /** Die letzten sieben Tage in jedem Wert der Seite. Antippen öffnet den langen Verlauf. */
 export function WeekTrends({ group, day, days, go }: { group: Group; day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
-  const slots = slotsOf(days, day.key, 7);
   return (
     <section className="mt-9"><h2 className="text-2xl font-medium">Wochentrends</h2>
       {(GROUPS[group] as MarkId[]).filter((id) => id !== "training").map((id) => (
-        // Die ganze Karte lässt sich antippen, für Tastatur und VoiceOver zählt der Knopf im Kopf.
-        <section key={id} className="mt-3 cursor-pointer rounded-2xl bg-panel p-4 active:opacity-80" onClick={() => go(`wert/${id}`)}>
-          <h3><button type="button" className="mb-2 flex min-h-8 w-full items-center justify-between text-left text-sm caps">{MARKS[id].long ?? MARKS[id].name}<ChevronRight className="size-5 text-soft" aria-hidden /></button></h3>
-          {slots.some((s) => s.day && MARKS[id].pick(s.day) !== null) ? <MarkChart id={id} slots={slots} lit={day.key} plain /> : <p className="text-soft">In dieser Woche gibt es keine Werte. {MARKS[id].missing}</p>}
-        </section>
+        <div key={id} className="mt-3"><TrendCard id={id} day={day} days={days} go={go} /></div>
       ))}
     </section>
   );

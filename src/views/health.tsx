@@ -1,17 +1,14 @@
-import { HABITS } from "../lib/habits";
-import { HabitEffects } from "./habits";
 import { Scale } from "lucide-react";
-import { useState } from "react";
-import { clock, dayName, num, span } from "../lib/format";
+import { clock, num, span } from "../lib/format";
 import { goalsOf, NIGHTS_NEEDED, planProgress, stressBand, stressOf, type Day, type StressBand } from "../lib/metrics";
-import { shiftDay, type Data, type DayKey, type Journal, type Profile, type Weights } from "../lib/model";
+import { type Data, type DayKey, type Profile, type Weights } from "../lib/model";
 import { latestWeight, weightTrend } from "../lib/weight";
 import { LineChart } from "../ui/charts";
 import { Card, Empty, Insight, Section, Stat, Value, STRESS_COLOR } from "../ui/parts";
 import { WayIcon } from "./weight";
 import { NORMAL, RangeKey, Track, typical, vitalLook, vitalShare } from "../ui/sheet";
 import { Back } from "./activities";
-import { before, JournalWeek, METRICS, MetricRow, PlanList, vitalsOf } from "./home";
+import { before, METRICS, MetricRow, PlanList, vitalsOf } from "./home";
 
 export function Health({ day, days, weights, today, go }: { weights: Weights; today: DayKey; day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
   const list = vitalsOf(day, days), known = list.filter((v) => v.state), odd = known.filter((v) => v.state === "auffällig"), last = latestWeight(weights), trend = weightTrend(weights, today);
@@ -40,6 +37,10 @@ export function Health({ day, days, weights, today, go }: { weights: Weights; to
 
 const BANDS: StressBand[] = ["niedrig", "mittel", "hoch"];
 const TEXT: Record<StressBand, string> = { niedrig: "Dein Körper ist entspannt. Gute Zeit, um dich zu erholen.", mittel: "Dein Körper ist mäßig aktiviert. Das ist im Alltag normal.", hoch: "Dein Körper ist stark aktiviert. Eine Pause oder ruhiges Atmen kann helfen." };
+export const StressCurve = ({ day, days, points }: { day: Day; days: Map<DayKey, Day>; points: (number | null)[] }) => (
+  <LineChart label="Stress über den Tag" height={200} low={0} high={3} points={points.map((y, i) => ({ y, label: clock(day.start + i * 600) }))} bridge={3} color="var(--color-curve)" scale={[[0, "#6fb2e2"], [0.9, "#6fb2e2"], [1.2, "#1fe08f"], [1.8, "#1fe08f"], [2.2, "#ffab3d"], [3, "#ffab3d"]]} format={(v) => num(v, 1)} idle="Schlaf hinterlegt, gestrichelt ohne Messung"
+            marks={[...days.values()].flatMap((d) => (d.sleep && d.sleep.night.end > day.start && d.sleep.night.start < day.end ? [{ from: (Math.max(d.sleep.night.start, day.start) - day.start) / 600, to: (Math.min(d.sleep.night.end, day.end) - day.start) / 600 }] : []))} ticks={[0, 6, 12, 18].map((h) => ({ at: h * 6, text: `${h} Uhr` }))} />
+);
 export function StressView({ day, days, data, today, back }: { day: Day; days: Map<DayKey, Day>; data: Data; today: boolean; back: () => void }) {
   const s = stressOf(day, data), value = today ? s.now?.value ?? null : s.average, band = value === null ? null : stressBand(value);
   const past = before(days, day.key, 28).map((d) => stressOf(d, data)).filter((x) => x.total >= 360);
@@ -59,8 +60,7 @@ export function StressView({ day, days, data, today, back }: { day: Day; days: M
       </div>
       {s.total > 0 ? (
         <>
-          <div className="mt-4"><LineChart label="Stress über den Tag" height={200} low={0} high={3} points={s.points.map((y, i) => ({ y, label: clock(day.start + i * 600) }))} bridge={3} color="var(--color-curve)" scale={[[0, "#6fb2e2"], [0.9, "#6fb2e2"], [1.2, "#1fe08f"], [1.8, "#1fe08f"], [2.2, "#ffab3d"], [3, "#ffab3d"]]} format={(v) => num(v, 1)} idle="Schlaf hinterlegt, gestrichelt ohne Messung"
-            marks={[...days.values()].flatMap((d) => (d.sleep && d.sleep.night.end > day.start && d.sleep.night.start < day.end ? [{ from: (Math.max(d.sleep.night.start, day.start) - day.start) / 600, to: (Math.min(d.sleep.night.end, day.end) - day.start) / 600 }] : []))} ticks={[0, 6, 12, 18].map((h) => ({ at: h * 6, text: `${h} Uhr` }))} /></div>
+          <div className="mt-4"><StressCurve day={day} days={days} points={s.points} /></div>
           <p className="text-sm text-soft">Bei Bewegung und beim Training misst der Strap keinen Stress. Diese Zeiten sind gestrichelt verbunden.</p>
           {band && <Insight title={`Stress ${band}`}>{TEXT[band]}</Insight>}
           <Card title="Verteilung" className="mt-6">
@@ -72,27 +72,6 @@ export function StressView({ day, days, data, today, back }: { day: Day; days: M
           </Card>
         </>
       ) : <Empty>Für diesen Tag hat der Strap keinen Stress gemessen. Nach dem nächsten Abruf kann er hier erscheinen.</Empty>}
-    </>
-  );
-}
-
-/** Vormittags geht es um den Abend davor: Ein Eintrag gilt für die Nacht danach, und die war gerade erst. */
-export const journalDay = (day: DayKey, today: DayKey, journal: Journal, hour: number) => (day === today && hour < 12 && !journal[shiftDay(today, -1)] ? shiftDay(today, -1) : day);
-export type JournalChange = (day: DayKey, change: (tags: string[] | undefined) => string[] | null) => Promise<void>;
-export function JournalView({ from, today, days, data, demo, back, save }: { from: DayKey; today: DayKey; days: Map<DayKey, Day>; data: Data; demo: boolean; back: () => void; save: JournalChange }) {
-  const [day, setDay] = useState(() => journalDay(from, today, data.journal, new Date().getHours())), tags = data.journal[day], [failed, setFailed] = useState(false), name = dayName(day);
-  const put = (change: Parameters<JournalChange>[1]) => void save(day, change).then(() => setFailed(false), () => setFailed(true));
-  return (
-    <>
-      <Back onClick={back} />
-      <h1 className="mt-2 text-2xl font-medium">Mein Tagebuch</h1>
-      <p className="mt-1 text-soft">Was traf auf {name === "Heute" || name === "Gestern" ? name.toLowerCase() : name} zu? {tags ? "" : "Noch nicht ausgefüllt."}</p>
-      {demo && <p className="mt-1 text-sm text-soft">Mit Beispieldaten wird nichts davon gespeichert.</p>}
-      <Card className="mt-5"><JournalWeek day={day} end={day > shiftDay(today, -7) ? today : shiftDay(day, 3)} journal={data.journal} onPick={setDay} /></Card>
-      <ul className="mt-3 space-y-2">{HABITS.map(([id, name]) => { const on = !!tags?.includes(id); return <li key={id}><button type="button" aria-pressed={on} onClick={() => put((old) => (old?.includes(id) ? old.filter((t) => t !== id) : [...(old ?? []), id]))} className={`flex min-h-14 w-full items-center justify-between rounded-2xl px-4 text-left text-lg font-medium ${on ? "bg-gut text-ground" : "bg-panel"}`}>{name}<span className={`text-sm caps ${tags ? "" : "text-soft"}`}>{on ? "Ja" : tags ? "Nein" : "Offen"}</span></button></li>; })}</ul>
-      <button type="button" className="mt-3 min-h-14 w-full rounded-2xl bg-raised text-sm caps" onClick={() => put(() => (tags ? null : []))}>{tags ? "Eintrag löschen" : "Nichts davon"}</button>
-      {failed && <p role="alert" className="mt-3 text-bad">Der Eintrag ließ sich nicht speichern.</p>}
-      <HabitEffects days={days} journal={data.journal} until={today} />
     </>
   );
 }

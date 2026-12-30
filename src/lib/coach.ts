@@ -3,7 +3,8 @@ import { weightTrend } from "./weight";
 import { useSyncExternalStore } from "react";
 import { bodyAge } from "./age";
 import { clock, hours, num } from "./format";
-import { effects, habitName, influences } from "./habits";
+import { behavior, yesOf } from "./behaviors";
+import { effects, influences } from "./habits";
 import { maxHr, tonight, zoneBounds, type Day } from "./metrics";
 import { shiftDay, type Data, type DayKey, type Profile } from "./model";
 import { GROUPS } from "./muscles";
@@ -36,7 +37,7 @@ export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
     ...(advice?.wait ? [`Nächste harte Einheit nach Schätzung der App: ${advice.wait}. Bis dahin locker.`] : []),
     ...((w) => (w === null ? [] : [`Gewicht im Trend der letzten vier Wochen: ${v(w, 1)} kg je Woche.`]))(weightTrend(data.weights, today)),
     age.age === null ? "Körperalter: noch zu wenig Daten." : `Körperalter ${v(age.age, 1)} Jahre, Alterungsfaktor ${v(age.pace, 1)}. Einfluss in Jahren (minus ist günstig): ${age.factors.filter((f) => f.years !== null).map((f) => `${{ sleep: "Schlafdauer", rhythm: "Schlafrhythmus", steps: "Schritte", easy: "Zone 1-3", hard: "Zone 4-5", strength: "Krafttraining", rhr: "Ruhepuls", vo2max: "VO2max" }[f.id]} ${v(f.years, 1)}`).join(", ")}.`,
-    known.length ? `Tagebuch, Unterschied der Erholung am Morgen danach (mit minus ohne): ${known.map((e) => `${habitName(e.id)} ${v(e.diff!.recovery, 1)} Punkte bei ${e.yes} zu ${e.no} Tagen${e.clear ? "" : " (nicht eindeutig)"}`).join("; ")}.` : "Tagebuch: noch zu wenige Einträge für einen Vergleich.",
+    known.length ? `Tagebuch, Unterschied der Erholung am Morgen danach (mit minus ohne): ${known.map((e) => `${e.name} ${v(e.diff!.recovery, 1)} Punkte bei ${e.yes} zu ${e.no} Tagen${e.clear ? "" : " (nicht eindeutig)"}${e.sure.sleep ? `, Schlafwert ${v(e.diff!.sleep, 1)}` : ""}${e.sure.strain ? `, Belastung am selben Tag ${v(e.diff!.strain, 1)}` : ""}`).join("; ")}.` : "Tagebuch: noch zu wenige Einträge für einen Vergleich.",
     ...((list) => (list.length ? [`Gemessene Einflüsse auf die Erholung am Morgen danach, nur eindeutige: ${list.map((e) => `${e.name} ${v(e.diff!.recovery, 1)} Punkte`).join("; ")}.`] : []))(influences(days, data, today).filter((e) => e.clear)),
     week.length ? `Kraftsätze der letzten 7 Tage je Muskelgruppe: ${GROUPS.map((g) => `${g} ${v(week.reduce((n, m) => n + m.groups[g], 0), 1)}`).join(", ")}.` : "Keine eingetragenen Kraftsätze in den letzten 7 Tagen.",
     `Schnitt der letzten 30 Tage: Erholung ${mean((d) => d.recovery?.score)} %, HRV ${mean((d) => d.sleep?.hrv, 1)} ms, Ruhepuls ${mean((d) => d.sleep?.rhr, 1)} bpm, Schlaf ${mean((d) => d.sleep && d.sleep.asleep / 60, 1)} h als Dezimalzahl, Belastung ${mean((d) => d.strain, 1)}, Schritte ${mean((d) => d.steps)}.`,
@@ -44,7 +45,7 @@ export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
     `Die letzten ${DAYS} Tage. Erholung in %, HRV in ms, Ruhepuls und Puls in bpm, Schlaf in h:min, Belastung von 0 bis 21, "-" heißt nicht gemessen.`,
     "Tag | Erholung | HRV | Ruhepuls | Schlaf von-bis | geschlafen/Bedarf | Tief | REM | Schlafwert | Belastung | Schritte | Aktivitäten | Tagebuch",
     ...list.map((d) => { const s = d.sleep, tags = data.journal[d.key]; return [d.key, v(d.recovery?.score), v(s?.hrv, 1), v(s?.rhr, 1), s ? `${clock(s.night.start)}-${clock(s.night.end)}` : "-", s ? `${hours(s.asleep)}/${hours(d.need)}` : "-", s ? hours(s.night.minutes.tief) : "-", s && s.night.minutes.rem !== null ? hours(s.night.minutes.rem) : "-", v(d.sleepScore), v(d.strain, 1), v(d.steps),
-      [...d.workouts].sort((a, b) => (b.stats.strain ?? 0) - (a.stats.strain ?? 0)).slice(0, 4).map(({ workout: w, stats: x }) => `${nameOf(w)} ${Math.round(x.active / 60)} min${w.distance ? ` ${num(w.distance / 1000, 1)} km` : ""}${x.ride?.average != null ? ` ${x.ride.average} Watt` : ""} Belastung ${v(x.strain, 1)} Puls ${v(x.average)}/${v(x.peak)}${x.cooldown?.seconds ? ` erholt nach ${Math.round(x.cooldown.seconds / 60)} min` : ""}`).join("; ") || "-", tags ? tags.map(habitName).join(", ") || "nichts davon" : "nicht ausgefüllt"].join(" | "); }),
+      [...d.workouts].sort((a, b) => (b.stats.strain ?? 0) - (a.stats.strain ?? 0)).slice(0, 4).map(({ workout: w, stats: x }) => `${nameOf(w)} ${Math.round(x.active / 60)} min${w.distance ? ` ${num(w.distance / 1000, 1)} km` : ""}${x.ride?.average != null ? ` ${x.ride.average} Watt` : ""} Belastung ${v(x.strain, 1)} Puls ${v(x.average)}/${v(x.peak)}${x.cooldown?.seconds ? ` erholt nach ${Math.round(x.cooldown.seconds / 60)} min` : ""}`).join("; ") || "-", tags ? yesOf(tags).map((t) => behavior(t).name).join(", ") || "nichts davon" : "nicht ausgefüllt"].join(" | "); }),
   ].join("\n");
 }
 

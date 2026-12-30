@@ -4,7 +4,7 @@ import { calm } from "../lib/nav";
 import { far } from "./gestures";
 
 /** Ein Fenster von unten. Es schließt über das Kreuz, einen Tipp daneben oder Herunterziehen. */
-export function Drawer({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+export function Drawer({ title, close, top, foot, children }: { title: string; close: () => void; /** Bleibt beim Scrollen oben stehen. */ top?: ReactNode; /** Bleibt unten stehen. */ foot?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null), scroller = useRef<HTMLDivElement>(null), heading = useRef<HTMLHeadingElement>(null), closing = useRef(false), done = useRef(close);
   useEffect(() => { done.current = close; });
   const leave = async (from = 0) => {
@@ -45,8 +45,10 @@ export function Drawer({ title, close, children }: { title: string; close: () =>
       <div className="shrink-0 px-4 pt-2.5">
         <span className="mx-auto block h-1.5 w-10 rounded-full bg-field" aria-hidden />
         <div className="mt-2 flex items-center justify-between gap-3"><h1 ref={heading} tabIndex={-1} className="text-2xl font-medium">{title}</h1><button type="button" className="-mr-2 grid size-11 shrink-0 place-items-center text-soft" aria-label="Schließen" onClick={() => void leave()}><X className="size-6" aria-hidden /></button></div>
+        {top}
       </div>
-      <div ref={scroller} className="min-h-0 scroll-py-3 overflow-y-auto overscroll-contain px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">{children}</div>
+      <div ref={scroller} className={`min-h-0 scroll-py-3 overflow-y-auto overscroll-contain px-4 ${foot ? "pb-4" : "pb-[max(1.5rem,env(safe-area-inset-bottom))]"}`}>{children}</div>
+      {foot && <div className="shrink-0 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">{foot}</div>}
     </dialog>
   );
 }

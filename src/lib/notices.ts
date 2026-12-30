@@ -15,7 +15,7 @@ export const KINDS = [
   ["expiry", "App läuft ab", "Einen Tag bevor sie erneuert werden muss"],
 ] as const;
 export type Kind = (typeof KINDS)[number][0];
-export type AppSettings = { notify: boolean; kinds: Record<Kind, boolean>; refresh: boolean; haptics: boolean; /** Ob die Frage nach Mitteilungen schon kam. */ asked: boolean; /** Drei Sekunden zählen, bevor eine Aktivität beginnt. */ countdown: boolean; /** Der Bildschirm bleibt während einer Aktivität an. */ screenOn: boolean; /** Abgewählte Teile der Übersicht. */ hidden: string[]; /** Eigene Kacheln je Sportart. */ tiles: Record<string, string[]>; /** Letzte Sicherung in Sekunden. */ backup: number | null };
+export type AppSettings = { notify: boolean; kinds: Record<Kind, boolean>; refresh: boolean; haptics: boolean; /** Ob die Frage nach Mitteilungen schon kam. */ asked: boolean; /** Drei Sekunden zählen, bevor eine Aktivität beginnt. */ countdown: boolean; /** Der Bildschirm bleibt während einer Aktivität an. */ screenOn: boolean; /** Abgewählte Teile der Übersicht. */ hidden: string[]; /** Eigenes Dashboard auf der Übersicht, fehlt bis zur ersten Änderung. */ board?: string[]; /** Eigene Kacheln je Sportart. */ tiles: Record<string, string[]>; /** Letzte Sicherung in Sekunden. */ backup: number | null };
 export type Seen = { night: DayKey | null; /** Beginn der neuesten gemeldeten Aktivität. */ workout: number; battery: boolean };
 
 const BED = 1, BED_NEXT = 2, FETCH = 3, EXPIRY = 4, MORNING = 10, WORKOUT = 11, BATTERY = 12;

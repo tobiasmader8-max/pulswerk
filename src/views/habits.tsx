@@ -1,8 +1,8 @@
 import { hours, num } from "../lib/format";
 import { useMemo } from "react";
-import { allEffects, effects, HABIT_DAYS, type Effect } from "../lib/habits";
+import { allEffects, HABIT_DAYS, TARGETS, type Effect } from "../lib/habits";
 import type { Day } from "../lib/metrics";
-import type { Data, DayKey, Journal } from "../lib/model";
+import type { Data, DayKey } from "../lib/model";
 import { Card, Empty, secondary, Section } from "../ui/parts";
 import { Back } from "./activities";
 
@@ -13,19 +13,15 @@ function Bar({ e }: { e: Effect }) {
 }
 export const EffectRow = ({ e, more }: { e: Effect; more: boolean }) => (
   <li><p className="flex flex-wrap items-baseline justify-between gap-x-3"><span className="font-medium">{e.name}</span><span className="figure shrink-0 text-xl">{sign(e.diff!.recovery!)}<span className="ml-1 text-sm text-soft">Punkte</span></span></p><Bar e={e} />
+    {more && <Shifts e={e} />}
     {more && <p className="mt-2 text-sm text-soft">{e.clear ? "" : "Nicht eindeutig. "}Erholung im Schnitt {num(e.mean![0])} % statt {num(e.mean![1])} %. {[e.diff!.hrv !== null && `HRV ${sign(e.diff!.hrv)} ms`, e.diff!.rhr !== null && `Ruhepuls ${sign(e.diff!.rhr, (x) => num(x, 1))}`, e.diff!.asleep !== null && `Schlaf ${sign(e.diff!.asleep, hours)} h`].filter(Boolean).join(", ")}. {e.yes} Tage mit, {e.no} ohne.</p>}</li>
 );
 
-/** Unter dem Tagebuch: jede Gewohnheit mit ihrem Zusammenhang zur Erholung am nächsten Morgen. */
-export function HabitEffects({ days, journal, until }: { days: Map<DayKey, Day>; journal: Journal; until: DayKey }) {
-  const list = effects(days, journal, until), ready = list.filter((e) => e.diff), waiting = list.filter((e) => !e.diff);
-  return (
-    <Section title="Wirkung auf deine Erholung">
-      {ready.length ? <><p className="mb-3 text-soft">So viel höher oder niedriger war deine Erholung am Morgen danach, verglichen mit Tagen ohne.</p><ul className="space-y-6 rounded-2xl bg-panel p-4">{ready.map((e) => <EffectRow key={e.id} e={e} more />)}</ul></> : <Empty>Sobald eine Gewohnheit an {HABIT_DAYS} Tagen zutraf und an {HABIT_DAYS} nicht, siehst du hier, wie sie mit deiner Erholung zusammenhängt.</Empty>}
-      {waiting.length > 0 && <p className="mt-3 text-sm text-soft">Noch zu wenige Tage: {waiting.map((e) => `${e.name} (${e.yes} mit, ${e.no} ohne)`).join(", ")}. Tippe auch „Nichts davon“ an, sonst fehlt der Vergleich.</p>}
-      <p className="mt-3 text-sm text-soft">Verglichen werden die letzten 90 Tage. Ein Zusammenhang ist kein Beweis: Oft kommen mehrere Gewohnheiten zusammen.</p>
-    </Section>
-  );
+/** Wirkung auf Erholung, Schlaf und Belastung, eindeutige farbig. Mehr Belastung ist weder gut noch schlecht. */
+export function Shifts({ e }: { e: Effect }) {
+  return <ul className="mt-3 grid grid-cols-3 gap-2">{TARGETS.map(([k, name]) => { const v = e.diff![k], sure = e.sure[k]; return (
+    <li key={k} className="rounded-xl bg-raised px-2.5 py-2"><span className="block truncate text-xs text-soft caps max-[350px]:text-[0.625rem] max-[350px]:tracking-normal">{name}</span><span className="figure text-lg" style={{ color: !sure || v === null ? "var(--color-soft)" : k === "strain" ? "var(--color-strain)" : v > 0 ? "var(--color-gut)" : "var(--color-warm)" }}>{v === null ? "–" : sign(v, (x) => num(x, k === "strain" ? 1 : 0))}</span>{v !== null && !sure && <span className="sr-only">nicht eindeutig</span>}</li>
+  ); })}</ul>;
 }
 /** Kurzfassung bei der Erholung, nur mit eindeutigen Unterschieden. */
 export function InfluenceCard({ days, data, until, go }: { days: Map<DayKey, Day>; data: Data; until: DayKey; go: (to: string) => void }) {
@@ -51,12 +47,12 @@ export function YesterdayCard({ days, data, until, go }: { days: Map<DayKey, Day
 /** Alles, was mit einer höheren oder niedrigeren Erholung am Morgen danach zusammenhängt. */
 export function InfluenceView({ days, data, until, back, go }: { days: Map<DayKey, Day>; data: Data; until: DayKey; back: () => void; go: (to: string) => void }) {
   const all = useMemo(() => allEffects(days, data, until), [days, data, until]), ready = all.filter((e) => e.diff), waiting = all.filter((e) => !e.diff);
-  const groups: [string, Effect[]][] = [["Verbessert sie", ready.filter((e) => e.clear && e.diff!.recovery! > 0)], ["Verschlechtert sie", ready.filter((e) => e.clear && e.diff!.recovery! < 0)], ["Nicht eindeutig", ready.filter((e) => !e.clear)]];
+  const groups: [string, Effect[]][] = [["Verbessert die Erholung", ready.filter((e) => e.clear && e.diff!.recovery! > 0)], ["Verschlechtert die Erholung", ready.filter((e) => e.clear && e.diff!.recovery! < 0)], ["Bewegt Schlaf oder Belastung", ready.filter((e) => !e.clear && (e.sure.sleep || e.sure.strain))], ["Nicht eindeutig", ready.filter((e) => !e.clear && !e.sure.sleep && !e.sure.strain)]];
   return (
     <>
       <Back onClick={back} />
-      <h1 className="mt-2 text-2xl font-medium">Was deine Erholung bewegt</h1>
-      <p className="mt-1 text-soft">So viel höher oder niedriger war sie am Morgen danach, verglichen mit Tagen, an denen das nicht zutraf. Ein Punkt ist ein Prozent auf dem Erholungsring.</p>
+      <h1 className="mt-2 text-2xl font-medium">Einblicke ins Verhalten</h1>
+      <p className="mt-1 text-soft">Verglichen werden Tage mit und ohne: Erholung und Schlaf am Morgen danach, Belastung am Tag selbst. Farbige Zahlen sind eindeutig.</p>
       {!ready.length && <div className="mt-5"><Empty>Dafür braucht es von jeder Sache {HABIT_DAYS} Tage mit und {HABIT_DAYS} ohne, jeweils mit einer Erholung am nächsten Morgen.</Empty></div>}
       {groups.map(([title, list]) => list.length > 0 && <Section key={title} title={title}><ul className="space-y-6 rounded-2xl bg-panel p-4">{list.map((e) => <EffectRow key={e.id} e={e} more />)}</ul></Section>)}
       {waiting.length > 0 && <Section title="Noch zu wenige Tage"><ul className="divide-y divide-line rounded-2xl bg-panel px-4">{waiting.map((e) => <li key={e.id} className="flex min-h-12 items-center justify-between gap-3 py-2"><span>{e.name}</span><span className="shrink-0 text-sm text-soft tabular-nums">{e.yes} mit, {e.no} ohne</span></li>)}</ul></Section>}
