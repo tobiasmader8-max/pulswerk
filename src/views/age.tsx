@@ -117,21 +117,21 @@ const LegendRow = () => <p className="flex items-center gap-3 text-sm leading-ti
 
 /** Die Kugel mit dem Körperalter. Beim Scrollen schrumpft sie und bleibt oben stehen, daneben erscheinen der Unterschied und der Faktor. */
 function AgeOrb({ age, mood, label }: { age: BodyAge; mood: Mood; label: string }) {
-  const big = Math.min(352, innerWidth - 32), size = { "--big": `${big}px`, "--small": "120px" } as CSSProperties, fixed = age.age === null || age.delta === null;
+  const big = Math.min(352, innerWidth - 32), size = { "--big": `${big}px`, "--small": "76px" } as CSSProperties, fixed = age.age === null || age.delta === null;
   const [years, word] = fixed || Math.abs(age.delta!) < 0.05 ? ["0,0", "Jahre Unterschied"] : [num(Math.abs(age.delta!), 1), age.delta! < 0 ? "Jahre jünger" : "Jahre älter"], tone = mood === "jung" ? "var(--color-gut)" : "var(--color-warm)";
   return (
     <>
       {!fixed && <div className="dock-way mt-3" style={size} aria-hidden />}
       <div className={`${fixed ? "relative mt-3" : "dock"} pointer-events-none mx-auto h-(--big) max-w-lg text-center`} style={size}>
-        {!fixed && <div className="age-bar" aria-hidden />}
+        {!fixed && <div className="age-bar" aria-hidden><div className="glass h-full" /></div>}
         <div className="dock-ring absolute inset-x-0 top-0 mx-auto size-(--big)"><Orb mood={mood} className="size-full" /></div>
         <p className="dock-age figure absolute inset-x-0 top-[calc(var(--big)/2-3.75rem)] text-6xl leading-none">{age.age === null ? "–" : num(age.age, 1)}</p>
-        <p className="dock-label absolute inset-x-0 top-[calc(var(--big)/2+0.5rem)] text-sm leading-5 caps">{label}</p>
+        <p className="dock-out absolute inset-x-0 top-[calc(var(--big)/2+0.5rem)] text-sm leading-5 caps">{label}</p>
         {!fixed && <>
           <p className="dock-out absolute inset-x-0 top-[calc(var(--big)/2+2rem)] text-lg leading-tight font-medium" style={{ color: tone }}>{difference(age.delta!)}</p>
-          <div className="dock-in absolute inset-x-0 top-0 grid h-30 grid-cols-[1fr_7.5rem_1fr] items-center gap-1" aria-hidden>
-            <p className="leading-tight"><b className="figure block text-xl" style={{ color: tone }}>{years}</b><span className="text-xs text-soft caps">{word}</span></p>
-            <p className="col-start-3 leading-tight"><b className="figure block text-xl">{age.pace === null ? "–" : factor(age.pace)}</b><span className="text-xs text-soft caps">Alterungs&shy;faktor</span></p>
+          <div className="dock-in absolute inset-x-0 top-0 grid h-19 grid-cols-[1fr_5rem_1fr] items-center gap-1 px-2" aria-hidden>
+            <p className="leading-tight"><b className="figure block text-xl" style={{ color: tone }}>{years}</b><span className="mt-0.5 block text-[0.6875rem] leading-[1.15] text-soft caps">{word}</span></p>
+            <p className="col-start-3 leading-tight"><b className="figure block text-xl">{age.pace === null ? "–" : factor(age.pace)}</b><span className="mt-0.5 block text-[0.6875rem] leading-[1.15] text-soft caps">Alterungs&shy;faktor</span></p>
           </div>
         </>}
       </div>
