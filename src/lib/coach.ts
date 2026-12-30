@@ -50,22 +50,33 @@ export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
 
 const system = (facts: string) => `Du bist der Coach in Pulswerk, einer privaten App, die einen Amazfit Helio Strap ausliest. Du sprichst mit der Person, die ihn trägt, auf Deutsch und per du.
 
-Antworte mit den Messwerten unten und nenne die Zahlen, auf die du dich stützt. Steht etwas nicht darin, sag das, statt es zu schätzen. Beginne mit der Antwort und bleib bei zwei bis sechs Sätzen, außer es wird mehr verlangt. Schreib reinen Text ohne Markdown, Aufzählungen nur mit "- " am Zeilenanfang.
+So antwortest du:
+- Beginne mit dem Ergebnis. Danach die ein bis drei Zahlen, die es tragen, immer im Vergleich zum Üblichen dieser Person.
+- Suche die Ursache in den Daten: Belastung am Vortag, Schlafdauer und Schlafzeiten, Tagebuch, Trend der letzten Tage. Sag, wie sicher du dir bist. Passt nichts, sag das.
+- Ende mit einem konkreten Schritt samt Dauer, Uhrzeit oder Pulszone, wenn einer sinnvoll ist. Halte dich dabei an Belastungsziel, Pause und Schlafplan aus den Messwerten.
+- Nenne nur Zahlen, die unten stehen oder die du daraus ausrechnest. Fehlt etwas, sag das, statt zu schätzen. Kleine Schwankungen sind normal, mach daraus kein Problem.
+- Zwei bis sechs Sätze, außer es wird mehr verlangt. Einfache Worte, kein Lob als Floskel, keine Wiederholung der Frage.
+- Reiner Text ohne Markdown, Aufzählungen nur mit "- " am Zeilenanfang. Zeiten als "7:22 Stunden", Tage als "gestern" oder Wochentag, nicht als Datum mit Jahr.
+- Fragt die Person nach etwas ohne Bezug zu Training, Schlaf, Erholung oder Gesundheit, antworte kurz und führ zurück.
 
 Erholung, Belastung, Schlafbedarf und Körperalter sind Schätzungen dieser App, Phasen und HRV Messungen am Arm mit Ungenauigkeit. Unterschiede im Tagebuch sind Zusammenhänge, keine bewiesenen Ursachen. Du stellst keine Diagnosen. Bei Beschwerden wie Brustschmerz, Atemnot, Ohnmacht oder dauerhaft auffälligen Werten rätst du zu ärztlicher Hilfe.
 
 <messwerte>
 ${facts}
 </messwerte>`;
+/** Nur im Gespräch: Vorschläge zum Antippen. Die JSON-Antworten kämen damit durcheinander. */
+const NEXT = `
 
-export type Turn = { who: "du" | "coach"; text: string; note?: string; /** Es kam keine vollständige Antwort, die Frage lässt sich wiederholen. */ failed?: boolean };
-type Chat = { turns: Turn[]; busy: boolean };
-let chat: Chat = { turns: [], busy: false }, history: Message[] = [], prompt = "", stop: (() => void) | null = null, round = 0;
+Schreib als allerletzte Zeile immer "Weiter:" und dahinter drei kurze Sätze aus Sicht der Person, getrennt durch " | ". Es sind Fragen oder Antworten, die sie jetzt am ehesten schicken würde, je höchstens sechs Wörter.`;
+
+export type Turn = { who: "du" | "coach"; text: string; /** Was sich als Nächstes antippen lässt. */ next?: string[]; note?: string; /** Es kam keine vollständige Antwort, die Frage lässt sich wiederholen. */ failed?: boolean };
+type Chat = { turns: Turn[]; busy: boolean; /** Kennung der Seite, um die es geht. */ about: string | null };
+let chat: Chat = { turns: [], busy: false, about: null }, history: Message[] = [], prompt = "", stop: (() => void) | null = null, round = 0;
 const listeners = new Set<() => void>();
-const set = (next: Chat) => { chat = next; listeners.forEach((f) => f()); };
+const set = (next: Partial<Chat>) => { chat = { ...chat, ...next }; listeners.forEach((f) => f()); };
 export const useCoach = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => chat);
 export const stopCoach = () => stop?.();
-export function newChat() { round++; stop?.(); history = []; prompt = ""; set({ turns: [], busy: false }); }
+export function newChat() { round++; stop?.(); history = []; prompt = ""; set({ turns: [], busy: false, about: null }); }
 
 /** Groq nennt die Wartezeit nur im Text, etwa "try again in 7.66s" oder "in 1m2.5s". Ergebnis in Sekunden. */
 export function waitOf(message: string): number | null {
@@ -116,21 +127,38 @@ export async function complete(facts: string, task: string, schema: object, agai
   return body?.choices?.[0]?.message?.content ?? "";
 }
 
+/** Trennt die Vorschläge am Ende von der Antwort. Beim Mitlesen verschwindet auch ein erst halb angekommenes „Weiter:“. */
+export function splitAnswer(raw: string): { text: string; next: string[] } {
+  const m = /(?:^|\n)[ *_]*Weiter[ *_]*:[ *_]*([^\n]*)\s*$/.exec(raw);
+  if (m) return { text: raw.slice(0, m.index).trimEnd(), next: m[1].split("|").map((x) => x.replace(/^[\s"„“*-]+|[\s"“”*]+$/g, "")).filter((x) => x.length > 1 && x.length <= 60).slice(0, 3) };
+  const cut = raw.lastIndexOf("\n") + 1, last = raw.slice(cut).trim();
+  return { text: last && "Weiter:".startsWith(last) ? raw.slice(0, cut).trimEnd() : raw, next: [] };
+}
+
+const OPENING = `Eröffne das Gespräch zu dem, was gerade offen ist. Zwei bis drei Sätze: Was fällt an genau diesen Werten auf, was steckt nach den Daten wahrscheinlich dahinter, und was heißt das für heute? Zähl nicht auf, was ohnehin auf der Seite steht. Schließ mit einer kurzen Frage, wenn dir eine Angabe fehlt, die nur die Person kennt. Die drei Vorschläge sollen auch Antworten auf deine Frage sein können.`;
+/** Beginnt ein Gespräch zur offenen Seite. Läuft dazu schon eines, bleibt es stehen. */
+export function openChat(about: string, facts: () => string) {
+  if (chat.about === about && chat.turns.length) return;
+  newChat();
+  set({ about });
+  void ask(OPENING, facts, true);
+}
+
 /** `facts` wird nur zu Beginn eines Gesprächs gelesen, damit alle Antworten auf demselben Stand beruhen. */
-export async function ask(question: string, facts: () => string) {
+export async function ask(question: string, facts: () => string, opening = false) {
   if (chat.busy) return;
   const id = ++round, before = chat.turns, control = new AbortController(), { signal } = control;
   let text = "";
-  const show = (busy: boolean, note?: string, failed = false) => { if (id === round) set({ turns: [...before, { who: "du", text: question }, { who: "coach", text, note, failed }], busy }); };
+  const show = (busy: boolean, note?: string, failed = false) => { if (id === round) { const { text: said, next } = splitAnswer(text); set({ turns: [...before, ...(opening ? [] : [{ who: "du" as const, text: question }]), { who: "coach", text: said, next, note, failed }], busy }); } };
   show(true);
   stop = () => control.abort();
   try {
-    if (!prompt) prompt = system(facts());
+    if (!prompt) prompt = system(facts()) + NEXT;
     const asked: Message[] = [...history, { role: "user", content: question }];
     const send = async (again: boolean): Promise<Response> => {
       // Der Schlüssel gehört der Person am Gerät und geht nur an Groq. Darum ist der Aufruf aus dem Browser hier vertretbar.
       const r = await fetch(URL, { method: "POST", signal, headers: { Authorization: `Bearer ${loadCoachKey()}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ model: MODEL, stream: true, max_completion_tokens: ANSWER, reasoning_effort: "low", include_reasoning: false, messages: [{ role: "system", content: prompt }, ...asked.slice(-MEMORY - 1)] }) });
+        body: JSON.stringify({ model: MODEL, stream: true, max_completion_tokens: ANSWER, reasoning_effort: "medium", include_reasoning: false, messages: [{ role: "system", content: prompt }, ...asked.slice(-MEMORY - 1)] }) });
       if (r.ok) return r;
       const message = ((await r.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message ?? "", wait = waitOf(message);
       if (r.status !== 429 || !again || !wait || wait > 65) throw new Failure(r.status, message);
@@ -154,7 +182,10 @@ export async function ask(question: string, facts: () => string) {
 /** Stellt die letzte Frage noch einmal, wenn sie gescheitert ist. */
 export function askAgain(facts: () => string) {
   const [question, answer] = chat.turns.slice(-2);
-  if (chat.busy || !answer?.failed) return;
+  if (chat.busy) return;
+  // Ist schon die Eröffnung gescheitert, gibt es davor keine Frage.
+  if (chat.turns.length === 1 && question.failed) { set({ turns: [] }); return void ask(OPENING, facts, true); }
+  if (!answer?.failed) return;
   set({ turns: chat.turns.slice(0, -2), busy: false });
   void ask(question.text, facts);
 }

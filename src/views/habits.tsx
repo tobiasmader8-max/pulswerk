@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { hours, num } from "../lib/format";
 import { useMemo } from "react";
 import { allEffects, effects, HABIT_DAYS, type Effect } from "../lib/habits";
@@ -31,6 +32,19 @@ export function HabitEffects({ days, journal, until }: { days: Map<DayKey, Day>;
 export function InfluenceCard({ days, data, until, go }: { days: Map<DayKey, Day>; data: Data; until: DayKey; go: (to: string) => void }) {
   const list = useMemo(() => allEffects(days, data, until).filter((e) => e.clear), [days, data, until]);
   return <Card className="mt-3" title="Was deine Erholung bewegt" onClick={() => go("einfluss")}>{list.length ? <><ul className="space-y-5">{list.slice(0, 3).map((e) => <EffectRow key={e.id} e={e} more={false} />)}</ul><p className="mt-4 text-sm text-soft">Unterschied am Morgen danach, verglichen mit Tagen ohne.</p></> : <p className="text-soft">Noch kein eindeutiger Zusammenhang. Sieh dir an, was Pulswerk schon vergleicht.</p>}</Card>;
+}
+
+/** Was gestern zutraf. Farbig ist nur, was bei dieser Person bisher deutlich mit der Erholung zusammenhing. */
+export function YesterdayCard({ days, data, until, go }: { days: Map<DayKey, Day>; data: Data; until: DayKey; go: (to: string) => void }) {
+  const list = useMemo(() => allEffects(days, data, until).filter((e) => e.applied).slice(0, 6), [days, data, until]);
+  return (
+    <Card className="mt-3" title="Verhalten am Tag davor" onClick={() => go("einfluss")}>
+      <p className="text-soft text-pretty">{!list.length ? "Vom Tag davor ist noch nichts bekannt. Ein Eintrag im Tagebuch hilft." : list.some((e) => e.clear) ? "Farbig ist, was deine Erholung am Morgen danach bisher deutlich verändert hat." : "Nichts davon hat deine Erholung bisher deutlich verändert."}</p>
+      {list.length > 0 && <ul className="mt-3 flex flex-wrap gap-2">{list.map((e) => { const way = e.clear ? Math.sign(e.diff!.recovery!) : 0, Icon = way > 0 ? ArrowUp : way < 0 ? ArrowDown : null; return (
+        <li key={e.id} className={`flex min-h-9 items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium ${way > 0 ? "bg-gut/20 text-gut" : way < 0 ? "bg-warm/20 text-warm" : "bg-raised"}`}>{Icon ? <Icon className="size-4 shrink-0" strokeWidth={2.75} aria-hidden /> : <span className="size-2 shrink-0 rounded-full bg-ink" aria-hidden />}{e.name.replace(/ \(.*\)$/, "")}{way !== 0 && <span className="tabular-nums">{way > 0 ? "+" : "−"}{Math.abs(Math.round(e.diff!.recovery!))}</span>}</li>
+      ); })}</ul>}
+    </Card>
+  );
 }
 
 /** Alles, was mit einer höheren oder niedrigeren Erholung am Morgen danach zusammenhängt. */

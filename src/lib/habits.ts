@@ -20,13 +20,15 @@ export type Effect = {
   mean: readonly [number, number] | null;
   /** Der Unterschied ist größer als das übliche Auf und Ab. */
   clear: boolean;
+  /** Traf am Tag vor `until` zu. */
+  applied: boolean;
 };
 const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 const variance = (v: number[]) => { const m = mean(v); return v.reduce((a, b) => a + (b - m) ** 2, 0) / (v.length - 1); };
 
 /** `a` und `b` sind die Tage, deren Morgen verglichen wird: danach mit und danach ohne. */
-function compare(id: string, name: string, a: Day[], b: Day[]): Effect {
-  const out = { id, name, yes: a.length, no: b.length };
+function compare(id: string, name: string, a: Day[], b: Day[], applied: boolean): Effect {
+  const out = { id, name, applied, yes: a.length, no: b.length };
   if (a.length < HABIT_DAYS || b.length < HABIT_DAYS) return { ...out, diff: null, mean: null, clear: false };
   const values = (list: Day[], f: Pick) => list.flatMap((d) => f(d) ?? []);
   const diff = Object.fromEntries(Object.entries(PICKS).map(([k, f]) => { const x = values(a, f), y = values(b, f); return [k, x.length && y.length ? mean(x) - mean(y) : null]; })) as NonNullable<Effect["diff"]>;
@@ -43,7 +45,7 @@ export function effects(days: Map<DayKey, Day>, journal: Journal, until: DayKey)
     const next = days.get(shiftDay(k, 1));
     return next?.recovery?.score != null ? [{ tags, next }] : [];
   });
-  return HABITS.map(([id, name]) => compare(id, name, pairs.filter((p) => p.tags.includes(id)).map((p) => p.next), pairs.filter((p) => !p.tags.includes(id)).map((p) => p.next))).sort(order);
+  return HABITS.map(([id, name]) => compare(id, name, pairs.filter((p) => p.tags.includes(id)).map((p) => p.next), pairs.filter((p) => !p.tags.includes(id)).map((p) => p.next), !!journal[shiftDay(until, -1)]?.includes(id))).sort(order);
 }
 
 const minutesOf = (t: number) => { const d = new Date(t * 1000); return (d.getHours() * 60 + d.getMinutes() + 720) % 1440; }; // ab Mittag, damit Mitternacht nicht trennt
@@ -56,9 +58,10 @@ export function influences(days: Map<DayKey, Day>, data: Data, until: DayKey): E
     const day = days.get(k), next = days.get(shiftDay(k, 1));
     if (day && next?.recovery?.score != null && (day.seen >= 480 || day.workouts.length)) pairs.push({ day, next });
   }
+  const last = pairs.find((p) => p.next.key === until);
   const split = (id: string, name: string, test: (p: Pair) => boolean | null) => {
     const known = pairs.map((p) => [p.next, test(p)] as const).filter((x) => x[1] !== null);
-    return compare(id, name, known.filter((x) => x[1]).map((x) => x[0]), known.filter((x) => !x[1]).map((x) => x[0]));
+    return compare(id, name, known.filter((x) => x[1]).map((x) => x[0]), known.filter((x) => !x[1]).map((x) => x[0]), !!last && test(last) === true);
   };
   const limit = (id: string, name: (v: number) => string, limits: number[], pick: (p: Pair) => number | null, below = false) => {
     const values = pairs.map(pick), at = limits.find((l) => { const n = values.filter((v) => v !== null && (below ? v < l : v >= l)).length, all = values.filter((v) => v !== null).length; return n >= HABIT_DAYS && all - n >= HABIT_DAYS; }) ?? limits[0];

@@ -5,11 +5,10 @@ import { goalsOf, type Day } from "../lib/metrics";
 import { shiftDay, type Data, type DayKey, type Profile } from "../lib/model";
 import { recoveryBySteps, stepDay, stepsUntil } from "../lib/steps";
 import { BarChart } from "../ui/charts";
-import { BAND_COLOR, Card, Empty, Section, Value } from "../ui/parts";
+import { BAND_COLOR, Card, Section, Value } from "../ui/parts";
 import { RangeKey, Track, typical } from "../ui/sheet";
-import { average, Trend } from "../ui/trend";
+import { average } from "../ui/trend";
 import { bandOf } from "../lib/metrics";
-import { Back } from "./activities";
 import { EffectRow } from "./habits";
 import { before } from "./home";
 
@@ -17,7 +16,7 @@ const BLUE = "var(--color-strain)", WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "S
 const weekday = (d: Day) => (new Date(d.start * 1000).getDay() + 6) % 7;
 const top = (values: number[], least: number) => Math.max(least, Math.ceil(Math.max(0, ...values) / 1000) * 1000);
 
-export function StepsView({ day, days, data, profile, today, back }: { day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean; back: () => void }) {
+export function StepsView({ day, days, data, profile, today }: { day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean }) {
   const v = day.steps, goal = goalsOf(profile).steps;
   const now = today ? Math.floor((Date.now() / 1000 - day.start) / 600) * 600 : null;
   const f = useMemo(() => {
@@ -42,8 +41,7 @@ export function StepsView({ day, days, data, profile, today, back }: { day: Day;
   ];
   return (
     <>
-      <Back onClick={back} />
-      <h1 className="mt-4 text-center caps">Schritte</h1>
+      <h2 className="mt-10 text-center caps">Schritte am Tag</h2>
       <p className="figure mt-2 text-center text-7xl max-[350px]:text-6xl">{v === null ? "–" : num(v)}</p>
       <p className="text-center text-soft">{dayName(day.key)}, {v === null ? "keine Messung" : `${Math.round((v / goal) * 100)} % von ${num(goal)}`}</p>
       {v !== null && (
@@ -71,12 +69,6 @@ export function StepsView({ day, days, data, profile, today, back }: { day: Day;
         </div>
       </Section>
 
-      <div className="mt-8"><Trend title="Verlauf" days={days} day={day.key}>{(list) => {
-        const y = list.map((l) => l.day?.steps ?? null), avg = average(y);
-        if (avg === null) return <Empty>In diesem Zeitraum gibt es keine Werte.</Empty>;
-        const max = top([goal, ...y.map((x) => x ?? 0)], 10000);
-        return <BarChart label="Schritte der letzten Tage" max={max} ticks={[0, max / 2, max]} format={(x) => num(x)} goal={{ value: goal, name: "Ziel" }} idle={`Im Schnitt ${num(avg)}, Ziel gestrichelt`} bars={list.map((l, i) => ({ ...l, y: y[i], color: BLUE }))} />;
-      }}</Trend></div>
       {f.past.length >= 7 && (
         <Card className="mt-3" title="Deine letzten 30 Tage">
           <dl className="grid grid-cols-2 gap-x-3 gap-y-4">{([["Schnitt", num(usual!), ""], ["Ziel erreicht", `${reached}`, `von ${f.past.length} Tagen`], ["Letzte 7 Tage", week === null ? "–" : num(week), week === null || earlier === null ? "" : `davor ${num(earlier)}`], ["Dein Rekord", f.best ? num(f.best.steps!) : "–", f.best ? dayName(f.best.key) : ""]] as const).map(([k, x, note]) => <div key={k}><dt className="text-xs text-soft caps">{k}</dt><dd className="figure mt-0.5 text-2xl">{x}</dd><dd className="text-sm text-soft">{note}</dd></div>)}</dl>

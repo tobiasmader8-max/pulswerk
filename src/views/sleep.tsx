@@ -5,10 +5,10 @@ import type { Data, DayKey } from "../lib/model";
 import type { StageKind } from "../strap/history";
 import { pulseScale, SignalChart } from "../ui/charts";
 import { Empty, Insight, Value } from "../ui/parts";
-import { Head, Lane, Lanes, Line, Lines, Sheet, typical } from "../ui/sheet";
+import { Hero, Lane, Lanes, Line, Lines, Sheet, typical } from "../ui/sheet";
 import { average } from "../ui/trend";
 import { before } from "./home";
-import { EfficiencyCard, NeedCard, RhythmCard, SleepMarks, StressCard, WeekTrends } from "./sleep-marks";
+import { EfficiencyCard, NeedCard, RhythmCard, SleepMarks, StressCard, WeekTrends } from "./marks";
 
 const LANES: [StageKind, string][] = [["wach", "Wach"], ["leicht", "Leicht"], ["tief", "Tief"], ["rem", "REM"]];
 
@@ -35,17 +35,17 @@ function latency(d: Day) {
 }
 
 export function SleepView({ day, days, data, today, go }: { go: (to: string) => void; day: Day; days: Map<DayKey, Day>; data: Data; today: boolean }) {
-  const [chosen, setChosen] = useState<StageKind | null>(null), s = day.sleep;
-  const trend = <WeekTrends day={day} days={days} go={go} />;
+  const [chosen, setChosen] = useState<StageKind | null>(null), s = day.sleep, title = today ? "Schlaf letzte Nacht" : "Schlaf in dieser Nacht";
+  const trend = <WeekTrends group="schlaf" day={day} days={days} go={go} />;
   // Minutenwerte hält der Strap nur etwa 43 Stunden.
-  if (!s) return <><Head title={today ? "Schlaf letzte Nacht" : "Schlaf in dieser Nacht"} day={day} today={today} /><div className="mt-4"><Empty>{Date.now() / 1000 - day.end < 43 * 3600 ? "Für diese Nacht liegen keine Schlafdaten vor. Verbinde den Strap, um sie abzurufen." : "Für diese Nacht liegen keine Schlafdaten vor."}</Empty></div>{trend}</>;
+  if (!s) return <><Hero title={title} name="Schlafwert" value={null} share={null} color="var(--color-sleep)" usual={null} /><div className="mt-4"><Empty>{Date.now() / 1000 - day.end < 43 * 3600 ? "Für diese Nacht liegen keine Schlafdaten vor. Verbinde den Strap, um sie abzurufen." : "Für diese Nacht liegen keine Schlafdaten vor."}</Empty></div>{trend}</>;
   const { night } = s, inBed = (night.end - night.start) / 60, p = day.sleepScore!;
   const past = before(days, day.key, 30).filter((d) => d.sleep), row = { day, past }, picked = night.stages.filter((x) => x.kind === chosen);
   const from = night.start - 1800, to = night.end + 1800, hr = data.minutes.pulse(from, to);
   const own = "var(--color-sleep)", asleep = average(past.map((d) => d.sleep!.asleep)), usual = average(past.map((d) => d.sleepScore));
   return (
     <>
-      <Head title={today ? "Schlaf letzte Nacht" : "Schlaf in dieser Nacht"} day={day} today={today} aside={<p className="shrink-0 text-right"><span className="figure block text-4xl leading-none text-sleep">{p}</span><span className="mt-1 block text-sm text-soft">Schlafwert{usual !== null && `, Ø ${num(usual)}`}</span></p>} />
+      <Hero title={title} name="Schlafwert" value={num(p)} share={p / 100} color={own} usual={usual === null ? null : num(usual)} />
       <SleepMarks day={day} go={go} />
       <Sheet title="Schlafdauer" value={s.asleep} usual={asleep} format={span} good={1} least={1} info="Ø ist dein Schnitt der letzten 30 Tage. Der gestrichelte Bereich umfasst die mittlere Hälfte deiner Nächte. Tippe auf einen Kreis, um eine Phase in der Kurve zu sehen.">
         <div className="mt-3">{hr.length ? <SignalChart key={night.start} from={from} to={to} points={hr} scale={pulseScale(hr)} color={own} label={`Puls in der Nacht von ${clock(night.start)} bis ${clock(night.end)}`} idle="Puls in der Nacht" format={(v) => `${num(v)} bpm`} solid={[night.start, night.end]} edges={[{ time: night.start, text: clock(night.start) }, { time: night.end, text: clock(night.end) }]}

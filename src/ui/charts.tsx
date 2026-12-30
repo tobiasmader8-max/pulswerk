@@ -76,8 +76,8 @@ export const Readout = ({ children }: { children: ReactNode }) => <p className="
 
 export type Point = { label: string; y: number | null };
 /** Verlaufslinie. `marks` hebt Zeiträume hervor, `ticks` beschriftet die Zeitachse. */
-export function LineChart({ points, color, height = 170, label, format, axis = short(format), idle, ticks, marks = [], dots = false, low, high, usual, scale, bridge, table = points }: Common & {
-  points: Point[]; color: string; ticks: { at: number; text: string }[]; marks?: { from: number; to: number }[]; dots?: boolean; low?: number; high?: number; usual?: number; /** Farbe nach Höhe des Werts, von unten nach oben. */ scale?: [number, string][]; /** So viele fehlende Messungen überbrückt die Linie, längere Lücken sind gestrichelt. */ bridge?: number; /** Zeilen der Tabelle, wenn die Kurve dafür zu fein ist. */ table?: Point[];
+export function LineChart({ points, color, height = 170, label, format, axis = short(format), idle, ticks, marks = [], dots = false, low, high, usual, scale, bridge, table = points, band }: Common & {
+  points: Point[]; /** Normale Spanne, waagrecht hinterlegt. */ band?: readonly [number, number] | null; color: string; ticks: { at: number; text: string }[]; marks?: { from: number; to: number }[]; dots?: boolean; low?: number; high?: number; usual?: number; /** Farbe nach Höhe des Werts, von unten nach oben. */ scale?: [number, string][]; /** So viele fehlende Messungen überbrückt die Linie, längere Lücken sind gestrichelt. */ bridge?: number; /** Zeilen der Tabelle, wenn die Kurve dafür zu fein ist. */ table?: Point[];
 }) {
   const [ref, width] = useWidth(), id = useId(), plot = Math.max(1, width - RIGHT), [at, touch] = usePick(points.length, 0, plot);
   const ys = points.flatMap((p) => p.y ?? []);
@@ -103,6 +103,7 @@ export function LineChart({ points, color, height = 170, label, format, axis = s
         {width > 0 && (
           <svg width={width} height={height} role="img" aria-label={summary(label, ys, format)} {...touch}>
             {scale && <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={y(min)} y2={y(max)}>{scale.map(([v, c], i) => <stop key={i} offset={(v - min) / (max - min)} stopColor={c} />)}</linearGradient></defs>}
+            {band && <rect x={0} width={plot} y={y(Math.min(max, band[1]))} height={Math.max(0, y(Math.max(min, band[0])) - y(Math.min(max, band[1])))} fill="var(--color-raised)" />}
             {marks.map((m) => <rect key={m.from} x={m.from * slot} width={Math.max(2, (m.to - m.from) * slot)} y={TOP} height={h} fill="var(--color-raised)" rx={3} />)}
             {niceTicks(min, max).map((v) => <g key={v}><line x1={0} x2={plot} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={width} y={y(v) + 4} textAnchor="end" className="fill-soft text-xs tabular-nums">{axis(v)}</text></g>)}
             {usual !== undefined && <line x1={0} x2={plot} y1={y(usual)} y2={y(usual)} stroke="var(--color-soft)" strokeWidth={1.5} strokeDasharray="6 4" />}

@@ -1,22 +1,28 @@
 import { ChevronRight, Info } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { dayName } from "../lib/format";
 import type { Day, Vital } from "../lib/metrics";
-import { Arrow, Value } from "./parts";
+import { Arrow, Ring, Value } from "./parts";
 import { average } from "./trend";
 
-/** Bausteine der drei Tagesseiten Schlaf, Erholung und Belastung: eine große Karte, in sich gleich aufgebaut. */
-export const Head = ({ title, day, today, aside }: { title: string; day: Day; today: boolean; aside?: ReactNode }) => (
-  <div className="mt-6 flex items-start justify-between gap-4"><div><h1 className="text-2xl font-medium">{title}</h1><p className="text-soft"><span className="text-ink">{today ? "Heute" : dayName(day.key)}</span> und die 30 Tage davor</p></div>{aside}</div>
-);
+/** Bausteine der drei Tagesseiten Schlaf, Erholung und Belastung: oben der Ring mit der Kernzahl, darunter Karten. */
+export function Hero({ title, name, value, unit, share, color, target, usual }: { title: string; name: string; value: string | null; unit?: string; share: number | null; color: string; target?: readonly [number, number]; usual: string | null }) {
+  return (
+    <div className="mt-6 mb-6">
+      <h1 className="sr-only">{title}</h1>
+      <Ring share={share} color={color} size={232} width={15} target={target} label={`${name} ${value === null ? "ohne Wert" : `${value}${unit ?? ""}`}`}>
+        <span className="figure block text-7xl leading-none">{value ?? "–"}{value !== null && unit && <span className="text-4xl">{unit}</span>}</span><span className="mt-2 block text-sm caps">{name}</span>{usual !== null && <span className="mt-0.5 block text-sm text-soft">Ø {usual}</span>}
+      </Ring>
+    </div>
+  );
+}
 
-export function Sheet({ title, value, usual, format, good, least, info, children }: { title: string; value: number | null; usual: number | null; format: (v: number) => string; good: 1 | -1 | 0; least: number; info: string; children: ReactNode }) {
+export function Sheet({ title, value, usual, format, good, least, info, children }: { title: string; /** Fehlt er, steht der Wert schon im Ring darüber. */ value?: number | null; usual: number | null; format: (v: number) => string; good: 1 | -1 | 0; least: number; info: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <section className="mt-4 rounded-2xl bg-panel p-4">
       <div className="flex items-center justify-between"><h2 className="text-sm caps">{title}</h2><button type="button" className="-m-2.5 grid size-11 place-items-center text-soft" aria-label={`${title} erklärt`} aria-expanded={open} onClick={() => setOpen(!open)}><Info className="size-6" /></button></div>
-      <p className="figure mt-1 flex items-center gap-3 text-5xl leading-none">{value === null ? "–" : <Value text={format(value)} />}{value !== null && usual !== null && <Arrow value={value} usual={usual} good={good} least={least} />}</p>
-      {usual !== null && <p className="mt-1.5 text-sm text-soft">Ø 30 Tage <span className="figure text-base">{format(usual)}</span></p>}
+      {value !== undefined && <p className="figure mt-1 flex items-center gap-3 text-5xl leading-none">{value === null ? "–" : <Value text={format(value)} />}{value !== null && usual !== null && <Arrow value={value} usual={usual} good={good} least={least} />}</p>}
+      {value !== undefined && usual !== null && <p className="mt-1.5 text-sm text-soft">Ø 30 Tage <span className="figure text-base">{format(usual)}</span></p>}
       {open && <p className="mt-3 text-soft">{info}</p>}
       {children}
     </section>

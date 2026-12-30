@@ -1,14 +1,17 @@
-import { InfluenceCard } from "./habits";
+import { ArrowRight } from "lucide-react";
+import { verdict } from "../lib/verdict";
+import { InfluenceCard, YesterdayCard } from "./habits";
 import { useMemo, useState } from "react";
-import { clock, fine, num, span } from "../lib/format";
+import { clock, num, span } from "../lib/format";
 import { bandOf, NIGHTS_NEEDED, type Day } from "../lib/metrics";
 import type { Data, DayKey, SampleKind } from "../lib/model";
 import { adviceFor } from "../lib/rest";
 import { smooth } from "../lib/smooth";
-import { BarChart, LineChart, pulseScale, SignalChart, type Signal } from "../ui/charts";
-import { BAND_COLOR, Empty, Insight } from "../ui/parts";
-import { Head, Lane, Lanes, Line, Lines, NORMAL, Sheet, vitalLook, vitalShare } from "../ui/sheet";
-import { average, Trend } from "../ui/trend";
+import { pulseScale, SignalChart, type Signal } from "../ui/charts";
+import { BAND_COLOR, Empty } from "../ui/parts";
+import { Hero, Lane, Lanes, Line, Lines, NORMAL, Sheet, vitalLook, vitalShare } from "../ui/sheet";
+import { average } from "../ui/trend";
+import { KeyRows, WeekTrends } from "./marks";
 import { before, METRICS, vitalsOf } from "./home";
 
 /** Diese Werte misst der Strap die ganze Nacht, darum hat jeder eine Kurve. */
@@ -26,9 +29,9 @@ function signal(id: SignalId, data: Data, from: number, to: number): Signal {
   return data.samples.filter((s) => s.kind === (id satisfies SampleKind) && s.time >= from && s.time <= to && s.value >= low && s.value <= high).map((s): Signal[number] => [s.time, s.value]).sort((a, b) => a[0] - b[0]);
 }
 
-export function RecoveryView({ day, days, data, today, go }: { day: Day; days: Map<DayKey, Day>; data: Data; today: boolean; go: (to: string) => void }) {
+export function RecoveryView({ day, days, data, today, go, ask }: { /** Öffnet das Gespräch zu dieser Seite. */ ask: () => void; day: Day; days: Map<DayKey, Day>; data: Data; today: boolean; go: (to: string) => void }) {
   const [chosen, setChosen] = useState<SignalId>("hrv"), r = day.recovery, s = day.sleep, score = r?.score ?? null, band = score === null ? null : bandOf(score), advice = useMemo(() => (today ? adviceFor(day, days, Date.now() / 1000) : null), [today, day, days]);
-  const past = before(days, day.key, 30).filter((d) => d.sleep), row = { day, past }, vitals = vitalsOf(day, days), vital = (id: SignalId) => vitals.find((v) => v.id === id)!;
+  const past = before(days, day.key, 30).filter((d) => d.sleep), row = { day, past }, usual = average(past.map((d) => d.recovery?.score)), vitals = vitalsOf(day, days), vital = (id: SignalId) => vitals.find((v) => v.id === id)!;
   const color = (id: SignalId) => (vital(id).state ? vitalLook(vital(id))[1] : "var(--color-sleep)");
   const chart = () => {
     const { night } = s!, from = night.start - 1800, to = night.end + 1800, points = smooth(signal(chosen, data, from, to)), m = METRICS[chosen], usual = average(past.map(m.pick));
@@ -38,9 +41,12 @@ export function RecoveryView({ day, days, data, today, go }: { day: Day; days: M
   };
   return (
     <>
-      <Head title={today ? "Erholung heute" : "Erholung an diesem Tag"} day={day} today={today} />
+      <Hero title={today ? "Erholung heute" : "Erholung an diesem Tag"} name="Erholung" value={score === null ? null : num(score)} unit="%" share={score === null ? null : score / 100} color={band ? BAND_COLOR[band] : "var(--color-field)"} usual={usual === null ? null : `${num(usual)} %`} />
+      {s && <KeyRows ids={["hrv", "rhr", "breath", "schlafwert"]} day={day} days={days} past={past} today={today} go={go} />}
+      {r && band && <section className="mt-3 rounded-2xl border border-sleep/70 bg-panel p-4" aria-label="Einordnung"><p className="text-lg leading-snug text-pretty">{verdict(r, vitals)} {advice?.wait && band !== "niedrig" ? `${band === "gut" ? "Die Nacht war gut, d" : "D"}eine letzte Einheit wirkt aber noch nach. ${advice.easy ? "Heute" : "Vorher"} passt lockeres Training, hart wieder ${advice.wait}.` : { gut: "Dein Körper ist bereit für ein hartes Training.", mittel: "Dein Körper arbeitet normal. Ein mittleres Training passt gut.", niedrig: "Dein Körper braucht Ruhe. Halte es locker und schlaf früh." }[band]}</p><button type="button" className="mt-1 -mb-2 flex min-h-11 items-center gap-2 text-sm caps text-sleep" onClick={ask}>Mit dem Coach besprechen<ArrowRight className="size-5" aria-hidden /></button></section>}
+      {s && <YesterdayCard days={days} data={data} until={day.key} go={go} />}
       {!s || !r ? <div className="mt-4"><Empty>Für diese Nacht liegen keine Schlafdaten vor. Ohne sie gibt es keinen Erholungswert.</Empty></div> : (
-        <Sheet title="Erholung" value={score} usual={average(past.map((d) => d.recovery?.score))} format={(v) => `${num(v)}%`} good={1} least={1} info="Eine ganz normale Nacht ergibt rund 80. Am meisten zählen HRV, dabei auch der Schnitt der letzten sieben Nächte, dann Ruhepuls und Schlaf. Der gestrichelte Bereich ist deine normale Spanne aus den letzten 60 Tagen, dieselbe wie im Gesundheitsmonitor. Tippe auf einen Kreis, um den geglätteten Verlauf in der Nacht zu sehen. Kein medizinischer Befund.">
+        <Sheet title="Werte der Nacht" usual={null} format={(v) => `${num(v)}%`} good={1} least={1} info="Eine ganz normale Nacht ergibt rund 80. Am meisten zählen HRV, dabei auch der Schnitt der letzten sieben Nächte, dann Ruhepuls und Schlaf. Der gestrichelte Bereich ist deine normale Spanne aus den letzten 60 Tagen, dieselbe wie im Gesundheitsmonitor. Tippe auf einen Kreis, um den geglätteten Verlauf in der Nacht zu sehen. Kein medizinischer Befund.">
           <div className="mt-3">{chart()}</div>
           <Lanes name="Normale Spanne">
             {SIGNALS.map((id) => {
@@ -50,7 +56,6 @@ export function RecoveryView({ day, days, data, today, go }: { day: Day; days: M
             })}
           </Lanes>
           <Lines>
-            <Line {...row} name="Schlafwert" mark="var(--color-sleep)" pick={(d) => d.sleepScore} format={(v) => num(v)} good={1} least={2} />
             <Line {...row} name="Schlafdauer" mark="var(--color-sleep)" pick={(d) => d.sleep?.asleep ?? null} format={span} good={1} least={5} />
             <Line {...row} name="Schlafmangel" mark="var(--color-sleep)" pick={(d) => d.shortfall} format={span} good={-1} least={5} />
             <Line {...row} name="Belastung am Vortag" mark="var(--color-strain)" pick={(d) => before(days, d.key, 1)[0]?.strain ?? null} format={(v) => num(v, 1)} good={0} least={0.5} />
@@ -59,27 +64,10 @@ export function RecoveryView({ day, days, data, today, go }: { day: Day; days: M
         </Sheet>
       )}
       {r && score === null && <div className="mt-3"><Empty>{r.nights < NIGHTS_NEEDED ? `Die Erholung vergleicht dich mit dir selbst. Dafür braucht Pulswerk ${NIGHTS_NEEDED} Nächte mit HRV und Puls, bisher sind es ${r.nights}.` : "In dieser Nacht fehlten HRV oder Puls. Saß der Strap fest genug?"}</Empty></div>}
-      {band && <Insight title={{ gut: "Gut erholt", mittel: "Teilweise erholt", niedrig: "Wenig erholt" }[band]}>{advice?.wait && band !== "niedrig" ? `${band === "gut" ? "Die Nacht war gut, d" : "D"}eine letzte Einheit wirkt aber noch nach. ${advice.easy ? "Heute" : "Vorher"} passt lockeres Training, hart wieder ${advice.wait}.` : { gut: "Dein Körper ist bereit für ein hartes Training.", mittel: "Dein Körper arbeitet normal. Ein mittleres Training passt gut.", niedrig: "Dein Körper braucht Ruhe. Halte es locker und schlaf früh." }[band]}</Insight>}
 
       <div className="mt-8" />
       <InfluenceCard days={days} data={data} until={day.key} go={go} />
-      <Trend title="Erholung" days={days} day={day.key}>
-        {(list) => {
-          const avg = average(list.map((l) => l.day?.recovery?.score));
-          return <BarChart label="Erholung der letzten Tage" max={100} ticks={[0, 34, 67, 100]} format={(v) => `${num(v)} %`} idle={avg === null ? "Noch keine Werte" : `Im Schnitt ${num(avg)} %`}
-            bars={list.map((l) => { const y = l.day?.recovery?.score ?? null; return { ...l, y, color: y === null ? "" : BAND_COLOR[bandOf(y)] }; })} />;
-        }}
-      </Trend>
-      <Trend title="HRV" days={days} day={day.key}>{(list) => <Vital list={list} pick={(d) => d.sleep?.hrv} unit="ms" name="HRV" />}</Trend>
-      <Trend title="Ruhepuls" days={days} day={day.key}>{(list) => <Vital list={list} pick={(d) => d.sleep?.rhr} unit="bpm" name="Ruhepuls" />}</Trend>
+      <WeekTrends group="erholung" day={day} days={days} go={go} />
     </>
   );
-}
-
-function Vital({ list, pick, unit, name }: { list: { tick: string; label: string; day: Day | null }[]; pick: (d: Day) => number | null | undefined; unit: string; name: string }) {
-  const points = list.map((l) => ({ label: l.label, y: (l.day && pick(l.day)) ?? null })), avg = average(points.map((p) => p.y));
-  if (avg === null) return <Empty>In diesem Zeitraum gibt es keine Werte.</Empty>;
-  const every = Math.ceil(list.length / 7);
-  return <LineChart label={`${name} der letzten Tage`} points={points} color="var(--color-gut)" dots usual={avg} format={(v) => `${fine(v)} ${unit}`} idle={`Im Schnitt ${fine(avg)} ${unit}, gestrichelt`}
-    ticks={list.flatMap((l, i) => ((list.length - 1 - i) % every ? [] : [{ at: i, text: l.tick }]))} />;
 }

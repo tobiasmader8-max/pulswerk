@@ -1,0 +1,49 @@
+import { bodyAge } from "./age";
+import { clock, dayName, fine, hours, num, span } from "./format";
+import { stressOf, vitals, type Day } from "./metrics";
+import { shiftDay, type Data, type DayKey, type Profile } from "./model";
+import { describeWorkout } from "./readings";
+import { nameOf } from "./sports";
+import { weightTrend } from "./weight";
+
+/** Was gerade offen ist, damit der Coach darüber spricht statt über irgendetwas. `id` wechselt mit Seite und Tag. */
+export type Focus = { id: string; title: string; facts: string };
+
+const list = (v: (string | false | null | undefined)[]) => v.filter(Boolean).join("\n");
+const mean = (v: (number | null | undefined)[]) => { const n = v.flatMap((x) => x ?? []); return n.length ? n.reduce((a, b) => a + b, 0) / n.length : null; };
+const FACTOR: Record<string, string> = { hrv: "HRV", rhr: "Ruhepuls", sleep: "Schlafwert", balance: "Schlafmangel", temperature: "Hauttemperatur", breath: "Atemfrequenz", load: "Belastung am Vortag", spo2: "Blutsauerstoff" };
+const VITAL: Record<string, string> = { hrv: "HRV", rhr: "Ruhepuls", breath: "Atemfrequenz", spo2: "Blutsauerstoff", temperature: "Hauttemperatur" };
+type Show = [name: string, pick: (d: Day) => number | null | undefined, format: (v: number) => string];
+const pc = (v: number) => `${num(v)} %`, hm = (v: number) => `${hours(v)} h`;
+const VALUES: Record<string, Show> = {
+  erholung: ["Erholung", (d) => d.recovery?.score, pc], last: ["Belastung, von 0 bis 21", (d) => d.strain, (v) => num(v, 1)], training: ["Trainingszeit", (d) => d.workouts.reduce((n, w) => n + w.stats.active / 60, 0), hm],
+  hrv: ["HRV", (d) => d.sleep?.hrv, (v) => `${fine(v)} ms`], rhr: ["Ruhepuls", (d) => d.sleep?.rhr, (v) => `${fine(v)} bpm`], breath: ["Atemfrequenz", (d) => d.sleep?.breath, (v) => `${num(v, 1)} pro Minute`],
+  spo2: ["Blutsauerstoff", (d) => d.sleep?.spo2, (v) => `${fine(v)} %`], temperature: ["Hauttemperatur", (d) => d.sleep?.temperature, (v) => `${num(v, 2)} °C`], asleep: ["Schlafdauer", (d) => d.sleep?.asleep, hm], steps: ["Schritte", (d) => d.steps, (v) => num(v)],
+  schlafwert: ["Schlafwert", (d) => d.sleepScore, (v) => num(v)], dauer: ["Schlafdauer", (d) => d.sleep?.asleep, hm], bedarf: ["Bedarf gedeckt", (d) => d.covered, pc], erholsam: ["Erholsamer Schlaf, also Tief und REM", (d) => d.sleep && d.sleep.night.minutes.tief + (d.sleep.night.minutes.rem ?? 0), hm],
+  konstanz: ["Schlafkonstanz, 100 % heißt immer dieselben Zeiten", (d) => d.rhythm, pc], bett: ["Zeit im Bett", (d) => d.sleep && (d.sleep.night.end - d.sleep.night.start) / 60, hm], effizienz: ["Schlafeffizienz", (d) => d.sleep?.efficiency, pc], nachtstress: ["Anteil der Nacht mit hohem Stress", (d) => d.nightStress?.hoch, pc], mangel: ["Schlafmangel je Nacht", (d) => d.shortfall, hm],
+};
+
+/** Wert des Tages, die Woche davor einzeln und die Schnitte zum Vergleich. */
+function trend([name, pick, format]: Show, day: Day, days: Map<DayKey, Day>) {
+  const past = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => days.get(shiftDay(day.key, -from - i))), say = (v: number | null | undefined) => (v == null ? "-" : format(v)), week = past(0, 6), v = pick(day);
+  return `${name}: ${say(v)} am ${day.key}. Letzte 7 Tage, ältester zuerst: ${week.map((d) => say(d && pick(d))).reverse().join(", ")}. Schnitt 7 Tage ${say(mean(week.map((d) => d && pick(d))))}, 7 Tage davor ${say(mean(past(7, 13).map((d) => d && pick(d))))}, 30 Tage davor ${say(mean(past(1, 30).map((d) => d && pick(d))))}.`;
+}
+
+export function focusOf(path: string, day: Day, days: Map<DayKey, Day>, data: Data, p: Profile, today: DayKey): Focus {
+  const [name, id = ""] = path.split("/"), s = day.sleep, on = dayName(day.key), at = (title: string, ...facts: (string | false | null | undefined)[]): Focus => ({ id: `${path}@${day.key}`, title: ["Heute", "Gestern"].includes(on) ? `${title}, ${on.toLowerCase()}` : `${title}, ${on}`, facts: list([`Angezeigter Tag: ${day.key}${day.key === today ? ", also heute" : ""}.`, ...facts]) });
+  const t = (key: string) => trend(VALUES[key], day, days);
+  if (name === "schlaf") return at("Schlaf", s && `Nacht ${clock(s.night.start)} bis ${clock(s.night.end)}, wach ${span(s.awake)}, Leicht ${span(s.night.minutes.leicht)}, Tief ${span(s.night.minutes.tief)}, REM ${s.night.minutes.rem === null ? "-" : span(s.night.minutes.rem)}.`, s && `Bedarf ${hours(day.need)} h = Ziel ${hours(day.needs.goal)} + Belastung ${day.needs.strain} min + Schlafmangel ${day.needs.debt} min.`, ...["dauer", "schlafwert", "konstanz", "effizienz", "erholsam", "nachtstress"].map(t));
+  if (name === "erholung") return at("Erholung", day.recovery && `Beiträge zur Erholung, Punkte von 0 bis 100 und Gewicht: ${day.recovery.contributors.map((c) => `${FACTOR[c.factor]} ${num(c.score)} Punkte (Gewicht ${c.weight})`).join(", ")}.`, trend(["Erholung", (d) => d.recovery?.score, pc], day, days), t("hrv"), t("rhr"));
+  if (name === "belastung") return at("Belastung", `Minuten in Zone 0 bis 5: ${day.zones.map((z) => num(z)).join(" / ")}.`, trend(["Belastung von 0 bis 21", (d) => d.strain, (v) => num(v, 1)], day, days), day.workouts.length > 0 && `Aktivitäten: ${day.workouts.map(({ workout: w, stats: x }) => `${nameOf(w)} ${span(x.active / 60)}, Belastung ${x.strain === null ? "-" : num(x.strain, 1)}`).join("; ")}.`, t("steps"));
+  if (name === "wert" && VALUES[id]) return at(VALUES[id][0].split(",")[0], t(id));
+  if (name === "training") {
+    const item = [...days.values()].flatMap((d) => d.workouts).find((w) => w.workout.id === id);
+    if (item) return { id: path, title: nameOf(item.workout), facts: describeWorkout(item, days) };
+  }
+  if (name === "gesundheit") return at("Gesundheit", `Nachtwerte mit normaler Spanne: ${vitals(s, [...days.values()].filter((d) => d.key < day.key && d.key > shiftDay(day.key, -61)).flatMap((d) => d.sleep ?? [])).map((v) => `${VITAL[v.id]} ${v.value === null ? "-" : num(v.value, 1)}${v.range ? ` (normal ${num(v.range[0], 1)} bis ${num(v.range[1], 1)})` : ""}`).join(", ")}.`, t("hrv"), t("rhr"));
+  if (name === "stress") { const x = stressOf(day, data); return at("Stress", x.average !== null && `Stress von 0 bis 3: im Schnitt ${num(x.average, 1)}, Minuten niedrig ${x.minutes.niedrig}, mittel ${x.minutes.mittel}, hoch ${x.minutes.hoch}. Je Stunde: ${Array.from({ length: 24 }, (_, h) => { const v = mean(x.points.slice(h * 6, h * 6 + 6)); return v === null ? null : `${h} Uhr ${num(v, 1)}`; }).filter(Boolean).join(", ")}.`); }
+  if (name === "alter") { const a = bodyAge(days, day.key, p); return at("Körperalter", a.age !== null && `Körperalter ${num(a.age, 1)}, Unterschied zum echten Alter ${num(a.delta ?? 0, 1)} Jahre, Alterungsfaktor ${a.pace === null ? "-" : num(a.pace, 1)}.`); }
+  if (name === "gewicht") { const w = Object.entries(data.weights).sort().slice(-10), slope = weightTrend(data.weights, today); return { id: `${path}@${today}`, title: "Gewicht", facts: list([w.length > 0 && `Letzte Einträge: ${w.map(([k, v]) => `${k} ${num(v, 1)} kg`).join(", ")}.`, slope !== null && `Trend ${num(slope, 1)} kg je Woche.`]) }; }
+  if (name === "aktivitaeten") return { id: `${path}@${today}`, title: "Aktivitäten", facts: `Die Übersicht aller Aktivitäten. In den letzten 28 Tagen: ${[...days.values()].filter((d) => d.key > shiftDay(today, -28)).flatMap((d) => d.workouts.map(({ workout: w, stats: x }) => `${d.key} ${nameOf(w)} ${span(x.active / 60)}${x.strain === null ? "" : ` Belastung ${num(x.strain, 1)}`}`)).slice(-30).join("; ") || "keine"}.` };
+  return { ...at("Dein Tag"), id: `@${day.key}` };
+}

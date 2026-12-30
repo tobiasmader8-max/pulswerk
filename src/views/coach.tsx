@@ -1,20 +1,19 @@
-import { Activity, ArrowUp, ChevronRight, Lightbulb, Moon, Square, type LucideIcon } from "lucide-react";
+import { Activity, ArrowUp, ChevronRight, Lightbulb, Moon, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { blocksOf, briefing, type Step } from "../lib/briefing";
-import { ask, askAgain, describe, loadCoachKey, newChat, saveCoachKey, stopCoach, useCoach, validCoachKey } from "../lib/coach";
+import { briefing, type Step } from "../lib/briefing";
+import { ask, describe, loadCoachKey, newChat, saveCoachKey, useCoach, validCoachKey } from "../lib/coach";
 import type { Day } from "../lib/metrics";
 import { IN_APP } from "../platform";
 import { forgetReadings } from "../lib/readings";
 import type { Data, DayKey, Profile } from "../lib/model";
-import { Arrow, Empty, primary, quiet, secondary, Section, Value } from "../ui/parts";
+import { Arrow, Empty, primary, quiet, Section, Value } from "../ui/parts";
+import { Composer, Turns } from "./chat";
 import { Back } from "./activities";
 
-/** Zum Nachhaken nach einer Antwort. */
-const MORE = ["Was heißt das für heute?", "Welche Zahlen stützen das?", "Was soll ich als Erstes ändern?"];
 const STEP: Record<Step["id"], [LucideIcon, string]> = { training: [Activity, "var(--color-strain)"], schlaf: [Moon, "var(--color-sleep)"], hebel: [Lightbulb, "var(--color-gut)"] };
 
-export function CoachView({ days, data, profile, today, demo, back, go }: { go: (to: string) => void; days: Map<DayKey, Day>; data: Data; profile: Profile; today: DayKey; demo: boolean; back: () => void }) {
-  const [key, setKey] = useState(loadCoachKey), [setup, setSetup] = useState(false), [text, setText] = useState(""), { turns, busy } = useCoach(), end = useRef<HTMLDivElement>(null), follow = useRef(true);
+export function CoachView({ days, data, profile, today, demo, back, go, start }: { /** Gleich mit dem Einrichten beginnen. */ start: boolean; go: (to: string) => void; days: Map<DayKey, Day>; data: Data; profile: Profile; today: DayKey; demo: boolean; back: () => void }) {
+  const [key, setKey] = useState(loadCoachKey), [setup, setSetup] = useState(start), { turns, busy } = useCoach(), end = useRef<HTMLDivElement>(null), follow = useRef(true);
   const length = turns.at(-1)?.text.length ?? 0;
   // Mitrollen nur, wer ohnehin ganz unten ist. Wer oben schon liest, bleibt dort.
   useEffect(() => {
@@ -24,16 +23,10 @@ export function CoachView({ days, data, profile, today, demo, back, go }: { go: 
   }, []);
   useEffect(() => { if (turns.length && follow.current) end.current?.scrollIntoView({ block: "end" }); }, [turns.length, length]);
   const facts = () => (demo ? "Achtung: Das sind erfundene Beispieldaten, sag das dazu.\n" : "") + describe(days, data, profile, today);
-  const send = (question: string) => { if (!question.trim() || busy) return; setText(""); follow.current = true; void ask(question.trim(), facts); };
-  const plan = useMemo(() => briefing(days, data, profile, today), [days, data, profile, today]), chatting = turns.length > 0, last = turns.at(-1);
+  const send = (question: string) => { if (!question.trim() || busy) return; follow.current = true; void ask(question.trim(), facts); };
+  const plan = useMemo(() => briefing(days, data, profile, today), [days, data, profile, today]), chatting = turns.length > 0;
   if (setup && !key) return <Setup back={() => setSetup(false)} facts={facts} done={(k) => { saveCoachKey(k); setKey(k); setSetup(false); }} />;
-  const composer = key && (
-    <form className="mt-4 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); send(text); }}>
-      <textarea rows={Math.min(5, text.split("\n").length)} value={text} aria-label="Deine Frage" placeholder="Eigene Frage" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }} className="min-h-14 min-w-0 flex-1 resize-none rounded-2xl border border-field bg-ground px-4 py-3.5 text-base" />
-      {busy ? <button type="button" className="grid size-14 shrink-0 place-items-center rounded-2xl bg-raised" aria-label="Antwort abbrechen" onClick={stopCoach}><Square className="size-5 fill-current" /></button>
-        : <button type="submit" className="grid size-14 shrink-0 place-items-center rounded-2xl bg-ink text-ground" aria-label="Frage senden" disabled={!text.trim()}><ArrowUp className="size-6" strokeWidth={2.5} /></button>}
-    </form>
-  );
+  const composer = key && <Composer busy={busy} send={send} />;
   const Asks = ({ list }: { list: string[] }) => <ul className="divide-y divide-line rounded-2xl bg-panel px-4">{list.map((q) => <li key={q}><button type="button" className="flex min-h-14 w-full items-center gap-3 py-2 text-left active:opacity-80" onClick={() => (key ? send(q) : setSetup(true))}><span className="min-w-0 flex-1">{q}</span><ArrowUp className="size-5 shrink-0 rotate-45 text-soft" aria-hidden /></button></li>)}</ul>;
   return (
     <>
@@ -41,12 +34,7 @@ export function CoachView({ days, data, profile, today, demo, back, go }: { go: 
       <h1 className="mt-2 text-2xl font-medium">Coach</h1>
       {chatting ? (
         <>
-          <ol className="mt-5 space-y-5" aria-live="polite" aria-busy={busy}>
-            {turns.map((t, i) => t.who === "du"
-              ? <li key={i} className="ml-10 w-fit max-w-full justify-self-end rounded-2xl bg-raised px-4 py-3 wrap-anywhere whitespace-pre-wrap">{t.text}</li>
-              : <li key={i} className="space-y-3 text-lg leading-relaxed text-pretty wrap-anywhere select-text">{blocksOf(t.text).map((b, n) => ("list" in b ? <ul key={n} className="list-disc space-y-1.5 pl-5 marker:text-soft">{b.list.map((x, m) => <li key={m}>{x}</li>)}</ul> : <p key={n}>{b.text}</p>))}{!t.text && !t.note && <p className="text-soft">Schaut sich deine Werte an …</p>}{t.note && <p className="text-base text-soft">{t.note}</p>}{t.failed && !busy && i === turns.length - 1 && <button type="button" className={secondary} onClick={() => { follow.current = true; askAgain(facts); }}>Erneut fragen</button>}</li>)}
-          </ol>
-          {!busy && last?.who === "coach" && !last.failed && <div className="mt-6"><Asks list={MORE.filter((q) => !turns.some((t) => t.text === q))} /></div>}
+          <Turns facts={facts} send={send} />
           {composer}
         </>
       ) : (

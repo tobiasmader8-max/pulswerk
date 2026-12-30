@@ -26,10 +26,13 @@ export const METRICS: Record<MetricId, { name: string; icon: LucideIcon; unit: s
   asleep: { name: "Schlafdauer", icon: BedDouble, unit: "", good: 1, least: 10, format: span, pick: (d) => d.sleep?.asleep ?? null },
   steps: { name: "Schritte", icon: Footprints, unit: "", good: 1, least: 300, format: (v) => num(v), pick: (d) => d.steps },
 };
-export function MetricRow({ id, day, days, go }: { id: MetricId; day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
+/** Ob ein Nachtwert günstig ist, entscheidet die normale Spanne. Der Pfeil zeigt nur die Richtung zum Schnitt. */
+export function vitalTone(id: MetricId, day: Day, days: Map<DayKey, Day>) {
   const m = METRICS[id], v = m.pick(day), usual = average(before(days, day.key, 30).map(m.pick)), vital = vitalsOf(day, days).find((x) => x.id === id);
-  // Ob ein Nachtwert günstig ist, entscheidet die normale Spanne. Der Pfeil zeigt nur die Richtung zum Schnitt.
-  const tone = !vital?.state ? undefined : vital.state !== "gut" ? vitalLook(vital)[1] : v !== null && usual !== null && Math.sign(v - usual) === m.good ? undefined : "var(--color-soft)";
+  return !vital?.state ? undefined : vital.state !== "gut" ? vitalLook(vital)[1] : v !== null && usual !== null && Math.sign(v - usual) === m.good ? undefined : "var(--color-soft)";
+}
+export function MetricRow({ id, day, days, go }: { id: MetricId; day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
+  const m = METRICS[id], v = m.pick(day), usual = average(before(days, day.key, 30).map(m.pick)), tone = vitalTone(id, day, days);
   return <Stat icon={m.icon} name={m.name} value={v === null ? "–" : m.format(v)} usual={usual === null ? undefined : m.format(usual)} onClick={() => go(id === "asleep" ? "schlaf" : `wert/${id}`)}
     arrow={v !== null && usual !== null && <Arrow value={v} usual={usual} good={m.good} least={m.least} tone={tone} />} />;
 }

@@ -90,18 +90,6 @@ html:not(.swiping) .pull { transition: transform 220ms ease-out, opacity 220ms e
 [data-nav="forward"]::view-transition-new(root) { animation-name: from-right; mix-blend-mode: normal; }
 [data-nav="back"]::view-transition-old(root) { animation-name: to-right; z-index: 1; mix-blend-mode: normal; }
 [data-nav="back"]::view-transition-new(root) { animation-name: from-left; mix-blend-mode: normal; }
-/* Übersicht, Schlaf, Erholung und Belastung liegen nebeneinander. Kopf und Reiter bleiben dabei stehen. */
-:is([data-nav="next"], [data-nav="prev"]) header { view-transition-name: head; }
-:is([data-nav="next"], [data-nav="prev"]) .details { view-transition-name: details; }
-:is([data-nav="next"], [data-nav="prev"])::view-transition-old(root), :is([data-nav="next"], [data-nav="prev"])::view-transition-new(root) { animation-duration: 420ms; animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1); mix-blend-mode: normal; }
-@keyframes out-left { to { transform: translateX(-100%); } }
-@keyframes in-right { from { transform: translateX(100%); } }
-@keyframes out-right { to { transform: translateX(100%); } }
-@keyframes in-left { from { transform: translateX(-100%); } }
-[data-nav="next"]::view-transition-old(root) { animation-name: out-left; }
-[data-nav="next"]::view-transition-new(root) { animation-name: in-right; }
-[data-nav="prev"]::view-transition-old(root) { animation-name: out-right; }
-[data-nav="prev"]::view-transition-new(root) { animation-name: in-left; }
 [data-nav="tab"]::view-transition-old(root), [data-nav="tab"]::view-transition-new(root) { animation-duration: 140ms; }
 
 /* Nur in der App ab iOS 26: Bedienelemente aus dem Glas des iPhones, Karten bleiben ruhig. Der Wert gilt nur dort, wo die App ihn freischaltet. */

@@ -2,17 +2,16 @@ import { HABITS } from "../lib/habits";
 import { HabitEffects } from "./habits";
 import { Scale } from "lucide-react";
 import { useState } from "react";
-import { clock, dayName, hours, num, span } from "../lib/format";
+import { clock, dayName, num, span } from "../lib/format";
 import { goalsOf, NIGHTS_NEEDED, planProgress, stressBand, stressOf, type Day, type StressBand } from "../lib/metrics";
 import { shiftDay, type Data, type DayKey, type Journal, type Profile, type Weights } from "../lib/model";
 import { latestWeight, weightTrend } from "../lib/weight";
-import { BarChart, LineChart } from "../ui/charts";
+import { LineChart } from "../ui/charts";
 import { Card, Empty, Insight, Section, Stat, Value, STRESS_COLOR } from "../ui/parts";
 import { WayIcon } from "./weight";
 import { NORMAL, RangeKey, Track, typical, vitalLook, vitalShare } from "../ui/sheet";
-import { average, Trend } from "../ui/trend";
 import { Back } from "./activities";
-import { before, JournalWeek, METRICS, MetricRow, PlanList, vitalsOf, type MetricId } from "./home";
+import { before, JournalWeek, METRICS, MetricRow, PlanList, vitalsOf } from "./home";
 
 export function Health({ day, days, weights, today, go }: { weights: Weights; today: DayKey; day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
   const list = vitalsOf(day, days), known = list.filter((v) => v.state), odd = known.filter((v) => v.state === "auffällig"), last = latestWeight(weights), trend = weightTrend(weights, today);
@@ -35,43 +34,6 @@ export function Health({ day, days, weights, today, go }: { weights: Weights; to
       <p className="mt-3 text-sm text-soft">Deine normale Spanne folgt aus den letzten 60 Tagen. „Am Rand“ kommt immer wieder vor, „Auffällig“ nur selten. Kein medizinischer Befund.</p>
       <Section title="Alltag"><div className="space-y-2"><MetricRow id="asleep" day={day} days={days} go={go} /><MetricRow id="steps" day={day} days={days} go={go} />
         <Stat icon={Scale} name="Gewicht" value={last ? `${num(last.kg, 1)} kg` : "Eintragen"} arrow={trend !== null && <WayIcon perWeek={trend} className="size-4 text-soft" />} onClick={() => go("gewicht")} /></div></Section>
-    </>
-  );
-}
-
-/** Was der Wert ist und was ihn meistens bewegt. */
-const ABOUT: Record<MetricId, string> = {
-  hrv: "Die Herzfrequenzvariabilität misst, wie stark der Abstand zwischen deinen Herzschlägen schwankt. Hohe Werte sprechen für Erholung, Alkohol, Stress, harte Einheiten und Infekte drücken sie. Vergleiche nur mit dir selbst, zwischen Menschen sind die Unterschiede groß.",
-  rhr: "Dein niedrigster ruhiger Puls in der Nacht. Mit besserer Ausdauer sinkt er über Wochen, nach Alkohol, spätem Essen, hartem Training oder bei einem Infekt liegt er höher.",
-  breath: "So oft atmest du im Schlaf pro Minute. Der Wert ist von Nacht zu Nacht sehr stabil, ein deutlicher Anstieg passt oft zu einem Infekt oder starker Belastung.",
-  spo2: "Der Anteil des Bluts, der Sauerstoff trägt, im Schnitt der Nacht. Am Arm ist die Messung ungenau, ein locker sitzender Strap oder große Höhe senken sie.",
-  temperature: "Die Temperatur deiner Haut im Schlaf, nicht die des Körpers. Zimmer, Decke, Alkohol, Zyklus und Infekte verschieben sie.",
-  asleep: "Die Zeit, die du wirklich geschlafen hast, ohne Wachphasen. Feste Zeiten und genug Vorlauf bis zum Aufstehen helfen am meisten.",
-  steps: "Alle Schritte des Tages, die der Strap am Arm erkennt. Beim Radfahren oder mit ruhigen Armen zählt er weniger, als du dich bewegst.",
-};
-
-export function Metric({ id, day, days, back }: { id: MetricId; day: Day; days: Map<DayKey, Day>; back: () => void }) {
-  const m = METRICS[id], v = m.pick(day), vital = vitalsOf(day, days).find((x) => x.id === id), unit = (x: number) => `${m.format(x)}${m.unit && ` ${m.unit}`}`;
-  return (
-    <>
-      <Back onClick={back} />
-      <h1 className="mt-4 text-center caps">{m.name}</h1>
-      <p className="figure mt-2 text-center text-7xl">{v === null ? "–" : <Value text={m.format(v)} />}<span className="ml-1 text-2xl text-soft">{v !== null && m.unit}</span></p>
-      <p className="text-center text-soft">{dayName(day.key)}</p>
-      {vital && (
-        <div className="mt-5 rounded-2xl bg-panel p-4">
-          <p className="flex items-baseline justify-between gap-3"><span className="text-lg font-medium" style={{ color: vitalLook(vital)[1] }}>{vitalLook(vital)[0]}</span>{vital.range && <span className="text-sm text-soft tabular-nums">{m.format(vital.range[0])} bis {m.format(vital.range[1])} {m.unit}</span>}</p>
-          {vital.range ? <><Track className="mt-2" share={vitalShare(vital)} range={NORMAL} color={vitalLook(vital)[1]} /><p className="mt-2 text-sm text-soft"><RangeKey>Deine normale Spanne aus 60 Tagen</RangeKey></p></> : <p className="mt-1 text-soft">Deine normale Spanne erscheint nach {NIGHTS_NEEDED} Nächten.</p>}
-        </div>
-      )}
-      <p className="mx-auto mt-5 max-w-prose text-pretty text-soft">{ABOUT[id]}</p>
-      <div className="mt-6"><Trend title="Verlauf" days={days} day={day.key}>{(list) => {
-        const y = list.map((l) => l.day && m.pick(l.day)), avg = average(y);
-        if (avg === null) return <p className="text-soft">In diesem Zeitraum gibt es keine Werte.</p>;
-        if (id === "asleep") return <BarChart label={m.name} max={Math.max(600, ...y.map((x) => x ?? 0))} ticks={[0, 240, 480]} format={unit} axis={hours} idle={`Im Schnitt ${unit(avg)}`} bars={list.map((l, i) => ({ ...l, y: y[i], color: "var(--color-sleep)" }))} />;
-        const every = Math.ceil(list.length / 7);
-        return <LineChart label={m.name} points={list.map((l, i) => ({ label: l.label, y: y[i] }))} color="var(--color-gut)" dots usual={avg} format={unit} idle={`Im Schnitt ${unit(avg)}, gestrichelt`} ticks={list.flatMap((l, i) => ((list.length - 1 - i) % every ? [] : [{ at: i, text: l.tick }]))} />;
-      }}</Trend></div>
     </>
   );
 }
