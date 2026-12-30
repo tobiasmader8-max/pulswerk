@@ -12,9 +12,9 @@ export function useNativeBar(bar: Bar, tap: (index: number) => void, hidden = fa
     const ends: (() => void)[] = [];
     let gone = false;
     void import("../native").then((n) => n.onBarTap((i) => run.current(i))).then((end) => { if (gone) end(); else ends.push(end); }).catch(() => {});
-    // Die Leiste liegt über der Webseite und würde offene Blätter und die große Karte verdecken.
-    const look = new MutationObserver(() => setCovered(document.querySelector("dialog[open]") !== null));
-    look.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
+    // Die Leiste liegt über der Webseite und würde offene Blätter und die große Karte verdecken. Geht ein Blatt zu, kommt sie schon währenddessen zurück.
+    const look = new MutationObserver(() => setCovered(document.querySelector("dialog[open]:not([data-closing])") !== null));
+    look.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open", "data-closing"] });
     return () => { gone = true; look.disconnect(); ends.forEach((end) => end()); };
   }, []);
   useEffect(() => {

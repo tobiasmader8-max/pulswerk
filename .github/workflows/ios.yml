@@ -49,10 +49,6 @@ jobs:
           lipo -info Payload/App.app/App
           ls Payload/App.app/public/assets
           plutil -p Payload/App.app/PlugIns/PulswerkLive.appex/Info.plist
-          # Ohne echte Signatur, aber mit dem Wunsch nach Zugriff auf Apple Health. Sideloadly unterschreibt danach neu.
-          for part in Payload/App.app/Frameworks/* Payload/App.app/PlugIns/*.appex; do if [ -e "$part" ]; then codesign -f -s - "$part"; fi; done
-          codesign -f -s - --entitlements ios/App/App/App.entitlements --generate-entitlement-der Payload/App.app
-          codesign -d --entitlements - Payload/App.app
           zip -qry Pulswerk.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
@@ -111,10 +107,7 @@ jobs:
           sleep 3
           xcrun simctl io "$SIM" screenshot bilder/13.png
           xcrun simctl launch "$SIM" de.pulswerk.app
-          sleep 60
-          xcrun simctl io "$SIM" screenshot bilder/15.png
-          sleep 45
-          xcrun simctl io "$SIM" screenshot bilder/16.png
+          sleep 5
           xcrun simctl spawn "$SIM" launchctl list | grep de.pulswerk.app
       - uses: actions/upload-artifact@v4
         if: always()

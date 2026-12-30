@@ -127,13 +127,9 @@ export function saveJournal(day: string, tags: string[] | null): Promise<void> {
 
 /** Null löscht den Tag. Liefert alle Einträge danach. */
 export function saveWeight(day: string, kg: number | null): Promise<Weights> {
-  return saveWeights({ [day]: kg });
-}
-/** Mehrere Tage auf einmal, null löscht den Tag. */
-export function saveWeights(list: Record<string, number | null>): Promise<Weights> {
   const job = writing.then(async () => {
     const all = { ...(await getMeta<Weights>(WEIGHTS)) };
-    for (const [day, kg] of Object.entries(list)) if (kg === null) delete all[day]; else all[day] = kg;
+    if (kg === null) delete all[day]; else all[day] = kg;
     await setMeta(WEIGHTS, all);
     return all;
   });

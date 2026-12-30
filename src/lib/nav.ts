@@ -20,6 +20,17 @@ export const goBack = (to = "") => { if (at > 0) history.back(); else replace(to
 export const withoutMotion = () => { still = true; };
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** Beim Übergang des Browsers steht statt der Seite ein Foto da, und auf dem fehlt das Glas des iPhones. In der App bewegt sich darum nur der Inhalt, Kopf und Leiste bleiben echt. */
+function enter(way: "next" | "prev" | "back" | "tab" | "forward") {
+  const main = document.querySelector("main"), html = document.documentElement;
+  if (!main) return;
+  // Feste Teile säßen in einer verschobenen Seite falsch, etwa die Ringe am oberen Rand.
+  const x = way === "tab" || scrollY > 0 ? 0 : { next: 40, prev: -40, back: -24, forward: 40 }[way];
+  html.classList.add("swiping");
+  const a = main.animate([{ opacity: way === "tab" ? 0.4 : 0, transform: x ? `translateX(${x}%)` : "none" }, { opacity: 1, transform: "none" }], { duration: way === "tab" ? 140 : 300, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+  a.finished.catch(() => {}).finally(() => html.classList.remove("swiping"));
+}
+
 /** `row` sind Ansichten, die nebeneinander liegen. Zwischen ihnen schiebt sich die Seite zur Seite. */
 export function useRoute(tabs: string[], row: string[] = []): Place {
   const [place, setPlace] = useState<Place>(() => next({ path: "", under: "" }, read()));
@@ -40,8 +51,9 @@ export function useRoute(tabs: string[], row: string[] = []): Place {
       from = to; at = n;
       const apply = () => { flushSync(() => setPlace(to)); if (!same) scrollTo(0, y); };
       if (quiet || sheet || calm() || !document.startViewTransition) return apply();
-      const was = row.indexOf(before), is = row.indexOf(to.path);
-      document.documentElement.dataset.nav = was >= 0 && is >= 0 ? (is > was ? "next" : "prev") : back ? "back" : tabs.includes(to.path) ? "tab" : "forward";
+      const was = row.indexOf(before), is = row.indexOf(to.path), way = was >= 0 && is >= 0 ? (is > was ? "next" : "prev") : back ? "back" : tabs.includes(to.path) ? "tab" : "forward";
+      if (document.documentElement.classList.contains("glass-ui")) { apply(); return enter(way); }
+      document.documentElement.dataset.nav = way;
       // Ein schneller zweiter Wechsel bricht den Übergang ab, die Ansicht stimmt trotzdem.
       const t = document.startViewTransition(apply);
       t.ready.catch(() => {}); t.finished.catch(() => {});

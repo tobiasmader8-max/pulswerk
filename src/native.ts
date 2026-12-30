@@ -1,7 +1,6 @@
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { fitFromText } from "./lib/fit";
-import type { HealthSample, HealthState } from "./lib/apple-health";
 import type { Live } from "./lib/live";
 import type { TrackPoint } from "./lib/model";
 import { SCHEDULED, type Notice } from "./lib/notices";
@@ -23,10 +22,6 @@ interface Plugin {
   /** Base64. Leer, wenn nichts geteilt wurde. */
   takeFile(): Promise<{ data?: string }>;
   pasteFile(): Promise<{ data?: string }>;
-  healthOpen(): Promise<{ state: HealthState; text?: string }>;
-  healthRead(): Promise<{ samples: HealthSample[] }>;
-  /** Zeiten in Unix-Sekunden, `from` bis `to` ist der Tag. Ohne `kg` wird der eigene Eintrag gelöscht. */
-  healthWrite(o: { from: number; to: number; kg?: number; time?: number }): Promise<void>;
   awake(options: { on: boolean }): Promise<void>;
   addListener(name: "gps" | "refresh" | "file", fn: () => void): Promise<PluginListenerHandle>;
   addListener(name: "bar", fn: (e: { index: number }) => void): Promise<PluginListenerHandle>;
@@ -95,12 +90,6 @@ export async function onSharedFile(fn: (file: ArrayBuffer) => void): Promise<() 
   await take();
   return () => void l.remove();
 }
-
-export const openHealth = () => plugin.healthOpen();
-export const readHealth = async () => (await plugin.healthRead()).samples;
-export const writeHealth = (day: { from: number; to: number }, entry?: { kg: number; time: number }) => plugin.healthWrite({ ...day, ...entry });
-/** Text aus der Zwischenablage. Die App bekommt ihn als Base64. */
-export const pasteText = async () => { const { data } = await plugin.pasteFile(); return data ? new TextDecoder().decode(Uint8Array.from(atob(data), (c) => c.charCodeAt(0))) : ""; };
 
 export const mayNotify = async () => (await LocalNotifications.checkPermissions()).display === "granted";
 export const askNotify = async () => (await LocalNotifications.requestPermissions()).display === "granted";

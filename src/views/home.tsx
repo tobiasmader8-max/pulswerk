@@ -113,7 +113,7 @@ export function Home({ day, days, data, profile, today, demo, hidden, recording,
 
       {today && show("einblicke") && <ReadingStack day={day} latest={latest} days={days} data={data} profile={profile} demo={demo} go={go} />}
 
-      {today && show("coach") && <button type="button" className="mt-3 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-panel px-4 py-2 text-left active:opacity-80" onClick={() => go("coach")}><MessageCircle className="size-6 text-soft" aria-hidden /><span className="flex-1"><span className="block text-sm caps">Coach</span><span className="block text-soft">Frag etwas zu deinen Werten</span></span><ChevronRight className="size-5 text-soft" aria-hidden /></button>}
+      {today && show("coach") && <button type="button" className="mt-3 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-panel px-4 py-2 text-left active:opacity-80" onClick={() => go("coach")}><MessageCircle className="size-6 text-soft" aria-hidden /><span className="flex-1"><span className="block text-sm caps">Coach</span><span className="block text-soft">Plan für heute, Trends und Fragen</span></span><ChevronRight className="size-5 text-soft" aria-hidden /></button>}
 
       {show("tag") && <Section title={today ? "Mein Tag" : "Der Tag"}>
         <Stack key={day.key} named items={[

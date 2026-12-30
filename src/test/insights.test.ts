@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { blocksOf, briefing, shiftsOf } from "../lib/briefing";
 import { describe as facts, pieces, validCoachKey, waitOf } from "../lib/coach";
 import { demoData } from "../lib/demo";
 import { effects } from "../lib/habits";
@@ -92,5 +93,27 @@ describe("Gesten", () => {
   it("öffnet die Sportauswahl über der bisherigen Ansicht", () => {
     expect(next({ path: "schlaf", under: "schlaf" }, "start")).toEqual({ path: "start", under: "schlaf" });
     expect(next({ path: "start", under: "schlaf" }, "aufnahme").under).toBe("");
+  });
+});
+
+describe("Plan des Coachs", () => {
+  const now = new Date(2026, 9, 14, 21).getTime() / 1000, data = demoData(now), p = { ...DEFAULT_PROFILE, age: 30 }, days = buildDays(data, p, now), today = dayKey(now), b = briefing(days, data, p, today, now);
+  it("nennt Training und Schlaf mit Zahlen und fragt nach dem, was sich geändert hat", () => {
+    expect(b.steps.map((s) => s.id).slice(0, 2)).toEqual(["training", "schlaf"]);
+    expect(b.steps[1].title).toMatch(/^Um \d{1,2}:\d\d Uhr ins Bett$/);
+    expect(b.shifts.map((s) => s.id)).toContain("hrv");
+    expect(b.questions.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(b.questions).size).toBe(b.questions.length);
+  });
+  it("zählt den laufenden Tag nicht mit", () => {
+    const cut = new Map([...days].filter(([k]) => k !== today));
+    expect(shiftsOf(cut, today).map((s) => s.now)).toEqual(shiftsOf(days, today).map((s) => s.now));
+  });
+  it("bleibt ohne Daten leer statt zu raten", () => {
+    const none = briefing(new Map(), emptyData(), p, today, now);
+    expect([none.steps, none.shifts]).toEqual([[], []]);
+  });
+  it("macht aus Strichen eine Liste", () => {
+    expect(blocksOf("Heute **locker**.\n\n- Gehen\n- Dehnen\nMorgen mehr.")).toEqual([{ text: "Heute locker." }, { list: ["Gehen", "Dehnen"] }, { text: "Morgen mehr." }]);
   });
 });

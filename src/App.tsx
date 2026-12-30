@@ -1,10 +1,10 @@
-import { Activity, HeartPulse, Hourglass, House, Plus, RefreshCw, Settings, Square, type LucideIcon } from "lucide-react";
+import { Activity, HeartPulse, Hourglass, House, Plus, RefreshCw, Square, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { loadKey, parseKey } from "./key";
 import { itemsOf, NO_FILTER, recentSports } from "./lib/activities";
 import { newChat } from "./lib/coach";
-import { deleteWorkout, getMeta, loadData, saveJournal, saveWeights, saveWorkout, setMeta } from "./lib/db";
+import { deleteWorkout, getMeta, loadData, saveJournal, saveWeight, saveWorkout, setMeta } from "./lib/db";
 import { demoData } from "./lib/demo";
 import { clock, dateShort, timer } from "./lib/format";
 import { buildDays, restingOf, zoneBounds, type Day } from "./lib/metrics";
@@ -29,7 +29,6 @@ import { Drawer } from "./ui/drawer";
 import { useGestures } from "./ui/gestures";
 import { button, Confirm, DayNav, primary, secondary } from "./ui/parts";
 import { loadCharge, loadStand, saveCharge, saveStand, StrapStatus } from "./ui/status";
-import { useHealth } from "./use-health";
 import { useStrap } from "./use-strap";
 import { Activities, AddPast, Back, Detail, Start } from "./views/activities";
 import { useNativeBar } from "./ui/native-bar";
@@ -229,13 +228,11 @@ export function App() {
   };
 
   /** Mit dem jüngsten Gewicht rechnen auch Kalorien und Muskelbelastung. */
-  const putWeights = async (list: Record<DayKey, number | null>) => {
-    const latest = latestWeight(await saveWeights(list))?.kg;
+  const writeWeight = async (key: DayKey, kg: number | null) => {
+    const latest = latestWeight(await saveWeight(key, kg))?.kg;
     if (latest !== undefined && latest !== profile.weight) changeProfile({ ...profile, weight: latest });
-    await reload();
+    await reload(); feel("erfolg");
   };
-  const writeWeight = async (key: DayKey, kg: number | null) => { await putWeights({ [key]: kg }); feel("erfolg"); };
-  const health = useHealth(demo || dbError ? null : data?.weights ?? null, putWeights, write);
 
   const [name, id] = path.split("/"), current = days.get(day) ?? days.get(today);
   const tab = HOME_OF[name] ?? name, back = (to: string) => () => goBack(to);
@@ -284,9 +281,9 @@ export function App() {
   return (
     <>
       <header className="mx-auto grid max-w-lg grid-cols-[1fr_auto_1fr] items-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <button type="button" className="-ml-[10px] grid size-[44px] place-items-center text-soft" aria-label="Einstellungen" onClick={() => go("mehr")}><Settings className="size-6" aria-hidden /></button>
+        <span aria-hidden />
         <div>{dayView ? <DayNav day={current.key} first={days.keys().next().value!} onChange={setDay} pick={() => setPicking(path)} /> : <p className="font-medium">Pulswerk</p>}</div>
-        <button type="button" className="glass flex min-h-11 min-w-11 items-center justify-end gap-1.5 justify-self-end rounded-full" onClick={() => go("mehr/strap")} aria-label={`Strap ${phase === "on" ? `verbunden${battery ? `, Akku ${battery}` : ""}` : phase === "off" ? `nicht verbunden${battery ? `, Akku zuletzt ${battery}` : ""}` : "wird verbunden"}, Einzelheiten öffnen`}>
+        <button type="button" className="glass flex min-h-11 min-w-11 items-center justify-end gap-1.5 justify-self-end rounded-full" onClick={() => go("mehr")} aria-label={`Strap ${phase === "on" ? `verbunden${battery ? `, Akku ${battery}` : ""}` : phase === "off" ? `nicht verbunden${battery ? `, Akku zuletzt ${battery}` : ""}` : "wird verbunden"}, Einstellungen öffnen`}>
           {battery && <span className={`figure ${power! <= 15 ? "text-warm" : phase === "on" ? "text-ink" : "text-soft"}`}>{battery}</span>}
           <span className="relative"><svg viewBox="0 0 24 28" className="h-7 w-6" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden><rect x="5" y="2" width="14" height="24" rx="6" /><rect x="9" y="9" width="6" height="10" rx="1.5" /></svg><span className={`absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-[#2b373e] ${phase === "on" ? "bg-gut" : "bg-field"}`} /></span>
         </button>
@@ -320,12 +317,12 @@ export function App() {
             {name === "wert" && id !== "steps" && id in METRICS && <Metric key={id} id={id as MetricId} day={current} days={days} back={back("")} />}
           </>
         )}
-        {name === "gewicht" && shown && <WeightView weights={shown.weights} today={today} known={profile.weight} demo={demo} health={health} save={writeWeight} back={back("gesundheit")} />}
+        {name === "gewicht" && shown && <WeightView weights={shown.weights} today={today} known={profile.weight} demo={demo} save={writeWeight} back={back("gesundheit")} />}
         {name === "tagebuch" && !empty && current && <JournalView from={current.key} today={today} days={days} data={shown!} demo={demo} back={back("")} save={writeJournal} />}
         {name === "einfluss" && !empty && shown && <InfluenceView days={days} data={shown} until={today} back={back("erholung")} go={go} />}
         {name === "plan" && !empty && current && <PlanView day={current.key} days={days} profile={profile} setProfile={changeProfile} back={back("")} />}
         {name === "schlafplaner" && !empty && <PlannerView days={days} today={today} profile={profile} setProfile={changeProfile} back={back("")} />}
-        {name === "coach" && !empty && shown && <CoachView key={String(demo)} days={days} data={shown} profile={profile} today={today} demo={demo} back={back("")} />}
+        {name === "coach" && !empty && shown && <CoachView key={String(demo)} days={days} data={shown} profile={profile} today={today} demo={demo} back={back("")} go={go} />}
         {name === "nachtragen" && <AddPast back={back("")} recent={recentSports(days, 1)} save={async (w) => { await store(w); setDay(dayKey(w.start)); replace(`training/${w.id}`); }} />}
         {name === "aktivitaeten" && <Activities stand={demo ? null : stand} waiting={ride && !home ? { ride, create: async () => { const w = workoutFromFit(ride); await store(w); setRide(null); feel("erfolg"); setDay(dayKey(w.start)); go(`training/${w.id}`); }, drop: () => setRide(null) } : null} days={days} go={go} recording={!!rec} today={today} filter={filter} setFilter={setFilter} />}
         {name === "training" && shown && (item ? <Detail key={id} reading={<WorkoutReading item={item} days={days} data={shown} profile={profile} demo={demo} go={go} />} item={item} days={days} profile={profile} change={id.startsWith("demo-") ? undefined : store} back={back("aktivitaeten")} remove={id.startsWith("demo-") ? undefined : async () => { await deleteWorkout(id); back("aktivitaeten")(); await reload(); }} /> : <Missing title="Aktivität nicht gefunden" text="Diese Aktivität gibt es nicht mehr." to="aktivitaeten" label="Zu den Aktivitäten" back={back("aktivitaeten")} />)}
