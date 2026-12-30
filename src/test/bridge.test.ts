@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { handle, LARGEST, MOST } from "../../bruecke/handler.mjs";
-import { addressOf, BRIDGE, connect, cut, loadLink, seal, send, trainingsOf } from "../lib/bridge";
+import { addressOf, BRIDGE, connect, cut, leftOut, loadLink, seal, send, trainingsOf } from "../lib/bridge";
 import { buildDays } from "../lib/metrics";
 import { DEFAULT_PROFILE, emptyData, type Workout } from "../lib/model";
 
@@ -22,6 +22,7 @@ describe("Brücke zu Tagwaage", () => {
     expect(trainingsOf(daysOf(...list), { since: 0, walks: false })).toEqual([{ id: "a", start: now - 3600, name: "Klettern", sport: "climb", minutes: 25, kcal: 400 }]);
     expect(trainingsOf(daysOf(...list), { since: 0, walks: true })).toHaveLength(2);
     expect(trainingsOf(daysOf(...list), { since: now, walks: true })).toEqual([]);
+    expect(leftOut(daysOf(...list, workout({ id: "kurz", end: now - 3560, strap: undefined })), { since: 0, walks: false })).toEqual({ short: 1, bare: 1 });
   });
   it("koppelt, schickt nur Neues und räumt beim Trennen auf", async () => {
     const { code } = await connect(daysOf());

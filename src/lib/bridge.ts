@@ -22,9 +22,15 @@ export async function seal(code: string, text: string) {
   return out;
 }
 
-export function trainingsOf(days: Iterable<Day>, link: Pick<Link, "since" | "walks">, now = Date.now() / 1000): Training[] {
-  const from = Math.max(link.since, now - DAYS * 86400);
-  return [...days].flatMap((d) => d.workouts).filter(({ workout: w, stats: s }) => w.start >= from && s.kcal !== null && s.active >= 60 && (link.walks || w.sport !== "walk"))
+type Choice = Pick<Link, "since" | "walks">;
+const inTime = (days: Iterable<Day>, link: Choice, now: number) => [...days].flatMap((d) => d.workouts).filter(({ workout: w }) => w.start >= Math.max(link.since, now - DAYS * 86400) && (link.walks || w.sport !== "walk"));
+/** Was seit dem Koppeln nicht hinübergeht und warum, damit nichts still fehlt. */
+export function leftOut(days: Iterable<Day>, link: Choice, now = Date.now() / 1000) {
+  const list = inTime(days, link, now), long = list.filter((x) => x.stats.active >= 60);
+  return { short: list.length - long.length, bare: long.filter((x) => x.stats.kcal === null).length };
+}
+export function trainingsOf(days: Iterable<Day>, link: Choice, now = Date.now() / 1000): Training[] {
+  return inTime(days, link, now).filter(({ stats: s }) => s.kcal !== null && s.active >= 60)
     .map(({ workout: w, stats: s }) => ({ id: w.id, start: Math.round(w.start), name: nameOf(w), sport: w.sport, minutes: Math.round(s.active / 60), kcal: Math.round(s.kcal!), ...(s.ride?.kcal != null && !w.strap && { power: true as const }) }))
     .sort((a, b) => a.start - b.start).slice(-MOST);
 }
@@ -37,7 +43,7 @@ export function send(days: Iterable<Day>): Promise<void> {
     if (!link) return;
     const text = JSON.stringify({ v: 1, trainings: trainingsOf(days, link) }), print = hex(await digest(text));
     if (print === link.sent) return;
-    const r = await fetch(BRIDGE + (await addressOf(link.code)), { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: await seal(link.code, text), signal: AbortSignal.timeout(15_000) });
+    const r = await fetch(BRIDGE + (await addressOf(link.code)), { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: await seal(link.code, text), keepalive: true, signal: AbortSignal.timeout(15_000) });
     if (!r.ok) throw new Error(`Zwischenspeicher antwortet mit ${r.status}`);
     const now = loadLink();
     if (now?.code === link.code) save({ ...now, sent: print, at: Date.now() / 1000 });

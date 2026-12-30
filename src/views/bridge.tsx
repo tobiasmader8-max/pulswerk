@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { connect, cut, loadLink, send, setWalks } from "../lib/bridge";
+import { connect, cut, leftOut, loadLink, send, setWalks, trainingsOf } from "../lib/bridge";
 import { clock, dayName } from "../lib/format";
 import type { Day } from "../lib/metrics";
 import { dayKey } from "../lib/model";
@@ -7,6 +7,7 @@ import { quiet, secondary, Section, Toggle } from "../ui/parts";
 
 export function BridgeSection({ days, demo }: { days: Map<string, Day>; demo: boolean }) {
   const [link, setLink] = useState(loadLink), [busy, setBusy] = useState(false), [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
+  const there = link && !demo ? trainingsOf(days.values(), link).length : 0, out = link && !demo ? leftOut(days.values(), link) : null;
   const run = async (job: () => Promise<unknown>, failed: string) => {
     setBusy(true); setNote(null);
     try { await job(); } catch { setNote({ text: failed, bad: true }); }
@@ -21,6 +22,9 @@ export function BridgeSection({ days, demo }: { days: Map<string, Day>; demo: bo
           <p className="text-sm text-soft">Code für Tagwaage</p>
           <p className="mt-1 font-medium break-all select-text">{link.code}</p>
           <p className="mt-2 text-sm text-soft">{link.at ? `Zuletzt geschickt: ${dayName(dayKey(link.at))}, ${clock(link.at)} Uhr` : "Noch nichts geschickt"}</p>
+          {!demo && <p className="mt-1 text-sm text-soft">{there ? `Dabei: ${there} ${there === 1 ? "Aktivität" : "Aktivitäten"}` : "Noch keine Aktivität seit dem Koppeln"}</p>}
+          {!!out?.short && <p className="mt-1 text-sm text-soft">Nicht dabei: {out.short} unter einer Minute</p>}
+          {!!out?.bare && <p className="mt-1 text-sm text-soft">Nicht dabei: {out.bare} ohne Kalorien. Dafür braucht es Puls sowie Alter, Gewicht und Geschlecht im Profil.</p>}
           <Toggle label="Auch Gehen" on={link.walks} change={(on) => { setLink(setWalks(on)); if (!demo) void run(() => send(days.values()), "Noch nicht geschickt. Das holt Pulswerk beim nächsten Öffnen nach."); }} />
           <div className="mt-2 flex flex-wrap gap-3"><button type="button" className={secondary} onClick={() => void copy()}>Code kopieren</button><button type="button" className={quiet} disabled={busy} onClick={() => void run(cut, "Getrennt. Das letzte Paket ließ sich im Zwischenspeicher nicht löschen.")}>Trennen</button></div>
         </div>

@@ -166,8 +166,11 @@ export function App() {
   // Kurz gewartet, weil nach einem Abruf mehreres nacheinander neu rechnet. Ohne Kopplung passiert nichts.
   useEffect(() => {
     if (demo || !data) return;
-    const t = setTimeout(() => void send(days.values()).catch((e) => write(`Tagwaage nicht erreicht: ${String(e)}`)), 1500);
-    return () => clearTimeout(t);
+    const now = () => void send(days.values()).catch((e) => write(`Tagwaage nicht erreicht: ${String(e)}`)), t = setTimeout(now, 1500);
+    // Wer gleich zu Tagwaage wechselt, soll dort schon alles finden.
+    const leave = () => { if (document.visibilityState === "hidden") now(); };
+    document.addEventListener("visibilitychange", leave);
+    return () => { clearTimeout(t); document.removeEventListener("visibilitychange", leave); };
   }, [days, demo, data, write]);
   const empty = !!shown && !shown.nights.length && !shown.workouts.length && !shown.minutes.chunks.size;
   const changeProfile = (p: typeof profile) => { setProfile(p); saveProfile(p); };
