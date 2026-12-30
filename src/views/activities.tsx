@@ -4,7 +4,7 @@ import { climb, legs, splits } from "../lib/geo";
 import { applyFilter, byWeek, itemsOf, NO_FILTER, slots, sportsOf, totals, type Filter, type Item, type Slot } from "../lib/activities";
 import { clock, dateShort, dayName, hours, km, num, shortDay, span, speed, speedUnit, timer } from "../lib/format";
 import type { Cooldown } from "../lib/cooldown";
-import { weekOf, zoneBounds, zoneOf, zoneRange, type Day, type WorkoutStats } from "../lib/metrics";
+import { pulseCurve, weekOf, zoneBounds, zoneOf, zoneRange, type Day, type WorkoutStats } from "../lib/metrics";
 import { dayKey, dayStart, shiftDay, type DayKey, type Profile, type Workout } from "../lib/model";
 import { nameOf, SPORTS, sportOf } from "../lib/sports";
 import { BarChart, LineChart, pulseScale, SignalChart, zoneSteps } from "../ui/charts";
@@ -145,6 +145,7 @@ export const Back = ({ onClick }: { onClick: () => void }) => <button type="butt
 export function Detail({ reading, item, days, profile, back, remove, change }: { /** Einordnung durch die KI. */ reading: ReactNode; item: Day["workouts"][number]; days: Map<DayKey, Day>; profile: Profile; back: () => void; /** Beides fehlt bei erfundenen Aktivitäten. */ remove?: () => Promise<void>; change?: (w: Workout) => Promise<void> }) {
   const { workout: w, stats: s } = item, sport = sportOf(w.sport), added = w.id.startsWith("m-"), [editing, setEditing] = useState(false), [error, setError] = useState("");
   const attempt = (job: Promise<void>, text: string) => { setError(""); job.catch(() => setError(text)); };
+  const curve = useMemo(() => pulseCurve(w, s.hr), [w, s]), pulseAt = (y: number | null, after: string) => ({ y, label: `nach ${after}${y === null ? "" : `, ${zoneName(zoneOf(y, zoneBounds(profile)))}`}` });
   const track = useMemo(() => legs(w.track, w.pauses), [w]), up = climb(w.track), parts = sport.speed === "pace" ? splits(w.track, w.pauses) : [];
   const fastest = Math.min(...parts.filter((p) => p.meters === 1000).map((p) => p.seconds)), slowest = Math.max(...parts.map((p) => p.seconds / p.meters));
   /** Frühere Aktivitäten derselben Sportart. */
@@ -180,8 +181,8 @@ export function Detail({ reading, item, days, profile, back, remove, change }: {
       <Section title="Pulsverlauf">
         {s.source === null ? <Empty>Für diese Zeit liegt kein Puls vor. Rufst du den Strap innerhalb von etwa 43 Stunden ab, wird er ergänzt.</Empty> : (
           <>
-            <LineChart label="Puls während der Aktivität" points={s.hr.map((y, i) => ({ y, label: `nach ${i} min${y === null ? "" : `, ${zoneName(zoneOf(y, zoneBounds(profile)))}`}` }))} color="var(--color-strain)" scale={zoneSteps(zoneBounds(profile))} format={(v) => `${num(v)} bpm`} idle={w.strap && s.source === "live" ? "Vom Strap jede Sekunde gemessen" : s.source === "live" ? "Mitgeschrieben während der Aktivität" : "Aus den Minutenwerten des Straps ergänzt"}
-              ticks={[0, 0.5, 1].map((p) => { const at = Math.round(p * (s.hr.length - 1)); return { at, text: `${at} min` }; })} />
+            <LineChart label="Puls während der Aktivität" height={220} points={curve.values.map((y, i) => pulseAt(y, curve.step === 60 ? `${i} min` : `${timer(i * curve.step)} min`))} table={s.hr.map((y, i) => pulseAt(y, `${i} min`))} color="var(--color-strain)" scale={zoneSteps(zoneBounds(profile))} format={(v) => `${num(v)} bpm`} idle={s.source === "live" ? `Alle ${curve.step} Sekunden ein Punkt, ${w.strap ? "vom Strap jede Sekunde gemessen" : "live mitgeschrieben"}` : "Aus den Minutenwerten des Straps ergänzt"}
+              ticks={[0, 0.5, 1].map((p) => { const at = Math.round(p * (curve.values.length - 1)); return { at, text: `${Math.round((at * curve.step) / 60)} min` }; })} />
             <h3 className="mt-5 text-sm caps">Zeit in Pulszonen</h3>
             <div className="mt-1"><Zones zones={s.zones} usual={same.map((x) => x.stats.zones)} profile={profile} /></div>
           </>

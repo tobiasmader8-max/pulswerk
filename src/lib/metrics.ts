@@ -261,21 +261,40 @@ export type WorkoutStats = {
   /** Aus eingetragenen Sätzen, in `load` und `strain` schon enthalten. */ muscle: MuscleLoad | null;
 };
 
-/** Puls je Minute: zuerst aus der Aufzeichnung, sonst aus den Minutenwerten des Straps. */
+/** Puls aus der Aufzeichnung in gleich langen Abschnitten, fein genug für die Breite einer Kurve. Fehlt eine ganze Minute, gilt der Minutenwert des Straps. */
+export function pulseCurve(w: Workout, perMinute: (number | null)[]): { step: number; values: (number | null)[] } {
+  if (!w.hr.length) return { step: 60, values: perMinute };
+  const gaps = w.hr.slice(1).map(([t], i) => t - w.hr[i][0]).sort((a, b) => a - b), usual = gaps[Math.floor(gaps.length / 2)] ?? 1;
+  const step = Math.min(60, Math.max(5, Math.ceil((w.end - w.start) / 300), Math.ceil(usual * 2))), count = Math.max(1, Math.ceil((w.end - w.start) / step));
+  const sums = new Array<number>(count).fill(0), ns = new Array<number>(count).fill(0), seen = new Set<number>();
+  for (const [t, v] of w.hr) {
+    const i = Math.floor((t - w.start) / step);
+    if (i >= 0 && i < count) { sums[i] += v; ns[i]++; seen.add(Math.floor((t - w.start) / 60)); }
+  }
+  return { step, values: sums.map((s, i) => { const m = Math.floor((i * step) / 60); return ns[i] ? s / ns[i] : seen.has(m) ? null : perMinute[m] ?? null; }) };
+}
+
+/** Puls je Minute: zuerst aus der Aufzeichnung, sonst aus den Minutenwerten des Straps. Zonen und Belastung zählen jede einzelne Messung. */
 export function workoutStats(w: Workout, minutes: Minutes, p: Profile, rest: number, next?: number, muscle: MuscleLoad | null = null): WorkoutStats {
   const max = maxHr(p), bounds = zoneBounds(p), count = Math.max(1, Math.ceil((w.end - w.start) / 60));
-  const sums = new Array<number>(count).fill(0), ns = new Array<number>(count).fill(0);
+  const sums = new Array<number>(count).fill(0), ns = new Array<number>(count).fill(0), beats = Array.from({ length: count }, () => [] as number[]);
   for (const [t, v] of w.hr) {
     const i = Math.floor((t - w.start) / 60);
-    if (i >= 0 && i < count) { sums[i] += v; ns[i]++; }
+    if (i >= 0 && i < count) { sums[i] += v; ns[i]++; beats[i].push(v); }
   }
   const hr = sums.map((s, i) => (ns[i] ? s / ns[i] : minutes.hr(w.start + i * 60)));
   const zones = [0, 0, 0, 0, 0, 0];
   let load = 0, hard = 0, kcal = 0, weighted = 0, covered = 0;
+  // Sekunden je Pulswert. Ein Minutenmittel würde kurze Spitzen in die falsche Zone legen.
+  const held = new Map<number, number>();
   hr.forEach((v, i) => {
-    const from = w.start + i * 60, to = Math.min(w.end, from + 60);
-    const share = Math.max(0, (to - from - pausedSeconds(from, to, w.pauses)) / 60);
-    if (v === null || !share) return;
+    const from = w.start + i * 60, to = Math.min(w.end, from + 60), time = Math.max(0, to - from - pausedSeconds(from, to, w.pauses));
+    if (v === null || !time) return;
+    const list = beats[i].length ? beats[i] : [v];
+    for (const b of list) held.set(b, (held.get(b) ?? 0) + time / list.length);
+  });
+  held.forEach((time, v) => {
+    const share = time / 60;
     const effort = trimp(reserve(v, rest, max), p.sex) * share, zone = zoneOf(v, bounds);
     load += effort;
     if (zone >= 4) hard += effort;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoData } from "../lib/demo";
-import { baseline, buildDays, nightStats, planProgress, goalsOf, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
+import { baseline, buildDays, nightStats, planProgress, pulseCurve, goalsOf, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
 import { dayKey, dayStart, DEFAULT_PROFILE, emptyData, Minutes, shiftDay, type Workout } from "../lib/model";
 import { smooth } from "../lib/smooth";
 import { validZones } from "../lib/profile";
@@ -93,6 +93,20 @@ describe("Belastung", () => {
   });
   it("lässt zwischen den Zonen keine Lücke", () => {
     for (let max = 150; max <= 220; max++) for (let z = 1; z < 5; z++) { const p = { ...DEFAULT_PROFILE, maxHr: max }; expect(zoneRange(z + 1, p)[0]).toBe(zoneRange(z, p)[1] + 1); }
+  });
+  it("zählt kurze Spitzen in der richtigen Zone statt im Minutenmittel", () => {
+    // Jede Minute 30 Sekunden mit 170 und 30 mit 110: Im Mittel 140, dort war der Puls nie.
+    const p = { ...DEFAULT_PROFILE, zones: [100, 120, 134, 151, 159] }, w = workout({ hr: Array.from({ length: 1800 }, (_, i) => [T0 + 36000 + i, i % 60 < 30 ? 170 : 110]) }), s = workoutStats(w, new Minutes(), p, 55);
+    expect(s.zones).toEqual([0, 15, 0, 0, 0, 15]);
+    expect(s.average).toBe(140);
+    const c = pulseCurve(w, s.hr);
+    expect([c.step, c.values.length, Math.max(...c.values.map((v) => v ?? 0)), Math.min(...c.values.map((v) => v ?? 999))]).toEqual([6, 300, 170, 110]);
+  });
+  it("füllt fehlende Minuten der Kurve mit Minutenwerten und lässt Aussetzer frei", () => {
+    const w = workout({ end: T0 + 36000 + 180, hr: [...Array.from({ length: 60 }, (_, i) => [T0 + 36000 + i, 120] as [number, number]), ...Array.from({ length: 30 }, (_, i) => [T0 + 36120 + i, 140] as [number, number])] });
+    const { step, values } = pulseCurve(w, [120, 131, 140]);
+    expect([step, values[0], values[12], values[24], values[35]]).toEqual([5, 120, 131, 140, null]);
+    expect(pulseCurve(workout({ hr: [] }), [99, null])).toEqual({ step: 60, values: [99, null] });
   });
   it("rechnet mit eigenen Zonen", () => {
     const p = { ...DEFAULT_PROFILE, zones: [100, 120, 140, 151, 170] };

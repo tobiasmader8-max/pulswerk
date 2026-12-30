@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { num, span } from "../lib/format";
-import { strainTarget, zoneBounds, zoneOf, zoneRange, type Day } from "../lib/metrics";
+import { pulseCurve, strainTarget, zoneBounds, zoneOf, zoneRange, type Day } from "../lib/metrics";
 import type { Data, DayKey, Profile } from "../lib/model";
-import { BarChart, pulseScale, SignalChart, zoneSteps } from "../ui/charts";
+import { BarChart, pulseScale, SignalChart, zoneSteps, type Signal } from "../ui/charts";
 import { Empty, Events, Insight, Section, Value } from "../ui/parts";
 import { Head, Lane, Lanes, Line, Lines, RangeKey, Sheet, Track, typical } from "../ui/sheet";
 import { average, Trend } from "../ui/trend";
@@ -29,13 +29,19 @@ export function Zones({ zones, usual, profile }: { zones: number[]; usual: numbe
   );
 }
 
+/** Minutenwerte des Tages, während Aktivitäten ersetzt durch die genaueren Werte der Aufzeichnung. */
+function finePulse(minutes: Signal, day: Day): Signal {
+  const fine = day.workouts.filter(({ workout: w }) => w.hr.length).map(({ workout: w, stats }) => { const c = pulseCurve(w, stats.hr); return { w, points: c.values.flatMap((v, i): Signal => (v === null ? [] : [[w.start + i * c.step, v]])) }; });
+  return [...minutes.filter(([t]) => !fine.some(({ w }) => t >= w.start && t < w.end)), ...fine.flatMap((f) => f.points.filter(([t]) => t >= day.start && t < day.end))].sort((a, b) => a[0] - b[0]);
+}
+
 const total = (d: Day) => d.zones.slice(1).reduce((n, z) => n + z, 0);
 const training = (d: Day) => d.workouts.reduce((n, w) => n + w.stats.active / 60, 0);
 
 export function StrainView({ day, days, data, profile, go, today }: { day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; go: (to: string) => void; today: boolean }) {
   const [chosen, setChosen] = useState<number | null>(null), score = day.recovery?.score ?? null, target = score === null ? undefined : strainTarget(score), v = day.strain;
   const past = before(days, day.key, 30).filter((d) => d.strain !== null), row = { day, past }, bounds = zoneBounds(profile), range = chosen === null ? null : zoneRange(chosen, profile);
-  const hr = data.minutes.pulse(day.start, day.end - 60), blue = "var(--color-strain)";
+  const hr = useMemo(() => finePulse(data.minutes.pulse(day.start, day.end - 60), day), [data, day]), blue = "var(--color-strain)";
   const peak = (d: Day) => Math.max(0, ...data.minutes.pulse(d.start, d.end - 60).map((p) => p[1]), ...d.workouts.map((w) => w.stats.peak ?? 0)) || null;
   return (
     <>

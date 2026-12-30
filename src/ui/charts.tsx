@@ -76,8 +76,8 @@ const Readout = ({ children }: { children: ReactNode }) => <p className="mb-1 mi
 
 export type Point = { label: string; y: number | null };
 /** Verlaufslinie. `marks` hebt Zeiträume hervor, `ticks` beschriftet die Zeitachse. */
-export function LineChart({ points, color, height = 170, label, format, axis = short(format), idle, ticks, marks = [], dots = false, low, high, usual, scale, bridge }: Common & {
-  points: Point[]; color: string; ticks: { at: number; text: string }[]; marks?: { from: number; to: number }[]; dots?: boolean; low?: number; high?: number; usual?: number; /** Farbe nach Höhe des Werts, von unten nach oben. */ scale?: [number, string][]; /** So viele fehlende Messungen überbrückt die Linie, längere Lücken sind gestrichelt. */ bridge?: number;
+export function LineChart({ points, color, height = 170, label, format, axis = short(format), idle, ticks, marks = [], dots = false, low, high, usual, scale, bridge, table = points }: Common & {
+  points: Point[]; color: string; ticks: { at: number; text: string }[]; marks?: { from: number; to: number }[]; dots?: boolean; low?: number; high?: number; usual?: number; /** Farbe nach Höhe des Werts, von unten nach oben. */ scale?: [number, string][]; /** So viele fehlende Messungen überbrückt die Linie, längere Lücken sind gestrichelt. */ bridge?: number; /** Zeilen der Tabelle, wenn die Kurve dafür zu fein ist. */ table?: Point[];
 }) {
   const [ref, width] = useWidth(), id = useId(), plot = Math.max(1, width - RIGHT), [at, touch] = usePick(points.length, 0, plot);
   const ys = points.flatMap((p) => p.y ?? []);
@@ -115,7 +115,7 @@ export function LineChart({ points, color, height = 170, label, format, axis = s
           </svg>
         )}
       </div>
-      <Table rows={points.flatMap((p, i) => (p.y === null ? [] : [{ key: String(i), label: p.label, text: format(p.y) }])).reverse()} />
+      <Table rows={table.flatMap((p, i) => (p.y === null ? [] : [{ key: String(i), label: p.label, text: format(p.y) }])).reverse()} />
     </div>
   );
 }
