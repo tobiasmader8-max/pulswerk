@@ -1,11 +1,12 @@
 import { Bike, ChevronDown, Heart, LayoutGrid, Pause, Play, Square, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { connectTrainer, releaseTrainer, resumeTrainer, useTrainer } from "../bike/trainer";
+import { chooseBike, connectTrainer, releaseTrainer, resumeTrainer, useTrainer } from "../bike/trainer";
 import { climb, project } from "../lib/geo";
 import { clock, km, num, speed, speedUnit, timer } from "../lib/format";
 import { workoutStats, zoneBounds, zoneOf } from "../lib/metrics";
 import { Minutes, type Profile } from "../lib/model";
 import { activeSeconds, recorder, toWorkout, type GpsState, type Recording } from "../lib/recorder";
+import { currentSpeed } from "../lib/live";
 import { sportOf } from "../lib/sports";
 import { feel } from "../lib/haptics";
 import { IN_APP } from "../platform";
@@ -21,15 +22,6 @@ export function useClock() {
   const [now, setNow] = useState(() => Date.now() / 1000);
   useEffect(() => { const t = setInterval(() => setNow(Date.now() / 1000), 1000); return () => clearInterval(t); }, []);
   return now;
-}
-
-/** Tempo der letzten halben Minute. */
-function current({ draft }: Recording, now: number, kind: "pace" | "kmh") {
-  const recent = draft.track.filter((p) => p[0] > now - 30);
-  if (recent.length < 2 || draft.pausedSince !== null) return "–";
-  let m = 0;
-  for (let i = 1; i < recent.length; i++) m += Math.hypot((recent[i][1] - recent[i - 1][1]) * 111_195, (recent[i][2] - recent[i - 1][2]) * 111_195 * Math.cos((recent[i][1] * Math.PI) / 180));
-  return speed(m, recent.at(-1)![0] - recent[0][0], kind);
 }
 
 /** Während der Aufzeichnung zählt nur der mitgeschriebene Puls. */
@@ -71,7 +63,7 @@ export function Record({ rec, bpm, connected, profile, rest, tiles, setTiles, fi
     watt: () => <div className="flex items-end justify-between"><p className="figure text-6xl leading-none">{number(watt)}<span className="ml-2 text-lg font-normal text-soft">Watt</span></p><p className="text-soft">Ø {number(stats.ride?.average)} Watt</p></div>,
     karte: () => { const lines = project(d.track, d.pauses, 340, 200, 22); return chart("Bisherige Strecke", lines.length ? <div className="relative min-h-0 flex-1"><Route lines={lines} width={340} height={200} live /></div> : <p className="grid flex-1 place-content-center text-center text-sm text-soft">Die Strecke erscheint, sobald GPS da ist.</p>); },
     strecke: () => box("Strecke", bike && !powered ? "–" : km(rec.distance), "km"),
-    tempo: () => (bike ? box("Geschwindigkeit", live?.[2] != null ? num(live[2] * 3.6, 1) : "–", unit) : box(kind === "pace" ? "Tempo gerade" : "Geschwindigkeit", current(rec, now, kind), unit)),
+    tempo: () => (bike ? box("Geschwindigkeit", live?.[2] != null ? num(live[2] * 3.6, 1) : "–", unit) : box(kind === "pace" ? "Tempo gerade" : "Geschwindigkeit", paused ? "–" : currentSpeed(d.track, now, kind), unit)),
     schnitt: () => box("Im Schnitt", speed(rec.distance, active, kind), unit),
     hoehe: () => box("Anstieg", number(climb(d.track)), "m"),
     tritt: () => box("Trittfrequenz", number(live?.[3]), "U/min"),
@@ -89,7 +81,7 @@ export function Record({ rec, bpm, connected, profile, rest, tiles, setTiles, fi
     rad: <BikeState />, gps: <p className="text-sm text-bad">{GPS[rec.gps]}</p>, leer: note("Keine Kachel gewählt. Oben rechts fügst du welche hinzu."),
   };
   const blocks: Block[] = [
-    ...(noBike ? [{ id: "rad", wide: true, height: t.phase === "aus" ? 156 : 64 }] : []), ...(noGps ? [{ id: "gps", wide: true, height: 84 }] : []),
+    ...(noBike ? [{ id: "rad", wide: true, height: t.phase !== "aus" ? 64 : t.error ? 208 : 156 }] : []), ...(noGps ? [{ id: "gps", wide: true, height: 84 }] : []),
     ...list.map((id) => ({ id, wide: id in WIDE, height: WIDE[id] ?? 80 })).map((b) => (b.id === "puls" && !connected ? { ...b, height: b.height + 40 } : b)),
     ...(list.length ? [] : [{ id: "leer", wide: true, height: 64 }]),
   ];
@@ -134,7 +126,11 @@ export function BikeState() {
       {t.phase === "an" ? <p className="flex items-center gap-1.5"><Bike className="size-4 shrink-0" aria-hidden />{t.name} verbunden</p>
         : t.phase === "weg" ? <p>Verbindung zu {t.name} verloren, Pulswerk verbindet neu.</p>
           : t.phase === "verbindet" ? <p>{t.name || "Rad"} wird verbunden …</p>
-            : <><p>{t.error || "Verbinde dein Rad für Watt, Kilometer und Trittfrequenz, zum Beispiel ein Wahoo KICKR Bike."}</p><button type="button" className={`${secondary} mt-2`} onClick={() => void connectTrainer()}><Bike className="size-5" aria-hidden />Rad verbinden</button></>}
+            : <><p>{t.error || "Verbinde dein Rad für Watt, Kilometer und Trittfrequenz, zum Beispiel ein Wahoo KICKR Bike."}</p>{t.detail && <p className="mt-1 line-clamp-2 text-xs">Meldung: {t.detail}</p>}<button type="button" className={`${secondary} mt-2`} onClick={() => void connectTrainer()}><Bike className="size-5" aria-hidden />Rad verbinden</button></>}
+      {t.found && <Drawer title="Rad wählen" close={() => chooseBike(null)}>
+        {t.found.length > 0 && <ul className="space-y-2">{t.found.map((b) => <li key={b.id}><button type="button" className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-panel px-4 text-left text-base text-ink active:opacity-80" onClick={() => chooseBike(b.id)}><Bike className="size-5 shrink-0 text-strain" aria-hidden />{b.name}</button></li>)}</ul>}
+        <p className="mt-4 text-base">{t.found.length ? "Dein Rad ist nicht dabei? Tritt ein paar Sekunden, dann meldet es sich." : "Suche Räder … Tritt ein paar Sekunden, damit deines aufwacht."}</p>
+      </Drawer>}
     </div>
   );
 }

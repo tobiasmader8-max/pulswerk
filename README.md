@@ -37,6 +37,8 @@ Die App ist nicht signiert. Das übernimmt [Sideloadly](https://sideloadly.io) a
 5. Am iPhone unter Einstellungen, Allgemein, VPN und Geräteverwaltung der eigenen Apple-ID vertrauen. Unter Datenschutz und Sicherheit den Entwicklermodus einschalten, das iPhone startet neu.
 6. Pulswerk öffnen, Bluetooth erlauben, Schlüssel eintragen, verbinden, Sicherung laden.
 
+Während einer Aufnahme zeigt die App Zeit, Puls, Strecke und Tempo auf dem Sperrbildschirm und in der Dynamic Island, ab iOS 16.2. Dafür steckt in der Datei eine Erweiterung. Sideloadly signiert sie mit, sie darf dort nicht entfernt werden.
+
 Zum Erneuern muss der Hintergrunddienst von Sideloadly mit Windows starten. Die App nicht löschen, sonst sind auch ihre Daten weg. Neue Versionen mit derselben Apple-ID einfach darüber installieren.
 
 ## Datenschutz

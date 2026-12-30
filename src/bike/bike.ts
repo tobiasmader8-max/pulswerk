@@ -6,6 +6,24 @@ export const FITNESS = sig("1826"), RIDE_DATA = sig("2ad2"), POWER = sig("1818")
 export const BIKE_SERVICES = [FITNESS, POWER];
 /** Falls das Rad seine Dienste beim Suchen nicht nennt. */
 export const BIKE_NAMES = ["KICKR", "Wahoo"];
+export const isBike = (name: string | undefined, services: string[] = []) => services.some((s) => BIKE_SERVICES.includes(s.toLowerCase())) || (!!name && BIKE_NAMES.some((n) => name.toLowerCase().startsWith(n.toLowerCase())));
+export type FoundBike = { id: string; name: string };
+/** Zeigt die bisher gefundenen Räder. `pick` nimmt eines, null bricht ab. */
+export type ShowBikes = (list: FoundBike[], pick: (id: string | null) => void) => void;
+
+/** Sagt, woran es lag, und behält die Meldung des Geräts. */
+export class BikeError extends Error {
+  readonly detail: string;
+  constructor(public readonly stage: "suche" | "verbinden" | "daten", cause: unknown) {
+    const detail = cause instanceof Error ? cause.message || cause.name : String(cause);
+    super(`Rad, ${stage}: ${detail}`);
+    this.detail = detail;
+  }
+}
+export const within = <T,>(job: Promise<T>, ms: number): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([job, new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error("Zeit abgelaufen")), ms); })]).finally(() => clearTimeout(timer));
+};
 
 /** Meter/s, Watt und Umdrehungen je Minute. `undefined`: steht nicht in dieser Meldung. */
 export type Reading = { watt?: number; speed?: number; cadence?: number };
@@ -57,6 +75,21 @@ export function powerParser(): (v: DataView) => Reading {
     return out;
   };
 }
+
+/**
+ * Hört auf beide Dienste, einer genügt. Manche Räder nennen den Fitnessdienst, schicken dort aber nichts.
+ * Kommen dort Watt, zählt nur er, sonst mischten sich zwei Rechenwege.
+ */
+export async function subscribe(listen: (service: string, id: string, fn: (v: DataView) => void) => Promise<void>, onReading: (r: Reading) => void): Promise<void> {
+  let fitness = -Infinity;
+  const power = powerParser();
+  const first = listen(FITNESS, RIDE_DATA, (v) => { const r = parseRide(v); if (r.watt !== undefined) fitness = Date.now(); if (r.watt !== undefined || Date.now() - fitness < 5000) onReading(r); });
+  // Nacheinander, denn viele Funkbausteine vertragen nur einen Befehl zugleich.
+  const second = first.catch(() => {}).then(() => listen(POWER, POWER_DATA, (v) => { const r = power(v); if (Date.now() - fitness > 5000) onReading(r); }));
+  second.catch(() => {});
+  await first.catch((a) => second.catch((b) => { throw new Error(`Fitness: ${text(a)}, Leistung: ${text(b)}`); }));
+}
+const text = (e: unknown) => (e instanceof Error ? e.message || e.name : String(e));
 
 /** Fasst Meldungen zu höchstens einem Wert je Sekunde zusammen. Unmögliche Werte fallen weg. */
 export function sampler(emit: (s: RideSample) => void): (r: Reading, now?: number) => void {

@@ -1,6 +1,6 @@
-import { BIKE_NAMES, BIKE_SERVICES, FITNESS, parseRide, POWER, POWER_DATA, powerParser, RIDE_DATA, type BikeLink, type ChosenBike, type Reading } from "./bike";
+import { BIKE_NAMES, BIKE_SERVICES, BikeError, subscribe, within, type BikeLink, type ChosenBike, type Reading } from "./bike";
 
-/** Muss direkt aus einem Fingertipp kommen. */
+/** Muss direkt aus einem Fingertipp kommen. Die Auswahl zeigt der Browser. */
 export async function pickBike(): Promise<ChosenBike> {
   return chosen(await navigator.bluetooth.requestDevice({ filters: [...BIKE_SERVICES.map((s) => ({ services: [s] })), ...BIKE_NAMES.map((namePrefix) => ({ namePrefix }))], optionalServices: BIKE_SERVICES }));
 }
@@ -12,22 +12,19 @@ export async function recallBike(id: string, name: string): Promise<ChosenBike |
 const chosen = (device: BluetoothDevice): ChosenBike => ({ id: device.id, name: device.name ?? "Rad", open: (onReading, onLost) => open(device, onReading, onLost) });
 
 async function open(device: BluetoothDevice, onReading: (r: Reading) => void, onLost: () => void): Promise<BikeLink> {
-  if (!device.gatt) throw new Error("Dieses Gerät lässt sich nicht verbinden");
+  if (!device.gatt) throw new BikeError("verbinden", "Dieses Gerät lässt sich nicht verbinden");
   const gatt = device.gatt;
-  let timer: ReturnType<typeof setTimeout> | undefined, closed = false;
+  let closed = false, stage: "verbinden" | "daten" = "verbinden";
   try {
-    return await Promise.race([
-      new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error("Zeit abgelaufen")), 20_000); }),
-      (async () => {
-        const server = await gatt.connect(), listen = async (service: string, id: string, parse: (v: DataView) => Reading) => {
-          const c = await (await server.getPrimaryService(service)).getCharacteristic(id);
-          c.addEventListener("characteristicvaluechanged", () => { if (c.value) onReading(parse(c.value)); });
-          await c.startNotifications();
-        };
-        await listen(FITNESS, RIDE_DATA, parseRide).catch(() => listen(POWER, POWER_DATA, powerParser()));
-        device.addEventListener("gattserverdisconnected", () => { if (!closed) onLost(); }, { once: true });
-        return { close: () => { closed = true; gatt.disconnect(); } };
-      })(),
-    ]);
-  } catch (e) { gatt.disconnect(); throw e; } finally { clearTimeout(timer); }
+    const server = await within(gatt.connect(), 25_000);
+    stage = "daten";
+    // Jeder Schritt hat seine eigene Frist: Manche Browser antworten auf die Frage nach einem fehlenden Dienst nie.
+    await subscribe((service, id, fn) => within((async () => {
+      const c = await (await server.getPrimaryService(service)).getCharacteristic(id);
+      c.addEventListener("characteristicvaluechanged", () => { if (c.value) fn(c.value); });
+      await c.startNotifications();
+    })(), 8_000), onReading);
+    device.addEventListener("gattserverdisconnected", () => { if (!closed) onLost(); }, { once: true });
+    return { close: () => { closed = true; gatt.disconnect(); } };
+  } catch (e) { gatt.disconnect(); throw new BikeError(stage, e); }
 }

@@ -24,10 +24,15 @@ class Recorder {
 
   readonly subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   readonly get = () => this.state;
+  private followers = new Set<() => void>();
+  /** Wie `subscribe`, aber auch bei jedem Pulswert. */
+  readonly follow = (fn: () => void) => { this.followers.add(fn); fn(); return () => { this.followers.delete(fn); }; };
+  private tell() { this.followers.forEach((fn) => fn()); }
   private set(change: Partial<Recording>) {
     if (!this.state) return;
     this.state = { ...this.state, ...change };
     this.listeners.forEach((fn) => fn());
+    this.tell();
   }
 
   start(sport: string) {
@@ -45,6 +50,7 @@ class Recorder {
   private run(draft: Draft) {
     this.state = { draft, distance: draft.ride ? rideMeters(draft.ride, draft.pauses) : trackDistance(draft.track, draft.pauses), gps: sportOf(draft.sport).gps ? "sucht" : "aus", awake: false, gaps: 0 };
     this.listeners.forEach((fn) => fn());
+    this.tell();
     if (sportOf(draft.sport).gps) this.locate();
     if (!IN_APP) void this.stayAwake();
     document.addEventListener("visibilitychange", this.visible);
@@ -84,6 +90,7 @@ class Recorder {
     const s = this.state;
     if (!s || s.draft.pausedSince !== null) return;
     s.draft.hr.push([seconds(), bpm]);
+    this.tell();
     if (seconds() - s.draft.saved > 5) void this.save();
   }
 
@@ -126,6 +133,7 @@ class Recorder {
     this.lock = null;
     this.state = null;
     this.listeners.forEach((fn) => fn());
+    this.tell();
   }
 
   private save() {

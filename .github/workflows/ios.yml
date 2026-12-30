@@ -48,6 +48,7 @@ jobs:
           plutil -p Payload/App.app/Info.plist
           lipo -info Payload/App.app/App
           ls Payload/App.app/public/assets
+          plutil -p Payload/App.app/PlugIns/PulswerkLive.appex/Info.plist
           zip -qry Pulswerk.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
@@ -66,7 +67,7 @@ jobs:
           cache: npm
       - name: Simulator vorab starten
         run: |
-          id=$(xcrun simctl list devices available -j | node -e "const d=JSON.parse(require('fs').readFileSync(0)).devices;console.log(Object.entries(d).filter(([k])=>k.includes('iOS')).flatMap(([,v])=>v).filter(x=>x.name.startsWith('iPhone')).at(-1).udid)")
+          id=$(xcrun simctl list devices available -j | node -e "const d=JSON.parse(require('fs').readFileSync(0)).devices;console.log(Object.entries(d).filter(([k])=>k.includes('iOS')).flatMap(([,v])=>v).filter(x=>/^iPhone \d+ Pro$/.test(x.name)).at(-1).udid)")
           echo "SIM=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"
       - run: npm ci
@@ -87,6 +88,19 @@ jobs:
           xcrun simctl launch "$SIM" de.pulswerk.app
           mkdir bilder
           for i in 1 2 3 4 5 6 7 8 9 10; do sleep 12; xcrun simctl io "$SIM" screenshot "bilder/$i.png"; done
+          # Mit laufender Aufnahme: in der App, Dynamic Island über einer anderen App, Sperrbildschirm.
+          sleep 62
+          xcrun simctl io "$SIM" screenshot bilder/11.png
+          xcrun simctl launch "$SIM" com.apple.Preferences
+          sleep 5
+          xcrun simctl io "$SIM" screenshot bilder/12.png
+          open -a Simulator --args -CurrentDeviceUDID "$SIM" || true
+          sleep 8
+          osascript -e 'tell application "Simulator" to activate' -e 'delay 1' -e 'tell application "System Events" to keystroke "l" using command down' || echo "Sperren ging nicht"
+          sleep 4
+          osascript -e 'tell application "System Events" to keystroke "h" using {command down, shift down}' || true
+          sleep 3
+          xcrun simctl io "$SIM" screenshot bilder/13.png
           xcrun simctl spawn "$SIM" launchctl list | grep de.pulswerk.app
       - uses: actions/upload-artifact@v4
         if: always()

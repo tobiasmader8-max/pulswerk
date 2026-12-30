@@ -7,7 +7,7 @@ import { newChat } from "./lib/coach";
 import { deleteWorkout, loadData, saveJournal, saveWeight, saveWorkout } from "./lib/db";
 import { demoData } from "./lib/demo";
 import { timer } from "./lib/format";
-import { buildDays, restingOf, type Day } from "./lib/metrics";
+import { buildDays, restingOf, zoneBounds, type Day } from "./lib/metrics";
 import { dayKey, emptyData, type Data, type DayKey, type Journal } from "./lib/model";
 import { calm, go, goBack, replace, SHEET, useRoute, withoutMotion } from "./lib/nav";
 import { loadProfile, saveProfile } from "./lib/profile";
@@ -16,6 +16,7 @@ import { switchReadings } from "./lib/readings";
 import { endSearch } from "./lib/search";
 import { sportOf, SPORTS } from "./lib/sports";
 import { latestWeight } from "./lib/weight";
+import { followRecording } from "./lib/live";
 import { send } from "./lib/bridge";
 import { syncAll } from "./lib/sync";
 import { feel } from "./lib/haptics";
@@ -132,6 +133,14 @@ export function App() {
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, [phase, auto, resume, rest, disconnect, history, write, sync, today]);
+  // Sperrbildschirm und Dynamic Island, nur in der App.
+  const bounds = useRef<number[]>([]);
+  useEffect(() => { bounds.current = zoneBounds(profile); }, [profile]);
+  useEffect(() => {
+    if (!IN_APP) return;
+    const native = import("./native");
+    return followRecording(() => bounds.current, (l) => native.then((n) => n.showLive(l)), () => native.then((n) => n.endLive()));
+  }, []);
   // iOS weckt die App zum Abruf.
   const woken = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {

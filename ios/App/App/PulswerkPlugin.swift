@@ -1,10 +1,11 @@
+import ActivityKit
 import BackgroundTasks
 import Capacitor
 import CoreLocation
 import UIKit
 import WebKit
 
-/// Was die Website nicht kann: GPS bei gesperrtem iPhone, Abruf im Hintergrund, Ablaufdatum der Installation.
+/// Was die Website nicht kann: Live-Aktivität, GPS bei gesperrtem iPhone, Abruf im Hintergrund, Ablaufdatum der Installation.
 @objc(PulswerkPlugin)
 public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, UITabBarDelegate {
     public let identifier = "PulswerkPlugin"
@@ -17,7 +18,9 @@ public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         CAPPluginMethod(name: "refreshDone", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "info", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "bar", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "bar", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "live", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "liveEnd", returnType: CAPPluginReturnPromise)
     ]
 
     static let taskId = "de.pulswerk.abruf"
@@ -31,10 +34,13 @@ public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
     private var task: BGTask?
     private var tabBar: UITabBar?
     private var round: UIButton?
+    private var liveId: String?
     private var grace: UIBackgroundTaskIdentifier = .invalid
 
     override public func load() {
         PulswerkPlugin.current = self
+        // Was ein früherer Lauf der App hinterlassen hat, gehört zu keiner laufenden Aufnahme mehr.
+        endLive()
         NotificationCenter.default.addObserver(self, selector: #selector(hidden), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(shown), name: UIApplication.willEnterForegroundNotification, object: nil)
     }
@@ -224,6 +230,49 @@ public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
 
     public func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
         notifyListeners("bar", data: ["index": item.tag])
+    }
+
+    // MARK: Live-Aktivität
+
+    /// Zeigt oder erneuert die Aufnahme auf dem Sperrbildschirm und in der Dynamic Island.
+    @objc func live(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *), ActivityAuthorizationInfo().areActivitiesEnabled, let id = call.getString("id"), let start = call.getDouble("start") else { return call.resolve() }
+        let facts = (call.getArray("facts") ?? []).compactMap { $0 as? JSObject }.map {
+            LiveAttributes.Fact(label: $0["label"] as? String ?? "", value: $0["value"] as? String ?? "", unit: $0["unit"] as? String ?? "")
+        }
+        let state = LiveAttributes.ContentState(start: Date(timeIntervalSince1970: start), paused: call.getDouble("paused"), bpm: call.getInt("bpm"), zone: call.getInt("zone") ?? 0, facts: facts)
+        // Bleiben Messungen aus, blendet die Anzeige den Puls nach einer halben Minute aus.
+        let content = ActivityContent(state: state, staleDate: Date(timeIntervalSinceNow: 30))
+        let attributes = LiveAttributes(id: id, name: call.getString("name") ?? "Aktivität", symbol: call.getString("symbol") ?? "figure.run")
+        DispatchQueue.main.async {
+            if self.liveId == id {
+                // Weggewischt heißt weg, sie kommt für diese Aufnahme nicht wieder.
+                Task {
+                    for activity in Activity<LiveAttributes>.activities where activity.attributes.id == id { await activity.update(content) }
+                    call.resolve()
+                }
+                return
+            }
+            // Starten erlaubt iOS nur bei geöffneter App. Sonst klappt es beim nächsten Wert.
+            if (try? Activity.request(attributes: attributes, content: content)) != nil { self.liveId = id }
+            call.resolve()
+        }
+    }
+
+    @objc func liveEnd(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.liveId = nil
+            self.endLive { call.resolve() }
+        }
+    }
+
+    private func endLive(then done: @escaping () -> Void = {}) {
+        guard #available(iOS 16.2, *) else { return done() }
+        let old = Activity<LiveAttributes>.activities
+        Task {
+            for activity in old { await activity.end(nil, dismissalPolicy: .immediate) }
+            done()
+        }
     }
 
     // MARK: Sonstiges

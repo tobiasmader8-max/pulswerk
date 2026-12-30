@@ -1,5 +1,6 @@
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
+import type { Live } from "./lib/live";
 import type { TrackPoint } from "./lib/model";
 import { SCHEDULED, type Notice } from "./lib/notices";
 
@@ -15,6 +16,8 @@ interface Plugin {
   info(): Promise<{ refresh: boolean; expires?: number }>;
   openSettings(): Promise<void>;
   bar(o: { items: { title: string; symbol: string }[]; selected: number; hidden: boolean; action: { symbol: string; label: string } }): Promise<{ glass: boolean }>;
+  live(o: Live): Promise<void>;
+  liveEnd(): Promise<void>;
   addListener(name: "gps" | "refresh", fn: () => void): Promise<PluginListenerHandle>;
   addListener(name: "bar", fn: (e: { index: number }) => void): Promise<PluginListenerHandle>;
 }
@@ -68,6 +71,9 @@ export async function onBarTap(tap: (index: number) => void): Promise<() => void
   const l = await plugin.addListener("bar", (e) => tap(e.index));
   return () => void l.remove();
 }
+
+export const showLive = (l: Live) => plugin.live(l);
+export const endLive = () => plugin.liveEnd();
 
 export const mayNotify = async () => (await LocalNotifications.checkPermissions()).display === "granted";
 export const askNotify = async () => (await LocalNotifications.requestPermissions()).display === "granted";
