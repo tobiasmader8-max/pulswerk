@@ -1,5 +1,4 @@
-import { MessageCircle } from "lucide-react";
-import { Activity, BedDouble, Check, ChevronRight, Droplets, Footprints, HeartPulse, Plus, Sunrise, Sunset, Thermometer, Timer, Wind, type LucideIcon } from "lucide-react";
+import { Activity, BedDouble, Check, ChevronRight, Droplets, Footprints, HeartPulse, Lightbulb, Maximize2, Pencil, Plus, Sun, Sunrise, Sunset, Thermometer, Timer, Wind, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clock, fine, hours, num, shortDay, span } from "../lib/format";
 import { bandOf, goalsOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, tonight, vitals, weekOf, type Day } from "../lib/metrics";
@@ -52,8 +51,8 @@ function insights(d: Day, days: Map<DayKey, Day>, today: boolean): { title: stri
   return out;
 }
 
-/** Ruhiger Knopf in einer Karte, damit sie nicht heller wirkt als die anderen. */
-const soft = `${button} border border-line px-2 text-xs`;
+/** Ruhiger Knopf in einer Karte. */
+const soft = `${button} rounded-xl bg-raised px-2 text-xs`;
 const READ = "pulswerk.gelesen";
 type Read = Record<DayKey, string[]>;
 /** Gelesene Hinweise je Tag. Gemerkt wird der Titel, damit ein neuer Hinweis nach dem Abruf trotzdem erscheint. */
@@ -61,7 +60,7 @@ const loadRead = (): Read => { try { return JSON.parse(localStorage.getItem(READ
 const saveRead = (r: Read) => { try { localStorage.setItem(READ, JSON.stringify(Object.fromEntries(Object.entries(r).sort().slice(-30)))); } catch { /* gilt nur jetzt */ } };
 
 /** Teile der Übersicht, die sich in den Einstellungen abwählen lassen. */
-export const HOME_PARTS: [string, string][] = [["hinweise", "Hinweise des Tages"], ["monitore", "Gesundheits- und Stressmonitor"], ["aktivitaeten", "Aktivitäten"], ["einblicke", "Einblicke der KI"], ["coach", "Coach"], ["tag", "Mein Tag"], ["plan", "Mein Plan"], ["werte", "Meine Werte"]];
+export const HOME_PARTS: [string, string][] = [["hinweise", "Hinweise des Tages"], ["monitore", "Gesundheits- und Stressmonitor"], ["aktivitaeten", "Aktivitäten"], ["einblicke", "Einblicke der KI"], ["coach", "Tagesausblick"], ["tag", "Mein Tag"], ["plan", "Mein Plan"], ["werte", "Meine Werte"]];
 
 export function Home({ day, days, data, profile, today, demo, hidden, recording, go }: { demo: boolean; /** Es läuft gerade eine Aktivität. */ recording: boolean; /** Abgewählte Teile. */ hidden: string[]; day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean; go: (to: string) => void }) {
   const [seen, setSeen] = useState(loadRead), [stuck, setStuck] = useState(false), rings = useRef<HTMLDivElement>(null), head = useRef<HTMLHeadingElement>(null), ticks = useRef<HTMLDivElement>(null);
@@ -108,38 +107,42 @@ export function Home({ day, days, data, profile, today, demo, hidden, recording,
         <Tile title="Stress&shy;monitor" onClick={() => go("stress")} badge={stressValue === null ? "–" : num(stressValue, 1)} color={band ? STRESS_COLOR[band] : "var(--color-soft)"} head={band ?? "Kein Wert"} note={today && stress.now ? clock(stress.now.time) : band ? "Schnitt" : "Nicht gemessen"} />
       </div>}
 
-      {show("aktivitaeten") && <Card className="mt-3" title={today ? "Heutige Aktivitäten" : "Aktivitäten"}>
-        {day.sleep || day.workouts.length ? <Events day={day} go={go} flat /> : <p className="text-soft">Noch nichts aufgezeichnet.</p>}
-        <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" className={soft} onClick={() => go("nachtragen")}><Plus className="size-4" aria-hidden />Nachtragen</button><button type="button" className={soft} onClick={() => go(recording ? "aufnahme" : "start")}><Timer className="size-4" aria-hidden />{recording ? "Zur Aktivität" : "Starten"}</button></div>
-      </Card>}
+      {(show("aktivitaeten") || (today && show("coach"))) && <div className="mt-8 mb-4 flex items-center justify-between"><h2 className="text-2xl font-medium">{today ? "Mein Tag" : "Der Tag"}</h2><button type="button" className="grid size-11 place-items-center rounded-xl bg-ink text-ground active:opacity-80" aria-label="Aktivität nachtragen" onClick={() => go("nachtragen")}><Plus className="size-6" aria-hidden /></button></div>}
+
+      {today && show("coach") && <button type="button" className="outlook flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 text-left active:opacity-80" onClick={() => go("coach")}><Sun className="size-6" aria-hidden /><span className="flex-1 text-lg font-medium">Dein Tagesausblick</span><ChevronRight className="size-5 text-[#f3d9a4]" aria-hidden /></button>}
+
+      {show("aktivitaeten") && <section className="mt-3 rounded-2xl bg-panel p-4">
+        <div className="mb-2 flex items-center justify-between"><h3 className="text-sm caps">{today ? "Heutige Aktivitäten" : "Aktivitäten"}</h3><button type="button" className="-m-2.5 grid size-11 place-items-center text-soft" aria-label="Alle Aktivitäten" onClick={() => go("aktivitaeten")}><Maximize2 className="size-5" aria-hidden /></button></div>
+        {day.sleep || day.workouts.length ? <Events day={day} go={go} /> : <p className="text-soft">Noch nichts aufgezeichnet.</p>}
+        <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" className={soft} onClick={() => go("nachtragen")}><Plus className="size-4" aria-hidden />Hinzufügen</button><button type="button" className={soft} onClick={() => go(recording ? "aufnahme" : "start")}><Timer className="size-4" aria-hidden />{recording ? "Zur Aktivität" : "Starten"}</button></div>
+      </section>}
+
+      {today && night && show("tag") && <section className="mt-3 rounded-2xl bg-panel p-4">
+        <h3><button type="button" className="flex min-h-8 w-full items-center justify-between text-left text-sm caps" onClick={() => go("schlafplaner")}>Schlaf heute Nacht<ChevronRight className="size-5 text-soft" aria-hidden /></button></h3>
+        <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-start text-center">
+          <div><p className="figure flex items-center justify-center gap-2 text-3xl"><Sunset className="size-6 text-soft" aria-hidden />{minuteClock(night.bed)}</p><p className="mt-1 text-xs text-soft caps">Empfohlene<br />Bettzeit</p></div>
+          <span className="mt-5 w-12 max-[350px]:w-5 border-t-2 border-dotted border-field" aria-hidden />
+          <div><p className="figure flex items-center justify-center gap-2 text-3xl"><Sunrise className="size-6 text-soft" aria-hidden />{minuteClock(night.wake)}</p><p className="mt-1 text-xs text-soft caps">{profile.wake === null ? "Übliche" : <span className="text-gut">● Geplante</span>}<br />Aufstehzeit</p></div>
+        </div>
+        <button type="button" className={`${soft} mt-4 w-full`} onClick={() => go("schlafplaner")}><Pencil className="size-4" aria-hidden />Aufstehzeit ändern</button>
+      </section>}
+
+      {show("tag") && <section className="mt-3 rounded-2xl bg-panel p-4">
+        <h3><button type="button" className="mb-3 flex min-h-8 w-full items-center justify-between text-left text-sm caps" onClick={() => go("tagebuch")}>Mein Tagebuch<ChevronRight className="size-5 text-soft" aria-hidden /></button></h3>
+        <JournalWeek day={day.key} journal={data.journal} />
+        <button type="button" className={`${soft} mt-5 w-full`} onClick={() => go("einfluss")}><Lightbulb className="size-4" aria-hidden />Einblicke ins Verhalten</button>
+      </section>}
 
       {today && show("einblicke") && <ReadingStack day={day} latest={latest} days={days} data={data} profile={profile} demo={demo} go={go} />}
 
-      {today && show("coach") && <button type="button" className="mt-3 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-panel px-4 py-2 text-left active:opacity-80" onClick={() => go("coach")}><MessageCircle className="size-6 text-soft" aria-hidden /><span className="flex-1"><span className="block text-sm caps">Coach</span><span className="block text-soft">Plan für heute, Trends und Fragen</span></span><ChevronRight className="size-5 text-soft" aria-hidden /></button>}
-
-      {show("tag") && <Section title={today ? "Mein Tag" : "Der Tag"}>
-        <Stack key={day.key} named items={[
-          ...(today ? [{ id: "Tagesziel Belastung", node: (
+      {today && show("tag") && <div className="mt-3">
             <Card title="Tagesziel Belastung" onClick={() => go("belastung")}>
               {!target ? <p className="text-soft">{advice!.text}</p> : (
                 <><p className="flex items-baseline justify-between"><span className="figure text-4xl">{target[0] ? `${target[0]} bis ${target[1]}` : `Bis ${target[1]}`}</span><span className="text-soft">bisher <b className="figure text-xl text-ink">{num(day.strain ?? 0, 1)}</b></span></p>
                   <Track className="mt-3" share={(day.strain ?? 0) / 21} range={[target[0] / 21, target[1] / 21]} color="var(--color-strain)" /><p className="mt-2 text-soft">{advice!.text}</p></>
               )}
             </Card>
-          ) }] : []),
-          ...(today && night ? [{ id: "Schlaf heute Nacht", node: (
-            <Card title="Schlaf heute Nacht" onClick={() => go("schlafplaner")}>
-              <div className="flex items-start justify-between text-center">
-                <div><p className="figure flex items-center justify-center gap-2 text-3xl"><Sunset className="size-5 text-soft" aria-hidden />{minuteClock(night.bed)}</p><p className="mt-1 text-xs text-soft caps">Empfohlene<br />Bettzeit</p></div>
-                <span className="mt-5 w-14 border-t-2 border-dashed border-field" aria-hidden />
-                <div><p className="figure flex items-center justify-center gap-2 text-3xl"><Sunrise className="size-5 text-soft" aria-hidden />{minuteClock(night.wake)}</p><p className="mt-1 text-xs text-soft caps">{profile.wake === null ? "Übliches" : "Geplantes"}<br />Aufstehen</p></div>
-              </div>
-              <p className="mt-3 text-center text-sm text-soft">So kommst du auf {hours(night.need.total)} Stunden Schlaf.{night.need.strain > 0 && ` Davon ${night.need.strain} Minuten für die heutige Belastung.`}</p>
-            </Card>
-          ) }] : []),
-          { id: "Mein Tagebuch", node: <Card title="Mein Tagebuch" onClick={() => go("tagebuch")}><JournalWeek day={day.key} journal={data.journal} /></Card> },
-        ]} />
-      </Section>}
+      </div>}
 
       {show("plan") && <Section title="Mein Plan">
         <Card title="Wochenziele" onClick={() => go("plan")}>

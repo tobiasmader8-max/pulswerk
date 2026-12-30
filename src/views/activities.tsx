@@ -6,13 +6,14 @@ import { clock, dateShort, dayName, exact, hours, km, num, shortDay, lasting, sp
 import { removeFit, type FitRide } from "../lib/fit";
 import type { Cooldown } from "../lib/cooldown";
 import { pulseCurve, weekOf, zoneBounds, zoneOf, zoneRange, type Day, type WorkoutStats } from "../lib/metrics";
-import { dayKey, dayStart, shiftDay, type DayKey, type Profile, type Workout } from "../lib/model";
+import { dayKey, dayStart, shiftDay, type DayKey, type Minutes, type Profile, type Workout } from "../lib/model";
 import { feel } from "../lib/haptics";
 import { nameOf, SPORTS, sportOf } from "../lib/sports";
-import { BarChart, LineChart, pulseScale, SignalChart, zoneSteps } from "../ui/charts";
-import { Confirm, Empty, primary, secondary, Section, SportIcon, Value } from "../ui/parts";
+import { BarChart, LineChart, pulseScale, SignalChart, zoneSteps, type Signal } from "../ui/charts";
+import { Arrow, Confirm, Empty, primary, secondary, Section, SportIcon, Value } from "../ui/parts";
 import { TrackMap } from "../ui/map";
 import { RangeKey, Track, typical } from "../ui/sheet";
+import { average } from "../ui/trend";
 import { readyText, restAfter, waitText } from "../lib/rest";
 import { standText } from "../ui/status";
 import { FitImport } from "./fit";
@@ -125,7 +126,6 @@ function Entry({ item: { workout: w, stats: s, day }, go }: { item: Item; go: (t
   );
 }
 
-const zoneName = (z: number) => (z ? `Zone ${z}` : "unter Zone 1");
 /** Aerob heißt Zone 1 bis 3, anaerob Zone 4 und 5, wie überall in der App. */
 function Aerobic({ stats: s, profile, muscles }: { stats: WorkoutStats; profile: Profile; muscles: boolean }) {
   const easy = s.zones[1] + s.zones[2] + s.zones[3], hard = s.zones[4] + s.zones[5], share = hard / (easy + hard);
@@ -143,6 +143,26 @@ function Aerobic({ stats: s, profile, muscles }: { stats: WorkoutStats; profile:
       ))}</dl>
       <p className="mt-4 text-sm text-soft">Anaerob zählt ab {zoneRange(4, profile)[0]} bpm, also Zone 4 und 5. Geschätzt aus dem Puls.{muscles && " Kurze, harte Muskelarbeit sieht der Puls kaum, der anaerobe Anteil ist hier in Wahrheit höher."}</p>
     </section>
+  );
+}
+
+const Headline = ({ value, name, color, pill }: { value: string; name: string; color?: string; /** Üblicher Wert bei dieser Sportart. */ pill: ReactNode }) => (
+  <div><p className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="figure text-4xl leading-none" style={{ color }}>{value}</span>{pill && <span className="figure flex items-center gap-1 rounded-md bg-raised px-1.5 py-0.5 text-xs">{pill}</span>}</p><p className="mt-1.5 text-xs text-soft caps">{name}</p></div>
+);
+/** Schritte zählen nur, wo sie die Bewegung ausmachen. */
+const stepsIn = (w: Workout, minutes: Minutes) => { let n = 0; if (["run", "walk", "hike"].includes(w.sport)) for (let t = Math.ceil(w.start / 60) * 60; t < w.end; t += 60) n += minutes.steps(t); return n; };
+
+/** Woher die Belastung kommt: bei Kraft aus Herz und Muskeln, sonst aus lockerer und harter Zeit. */
+function Split({ stats: s }: { stats: WorkoutStats }) {
+  const easy = s.zones[1] + s.zones[2] + s.zones[3], hard = s.zones[4] + s.zones[5], muscle = s.muscle && s.load > 0 ? s.muscle.load / s.load : null, right = muscle ?? (easy + hard > 0 ? hard / (easy + hard) : null);
+  if (right === null) return null;
+  const share = Math.round(right * 100), [a, b] = muscle === null ? ["Aerob", "Anaerob"] : ["Cardio", "Muskeln"];
+  return (
+    <div className="min-w-0 border-l border-line pl-5 max-[350px]:pl-3">
+      <p className="flex justify-between text-xs caps"><span>{a}</span><span>{b}</span></p>
+      <div className="relative mt-1.5 flex h-3 overflow-hidden rounded-xs" aria-hidden><span className="bg-strain/50" style={{ width: `${100 - share}%` }} /><span className="flex-1 bg-strain" /><span className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-ink" style={{ left: `clamp(1px, ${100 - share}%, 100% - 1px)` }} /></div>
+      <p className="figure mt-1.5 flex justify-between text-base"><span>{100 - share}%</span><span>{share}%</span></p>
+    </div>
   );
 }
 
@@ -185,17 +205,20 @@ export function Start({ begin, recent }: { begin: (sport: string) => void; /** Z
 
 export const Back = ({ onClick }: { onClick: () => void }) => <button type="button" className="-ml-2 inline-flex min-h-11 items-center gap-1 pr-3 text-soft" onClick={onClick}><ChevronLeft className="size-5" aria-hidden />Zurück</button>;
 
-export function Detail({ reading, item, days, profile, back, remove, change }: { /** Einordnung durch die KI. */ reading: ReactNode; item: Day["workouts"][number]; days: Map<DayKey, Day>; profile: Profile; back: () => void; /** Beides fehlt bei erfundenen Aktivitäten. */ remove?: () => Promise<void>; change?: (w: Workout) => Promise<void> }) {
-  const { workout: w, stats: s } = item, sport = sportOf(w.sport), added = w.id.startsWith("m-"), [editing, setEditing] = useState(false), [error, setError] = useState(""), [note, setNote] = useState(""), title = useRef<HTMLHeadingElement>(null);
+export function Detail({ reading, item, days, minutes, profile, remove, change }: { minutes: Minutes; /** Einordnung durch die KI. */ reading: ReactNode; item: Day["workouts"][number]; days: Map<DayKey, Day>; profile: Profile; /** Beides fehlt bei erfundenen Aktivitäten. */ remove?: () => Promise<void>; change?: (w: Workout) => Promise<void> }) {
+  const { workout: w, stats: s } = item, sport = sportOf(w.sport), added = w.id.startsWith("m-"), [editing, setEditing] = useState(false), [error, setError] = useState(""), [note, setNote] = useState(""), title = useRef<HTMLHeadingElement>(null), [zone, setZone] = useState<number | null>(null);
   /** Oben steht jetzt anderes, darum führt der Fokus dorthin. */
   const told = (text: string) => { feel("erfolg"); setNote(text); scrollTo({ top: 0 }); title.current?.focus({ preventScroll: true }); };
   const attempt = (job: Promise<void>, text: string) => { setError(""); job.catch(() => setError(text)); };
-  const curve = useMemo(() => pulseCurve(w, s.hr), [w, s]), pulseAt = (y: number | null, after: string) => ({ y, label: `nach ${after}${y === null ? "" : `, ${zoneName(zoneOf(y, zoneBounds(profile)))}`}` });
+  const curve = useMemo(() => pulseCurve(w, s.hr), [w, s]), bounds = zoneBounds(profile), pad = Math.max(120, (w.end - w.start) * 0.04);
+  // Etwas Puls davor und danach, blass neben den gestrichelten Linien.
+  const pulse = useMemo<Signal>(() => { const late = (w.after ?? []).filter(([t]) => t > w.end && t <= w.end + pad); return [...minutes.pulse(w.start - pad, w.start - 60), ...curve.values.flatMap((v, i): Signal => (v === null ? [] : [[w.start + i * curve.step, v]])), ...(late.length ? late : minutes.pulse(w.end, w.end + pad))]; }, [w, curve, minutes, pad]);
+  const highs = pulse.map((p) => p[1]), low = Math.floor(highs.reduce((a, b) => Math.min(a, b), 200) / 25) * 25, scale = Array.from({ length: Math.max(1, Math.ceil(highs.reduce((a, b) => Math.max(a, b), 0) / 25) - low / 25) + 1 }, (_, i) => low + i * 25);
   // Auf der Rolle nennt der Radcomputer nur gespielte Höhenmeter.
   const track = useMemo(() => legs(w.track, w.fit?.pauses ?? w.pauses), [w]), up = !sport.gps || w.track.length < 2 ? null : w.fit ? w.fit.ascent : climb(w.track), parts = sport.speed === "pace" ? splits(w.track, w.fit?.pauses ?? w.pauses) : [];
   const fastest = Math.min(...parts.filter((p) => p.meters === 1000).map((p) => p.seconds)), slowest = Math.max(...parts.map((p) => p.seconds / p.meters));
   /** Frühere Aktivitäten derselben Sportart. */
-  const same = [...days.values()].flatMap((d) => d.workouts.filter((x) => x.workout.start < w.start && nameOf(x.workout) === nameOf(w) && x.stats.source !== null)).slice(-30);
+  const same = [...days.values()].flatMap((d) => d.workouts.filter((x) => x.workout.start < w.start && nameOf(x.workout) === nameOf(w) && x.stats.source !== null)).slice(-30), usual = average(same.map((x) => x.stats.strain)), steps = stepsIn(w, minutes), usualSteps = steps ? average(same.map((x) => stepsIn(x.workout, minutes) || null)) : null;
   const facts: [string, string, string?][] = [["Dauer", ...(/^(.*) (min|h)$/.exec(span(s.active / 60))!.slice(1) as [string, string])]];
   if (w.fit) facts.push(["Fahrzeit", timer(Math.round(w.fit.active)), w.fit.active >= 3600 ? "h" : "min"]);
   if (w.distance) facts.push(["Strecke", km(w.distance), "km"]);
@@ -215,28 +238,28 @@ export function Detail({ reading, item, days, profile, back, remove, change }: {
   );
   return (
     <>
-      <Back onClick={back} />
-      <div className="mt-2 flex items-start justify-between gap-4">
-        <div className="min-w-0"><h1 ref={title} tabIndex={-1} className="text-2xl font-medium hyphens-auto">{nameOf(w)}</h1><p className="text-soft tabular-nums">{dayName(dayKey(w.start))}, {clock(w.start)} bis {clock(w.end)}</p>{w.strap && <p className="text-sm text-soft">Vom Strap aufgezeichnet</p>}{w.fit && <p className="text-sm text-soft">Mit FIT-Datei vom Radcomputer</p>}</div>
-        <div className="text-right"><p className="figure text-4xl leading-none text-strain">{s.strain === null ? "–" : num(s.strain, 1)}</p><p className="mt-1 text-sm text-soft">Belastung</p></div>
+      <h1 ref={title} tabIndex={-1} className="sr-only">{nameOf(w)}, {dayName(dayKey(w.start))}, {clock(w.start)} bis {clock(w.end)}</h1>
+      <div className="mt-6 grid grid-cols-2 items-center gap-5 max-[350px]:gap-3">
+        <Headline value={s.strain === null ? "–" : num(s.strain, 1)} name="Belastung" color="var(--color-strain)" pill={s.strain !== null && usual !== null && <><Arrow value={s.strain} usual={usual} good={0} least={0.1} /><span className="sr-only">im Schnitt </span>{num(usual, 1)}</>} />
+        {steps ? <Headline value={num(steps)} name="Schritte" pill={usualSteps !== null && <><Arrow value={steps} usual={usualSteps} good={0} least={50} /><span className="sr-only">im Schnitt </span>{num(usualSteps)}</>} /> : <Split stats={s} />}
       </div>
       <p role="status" className={note ? "mt-3 rounded-xl bg-panel px-4 py-3" : "sr-only"}>{note}</p>
-      {track.length > 0 && <TrackMap legs={track} />}
-      <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
-        {facts.map(([k, v, unit]) => <div key={k}><dt className="text-sm text-soft">{k}</dt><dd className="figure text-3xl leading-tight">{v}{unit && v !== "–" && <span className="ml-1 text-base font-normal text-soft">{unit}</span>}</dd></div>)}
+      <dl className="mt-6 grid grid-cols-2 gap-x-6 rounded-2xl bg-panel px-4 pb-1">
+        {facts.map(([k, v, unit], i) => <div key={k} className={`py-3 ${i > 1 ? "border-t border-line" : ""}`}><dt className="text-xs text-soft caps">{k}</dt><dd className="figure mt-0.5 text-2xl leading-tight">{v}{unit && v !== "–" && <span className="ml-1 text-sm font-medium text-soft">{unit}</span>}</dd></div>)}
       </dl>
-      <Aerobic stats={s} profile={profile} muscles={w.sport === "strength" || w.sport === "climb"} />
-      <Section title="Pulsverlauf">
+      {(w.strap || w.fit) && <p className="mt-2 px-1 text-sm text-soft">{[w.strap && "Vom Strap aufgezeichnet", w.fit && "Mit FIT-Datei vom Radcomputer"].filter(Boolean).join(", ")}</p>}
+      <section className="mt-7"><h2 className="sr-only">Pulsverlauf</h2>
         {s.source === null ? <Empty>Für diese Zeit liegt kein Puls vor. Rufst du den Strap innerhalb von etwa 43 Stunden ab, wird er ergänzt.</Empty> : (
           <>
-            <LineChart label="Puls während der Aktivität" height={220} points={curve.values.map((y, i) => pulseAt(y, curve.step === 60 ? `${i} min` : `${timer(i * curve.step)} min`))} table={s.hr.map((y, i) => pulseAt(y, `${i} min`))} color="var(--color-curve)" scale={zoneSteps(zoneBounds(profile))} format={(v) => `${num(v)} bpm`} idle={s.source === "live" ? `Alle ${curve.step} Sekunden ein Punkt, ${w.fit?.before.hr ? "vom Radcomputer gemessen" : w.strap ? "vom Strap jede Sekunde gemessen" : "live mitgeschrieben"}` : "Aus den Minutenwerten des Straps ergänzt"}
-              ticks={[0, 0.5, 1].map((p) => { const at = Math.round(p * (curve.values.length - 1)); return { at, text: `${Math.round((at * curve.step) / 60)} min` }; })} />
-            <h3 className="mt-5 text-sm caps">Zeit in Pulszonen</h3>
-            <div className="mt-1"><Zones zones={s.zones} usual={same.map((x) => x.stats.zones)} profile={profile} /></div>
-            {s.zonesFromStrap && <p className="mt-3 text-sm text-soft">Zeiten vom Strap gezählt.</p>}
+            <SignalChart key={w.id} from={w.start - pad} to={w.end + pad} points={pulse} scale={scale} color="var(--color-curve)" label="Puls während der Aktivität" format={(v) => `${num(v)} bpm`} solid={[w.start, w.end]} edges={[{ time: w.start, text: clock(w.start) }, { time: w.end, text: clock(w.end) }]}
+              chosen={zone === null ? undefined : { color: zone ? `var(--color-zone${zone})` : "var(--color-ink)", match: (t, v) => t >= w.start && t <= w.end && zoneOf(v, bounds) === zone }}
+              idle={s.source === "live" ? `Puls, alle ${curve.step} Sekunden ein Punkt, ${w.fit?.before.hr ? "vom Radcomputer" : w.strap ? "vom Strap jede Sekunde gemessen" : "live mitgeschrieben"}` : "Puls aus den Minutenwerten des Straps ergänzt"} />
+            <div className="mt-5"><Zones zones={s.zones} usual={same.map((x) => x.stats.zones)} profile={profile} active={s.active / 60} chosen={zone} choose={setZone} /></div>
+            <p className="mt-3 text-sm text-soft">Tippe auf eine Zone, um sie in der Kurve zu sehen.{s.zonesFromStrap && " Zeiten vom Strap gezählt."}</p>
           </>
         )}
-      </Section>
+      </section>
+      <Aerobic stats={s} profile={profile} muscles={w.sport === "strength" || w.sport === "climb"} />
       {s.ride?.average != null && (
         <Section title="Leistung">
           <LineChart label="Leistung während der Fahrt" points={s.ride.watts.map((y, i) => ({ y, label: `nach ${i} min` }))} color="var(--color-curve)" low={0} usual={s.ride.average} format={(v) => `${num(v)} Watt`} idle={`Im Schnitt ${num(s.ride.average)} Watt`}
@@ -259,6 +282,11 @@ export function Detail({ reading, item, days, profile, back, remove, change }: {
           <p className="mt-3 text-sm text-soft">Minuten pro Kilometer, der schnellste ist hervorgehoben.</p>
         </Section>
       )}
+      {track.length > 0 && <section className="mt-9 rounded-2xl bg-panel p-4"><h2 className="text-sm caps">Strecke</h2>
+        <TrackMap legs={track} />
+        <dl className="mt-4 flex justify-between gap-3 text-center">{facts.filter(([k]) => ["Strecke", "Tempo", "Schnitt", "Aufstieg"].includes(k)).map(([k, v, unit]) => <div key={k} className="flex-1"><dd className="figure text-2xl">{v}<span className="ml-1 text-sm font-medium text-soft">{unit}</span></dd><dt className="text-xs text-soft caps">{k === "Schnitt" ? "Tempo" : k}</dt></div>)}</dl>
+      </section>}
+      <div id="verwalten" tabIndex={-1} className="scroll-mt-6" />
       {change && (w.fit
         ? <div className="mt-10"><Confirm label="FIT-Datei entfernen" question={w.fit.before.hr ? "Alles aus der Datei wieder entfernen? Auch der Puls kam daher, die Belastung wird dann neu berechnet." : "Strecke, Karte und Leistung aus der Datei wieder entfernen? Puls und Belastung bleiben."} yes="Entfernen" run={() => attempt(change(removeFit(w)).then(() => told("FIT-Datei entfernt")), "Die Datei ließ sich nicht entfernen. Versuche es gleich noch einmal.")} /></div>
         : (sport.gps || sport.speed) && (

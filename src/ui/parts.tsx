@@ -106,9 +106,9 @@ export function Card({ title, onClick, children, className = "" }: { title?: str
 
 /** Schlaf und Aktivitäten als Zeilen mit farbigem Wertfeld. */
 /** `flat` ohne eigene Fläche, für Zeilen, die schon in einer Karte stehen. */
-export function Events({ day, go, sleep = true, workouts = true, flat = false }: { flat?: boolean; day: Day; go: (to: string) => void; sleep?: boolean; workouts?: boolean }) {
+export function Events({ day, go, sleep = true, workouts = true }: { day: Day; go: (to: string) => void; sleep?: boolean; workouts?: boolean }) {
   const row = (key: string, to: string, color: string, value: ReactNode, name: string, start: number, end: number) => (
-    <li key={key}><button type="button" onClick={() => go(to)} className={`flex w-full items-center gap-3 rounded-xl text-left active:opacity-80 ${flat ? "py-0.5" : "bg-raised p-2 pr-3"}`}>
+    <li key={key}><button type="button" onClick={() => go(to)} className={`flex w-full items-center gap-3 rounded-xl text-left active:opacity-80 bg-raised p-2 pr-3`}>
       <span className="figure flex min-w-24 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xl text-ground" style={{ background: color }}>{value}</span>
       <span className="min-w-0 flex-1 truncate text-sm caps">{name}</span>
       <span className="border-r-2 pr-2 text-right text-xs leading-relaxed font-medium text-soft tabular-nums" style={{ borderColor: color }}>{dayKey(start) !== day.key && `[${shortDay(dayKey(start))}] `}{clock(start)}<br />{clock(end)}</span>
