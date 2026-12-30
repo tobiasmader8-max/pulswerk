@@ -1,6 +1,6 @@
 import { ArrowRight, Check, ChartNoAxesColumn, ChevronRight, HeartPulse, Moon, Sparkles } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { describe, loadCoachKey } from "../lib/coach";
+import { BAD_KEY, describe, loadCoachKey } from "../lib/coach";
 import { fallText } from "../lib/cooldown";
 import { fine, hours, num, span } from "../lib/format";
 import { bandOf, type Day } from "../lib/metrics";
@@ -20,6 +20,9 @@ const tickId = (kind: Kind, id: string) => (loadCoachKey() ? id : `hinweis-${kin
 
 /** Links das Stichwort, rechts der kurze Satz dazu. */
 export const Points = ({ list, arrow = false }: { list: Point[]; arrow?: boolean }) => <ul className="mt-2 space-y-2">{list.map((p) => <li key={p.stichwort + p.text} className="flex gap-2.5">{arrow ? <ArrowRight className="mt-1 size-4 shrink-0" aria-hidden /> : <span className="mt-2.5 ml-1.5 mr-1 size-1.5 shrink-0 rounded-full bg-field" aria-hidden />}<span className="min-w-0"><b className="block leading-snug font-medium">{p.stichwort}</b><span className="block leading-snug text-pretty text-soft">{p.text}</span></span></li>)}</ul>;
+
+/** Steht bei jedem Text der KI, auf der Übersicht wie auf den Seiten. */
+export const AiNote = () => <p className="mt-2 text-sm text-soft">Von einer KI geschrieben, kann falsch sein.</p>;
 
 export type Shown = { on: boolean; running: boolean; error?: string; reading: Reading | null; start: () => void };
 /** Der Text der KI zu einer Nacht oder Aktivität. `auto`: entsteht von selbst, sobald ihn eine Ansicht braucht. */
@@ -45,7 +48,7 @@ function Card({ kind, id, of, title, parts, facts, auto, check, go }: { kind: Ki
       </div>
       {reading ? (
         <>
-          <p className="mt-1 text-xl leading-snug font-medium text-pretty">{reading.fazit}</p>
+          <p className="mt-1 text-xl leading-snug font-medium text-pretty"><span className="sr-only">Einschätzung der KI: </span>{reading.fazit}</p>
           <div className="mt-4 divide-y divide-line">
             {parts.map((p, i) => (
               <div key={p.name} className="py-3 first:pt-0">
@@ -55,11 +58,12 @@ function Card({ kind, id, of, title, parts, facts, auto, check, go }: { kind: Ki
             ))}
             <div className="pt-3"><p className="text-sm font-semibold">{kind === "nacht" ? "Für heute" : "Wie es weitergeht"}</p><Points list={reading.tipps} arrow /></div>
           </div>
+          <AiNote />
         </>
       ) : running ? <p className="mt-1 text-soft" role="status">{kind === "nacht" ? "Schaut sich deine Nacht an …" : "Schaut sich deine Aktivität an …"}</p>
-        : error ? <><p className="mt-1 text-soft" role="alert">{error}</p><button type="button" className={`${secondary} mt-3`} onClick={start}>Erneut versuchen</button></>
+        : error ? <><p className="mt-1 text-soft" role="alert">{error}</p><button type="button" className={`${secondary} mt-3`} onClick={error === BAD_KEY ? () => go("coach/einrichten") : start}>{error === BAD_KEY ? "Schlüssel neu eintragen" : "Erneut versuchen"}</button></>
           : on ? <button type="button" className={`${secondary} mt-1`} onClick={start}>{kind === "nacht" ? "Analyse erstellen" : "Einblick erstellen"}</button>
-            : <button type="button" className="flex min-h-11 w-full items-center gap-3 text-left text-soft" onClick={() => go("coach")}><span className="flex-1">{kind === "nacht" ? "Schalte den Coach ein, dann fasst dir eine KI jeden Morgen Schlaf und Erholung zusammen." : "Schalte den Coach ein, dann ordnet dir eine KI diese Aktivität ein."}</span><ChevronRight className="size-5 shrink-0" aria-hidden /></button>}
+            : <button type="button" className="flex min-h-11 w-full items-center gap-3 text-left text-soft" onClick={() => go("coach/einrichten")}><span className="flex-1">{kind === "nacht" ? "Schalte den Coach ein, dann fasst dir eine KI jeden Morgen Schlaf und Erholung zusammen." : "Schalte den Coach ein, dann ordnet dir eine KI diese Aktivität ein."}</span><ChevronRight className="size-5 shrink-0" aria-hidden /></button>}
     </section>
   );
 }
@@ -74,7 +78,7 @@ export function ReadingStack({ day, latest, ...rest }: Source & { day: Day; late
   if (latest && wait <= 0 && worthwhile(latest) && open("training", workoutId(latest))) items.push({ id: workoutId(latest), node: <WorkoutReading item={latest} check {...rest} /> });
   // Tipps für den Tag helfen abends nicht mehr. Auf der Schlafseite bleiben die Werte.
   if (day.sleep && nightOver(day) && !dayOver(Date.now() / 1000) && open("nacht", nightId(day))) items.push({ id: nightId(day), node: <NightReading day={day} {...rest} /> });
-  return <Stack items={items} className="mt-3" />;
+  return <>{items.length > 0 && <h2 className="sr-only">Einblicke</h2>}<Stack items={items} className="mt-3" /></>;
 }
 
 function NightReading({ day, go, ...source }: Source & { day: Day; go: (to: string) => void }) {

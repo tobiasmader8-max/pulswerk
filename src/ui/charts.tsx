@@ -48,7 +48,7 @@ export function usePick(count: number, left: number, plot: number) {
     e.preventDefault();
     set(Math.max(0, Math.min(count - 1, (at ?? (step > 0 ? -1 : count)) + step)));
   };
-  return [at, { ref: setSvg, tabIndex: 0, className: "block touch-pan-y select-none", onPointerDown: move, onPointerMove: move, onPointerCancel: () => set(null), onPointerLeave: (e: PointerEvent) => { if (e.pointerType === "mouse") set(null); }, onBlur: () => set(null), onKeyDown: keys }] as const;
+  return [at, { ref: setSvg, "data-pick": true, tabIndex: 0, className: "block touch-pan-y select-none", onPointerDown: move, onPointerMove: move, onPointerCancel: () => set(null), onPointerLeave: (e: PointerEvent) => { if (e.pointerType === "mouse") set(null); }, onBlur: () => set(null), onKeyDown: keys }] as const;
 }
 
 function niceTicks(min: number, max: number) {
@@ -203,6 +203,9 @@ export const zoneColor = (z: number) => `var(--color-zone${z})`;
 export const zoneSteps = (bounds: number[]): [number, string][] => bounds.flatMap((b, i): [number, string][] => [[b, zoneColor(i)], [b, zoneColor(i + 1)]]);
 /** Puls von 30 bis 110 und höher, damit Tage vergleichbar bleiben. */
 export const pulseScale = (points: Signal) => { const top = points.reduce((m, [, v]) => Math.max(m, v), 0); return top > 148 ? [40, 80, 120, 160, 200] : top > 108 ? [30, 60, 90, 120, 150] : [30, 50, 70, 90, 110]; };
+
+/** Skala, die den Bereich der Werte ausfüllt, in Schritten von 25. */
+export const fitScale = (points: Signal) => { const v = points.map((p) => p[1]), low = Math.floor(v.reduce((a, b) => Math.min(a, b), 200) / 25) * 25; return Array.from({ length: Math.max(1, Math.ceil(v.reduce((a, b) => Math.max(a, b), 0) / 25) - low / 25) + 1 }, (_, i) => low + i * 25); };
 
 /**
  * Große Messkurve über einen Zeitraum. `edges` sind gestrichelte Zeitpunkte, zwischen `solid` ist die Kurve kräftig und gefüllt.

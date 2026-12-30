@@ -4,7 +4,6 @@ import { allEffects, HABIT_DAYS, TARGETS, type Effect } from "../lib/habits";
 import type { Day } from "../lib/metrics";
 import type { Data, DayKey } from "../lib/model";
 import { Card, Empty, secondary, Section } from "../ui/parts";
-import { Back } from "./activities";
 
 const sign = (v: number, f = (x: number) => num(x)) => { const text = f(Math.abs(v)); return /[1-9]/.test(text) ? `${v < 0 ? "−" : "+"}${text}` : text; };
 function Bar({ e }: { e: Effect }) {
@@ -20,7 +19,7 @@ export const EffectRow = ({ e, more }: { e: Effect; more: boolean }) => (
 /** Wirkung auf Erholung, Schlaf und Belastung, eindeutige farbig. Mehr Belastung ist weder gut noch schlecht. */
 export function Shifts({ e }: { e: Effect }) {
   return <ul className="mt-3 grid grid-cols-3 gap-2">{TARGETS.map(([k, name]) => { const v = e.diff![k], sure = e.sure[k]; return (
-    <li key={k} className="rounded-xl bg-raised px-2.5 py-2"><span className="block truncate text-xs text-soft caps max-[350px]:text-[0.625rem] max-[350px]:tracking-normal">{name}</span><span className="figure text-lg" style={{ color: !sure || v === null ? "var(--color-soft)" : k === "strain" ? "var(--color-strain)" : v > 0 ? "var(--color-gut)" : "var(--color-warm)" }}>{v === null ? "–" : sign(v, (x) => num(x, k === "strain" ? 1 : 0))}</span>{v !== null && !sure && <span className="sr-only">nicht eindeutig</span>}</li>
+    <li key={k} className="rounded-xl bg-raised px-2.5 py-2 max-[350px]:px-1.5"><span className="block truncate text-xs text-soft caps max-[350px]:tracking-normal">{name}</span><span className="figure text-lg" style={{ color: !sure || v === null ? "var(--color-soft)" : k === "strain" ? "color-mix(in oklab, var(--color-strain) 65%, white)" : v > 0 ? "var(--color-gut)" : "var(--color-warm)" }}>{v === null ? "–" : sign(v, (x) => num(x, k === "strain" ? 1 : 0))}</span>{v !== null && !sure && <span className="sr-only">nicht eindeutig</span>}</li>
   ); })}</ul>;
 }
 /** Kurzfassung bei der Erholung, nur mit eindeutigen Unterschieden. */
@@ -45,13 +44,12 @@ export function YesterdayCard({ days, data, until, go }: { days: Map<DayKey, Day
 }
 
 /** Alles, was mit einer höheren oder niedrigeren Erholung am Morgen danach zusammenhängt. */
-export function InfluenceView({ days, data, until, back, go }: { days: Map<DayKey, Day>; data: Data; until: DayKey; back: () => void; go: (to: string) => void }) {
+export function InfluenceView({ days, data, until, go }: { days: Map<DayKey, Day>; data: Data; until: DayKey; go: (to: string) => void }) {
   const all = useMemo(() => allEffects(days, data, until), [days, data, until]), ready = all.filter((e) => e.diff), waiting = all.filter((e) => !e.diff);
   const groups: [string, Effect[]][] = [["Verbessert die Erholung", ready.filter((e) => e.clear && e.diff!.recovery! > 0)], ["Verschlechtert die Erholung", ready.filter((e) => e.clear && e.diff!.recovery! < 0)], ["Bewegt Schlaf oder Belastung", ready.filter((e) => !e.clear && (e.sure.sleep || e.sure.strain))], ["Nicht eindeutig", ready.filter((e) => !e.clear && !e.sure.sleep && !e.sure.strain)]];
   return (
     <>
-      <Back onClick={back} />
-      <h1 className="mt-2 text-2xl font-medium">Einblicke ins Verhalten</h1>
+      <h1 className="mt-4 text-3xl font-medium">Einblicke ins Verhalten</h1>
       <p className="mt-1 text-soft">Verglichen werden Tage mit und ohne: Erholung und Schlaf am Morgen danach, Belastung am Tag selbst. Farbige Zahlen sind eindeutig.</p>
       {!ready.length && <div className="mt-5"><Empty>Dafür braucht es von jeder Sache {HABIT_DAYS} Tage mit und {HABIT_DAYS} ohne, jeweils mit einer Erholung am nächsten Morgen.</Empty></div>}
       {groups.map(([title, list]) => list.length > 0 && <Section key={title} title={title}><ul className="space-y-6 rounded-2xl bg-panel p-4">{list.map((e) => <EffectRow key={e.id} e={e} more />)}</ul></Section>)}

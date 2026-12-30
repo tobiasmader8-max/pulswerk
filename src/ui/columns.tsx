@@ -12,7 +12,7 @@ type Axis = { min: number; max: number; ticks: number[]; axis: (v: number) => st
 
 /** Platz links für die Achse in den großen Ansichten. */
 export const LEFT = 44;
-export const halo = { paintOrder: "stroke", stroke: "#1c2327", strokeWidth: 3, strokeLinejoin: "round" } as const;
+export const halo = { paintOrder: "stroke", stroke: "#1c2327", strokeWidth: 4, strokeLinejoin: "round" } as const;
 /** Tiefpunkt der Linie: Darüber läge die Zahl auf den beiden Strichen. */
 const dips = (values: (number | null)[], i: number) => { const near = [values[i - 1], values[i + 1]].flatMap((v) => v ?? []); return near.length > 0 && near.every((v) => v > values[i]!); };
 
@@ -49,8 +49,11 @@ export function ColumnChart({ columns, tracks = [], min, max, ticks, axis, down 
         {tracks.map((t, k) => t.values.map((v, i) => {
           // Über eine Woche hinaus steht nur am letzten Wert eine Zahl.
           if (v === null || (n > 7 && (tracks.length > 1 || i !== t.values.findLastIndex((o) => o !== null)))) return null;
-          const others = tracks.flatMap((o, j) => (j !== k && o.values[i] !== null ? [o.values[i]] : [])), under = others.length ? others.some((o) => o! > v || (o === v && k > 0)) : dips(t.values, i) && y(v) + 21 < top + h;
-          return <g key={`${t.name}${i}`}><circle cx={x(i)} cy={y(v)} r={4.5} fill="#1c2327" stroke={t.color} strokeWidth={2.25} />{t.format && <text x={n > 7 ? Math.min(x(i), width - 18) : x(i)} y={y(v) + (under ? 21 : -11)} textAnchor="middle" className={`${n > 7 ? "text-sm" : size} font-semibold tabular-nums`} fill={t.color} style={halo}>{t.format(v)}</text>}</g>;
+          const others = tracks.flatMap((o, j) => (j !== k && o.values[i] !== null ? [o.values[i]] : [])), tall = (o: number | null | undefined) => o != null && Math.abs(y(o) - y(v)) > 6, low = others.length ? others.some((o) => o! > v || (o === v && k > 0)) : dips(t.values, i) && y(v) + 21 < top + h;
+          // Läuft die Linie durch die Zahl, wechselt die Zahl auf die freie Seite des Punkts oder rückt etwas zur Seite.
+          const hits = (o: number | null | undefined, below: boolean) => tall(o) && (below ? y(o!) > y(v) : y(o!) < y(v)), free = (below: boolean) => ![t.values[i - 1], t.values[i + 1]].some((o) => hits(o, below));
+          const under = others.length && !free(low) && free(!low) && others.every((o) => Math.abs(y(o!) - y(v)) > 48) && (low || y(v) + 21 < top + h) ? !low : low, meets = (o: number | null | undefined) => hits(o, under), l = meets(t.values[i - 1]), r = meets(t.values[i + 1]), aside = l === r ? 0 : (r ? -1 : 1) * Math.max(0, Math.min(12, (slot - 28) / 2)), at7 = Math.max(left + 14, Math.min(x(i) + aside, width - 14));
+          return <g key={`${t.name}${i}`}><circle cx={x(i)} cy={y(v)} r={4.5} fill="#1c2327" stroke={t.color} strokeWidth={2.25} />{t.format && <text x={n > 7 ? Math.min(x(i), width - 18) : at7} y={y(v) + (under ? 21 : -11)} textAnchor="middle" className={`${n > 7 ? "text-sm" : size} font-semibold tabular-nums`} fill={t.color} style={halo}>{t.format(v)}</text>}</g>;
         }))}
         {avg != null && <g><rect x={0} y={y(avg) - 11} width={LEFT + 6} height={22} rx={4} fill="var(--color-ink)" /><text x={(LEFT + 6) / 2} y={y(avg) + 4} textAnchor="middle" fontSize={11} fontWeight={700} fill="var(--color-ground)">Schnitt</text></g>}
         {at !== null && tracks.length > 0 && <line x1={x(at)} x2={x(at)} y1={top} y2={top + h} stroke="var(--color-soft)" />}

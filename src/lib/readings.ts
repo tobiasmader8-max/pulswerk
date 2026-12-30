@@ -109,5 +109,7 @@ export function write(kind: Kind, id: string, of: string, facts: () => string) {
 /** Abgehakt: verschwindet von der Übersicht. */
 export function tick(id: string) { set({ read: [...state.read.filter((x) => x !== id), id].slice(-KEEP * 2) }); save(); }
 export function forgetReadings() { round++; set({ stored: {}, read: [], busy: [], errors: {} }); try { localStorage.removeItem(PLACE); } catch { /* nichts gespeichert */ } }
+/** Nach einem neuen Schlüssel versucht es jede Ansicht noch einmal. */
+export const clearErrors = () => set({ errors: {} });
 /** Beim Wechsel zwischen Beispielen und eigenen Werten. */
 export function switchReadings(on: boolean) { round++; demo = on; set({ ...(on ? { stored: {}, read: [] } : load()), busy: [], errors: {} }); }

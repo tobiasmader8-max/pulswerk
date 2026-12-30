@@ -4,7 +4,7 @@ import { clock, fine, hours, num, shortDay, span } from "../lib/format";
 import { bandOf, goalsOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, tonight, vitals, weekOf, type Day } from "../lib/metrics";
 import { adviceFor, dayOver } from "../lib/rest";
 import { shiftDay, type Data, type DayKey, type Profile } from "../lib/model";
-import { Arrow, Events, Ring, button, scores, Stat, STRESS_COLOR } from "../ui/parts";
+import { Arrow, Events, Ring, button, scores, Stat, STRESS_COLOR, DayMark, OpenCard } from "../ui/parts";
 import { vitalLook } from "../ui/sheet";
 import { average } from "../ui/trend";
 import { Stack } from "../ui/stack";
@@ -119,27 +119,25 @@ export function Home({ day, days, data, profile, today, demo, hidden, recording,
         <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" className={soft} onClick={() => go("nachtragen")}><Plus className="size-4" aria-hidden />Hinzufügen</button><button type="button" className={soft} onClick={() => go(recording ? "aufnahme" : "start")}><Timer className="size-4" aria-hidden />{recording ? "Zur Aktivität" : "Starten"}</button></div>
       </section>}
 
-      {today && night && show("tag") && <section className="mt-3 rounded-2xl bg-panel p-4">
-        <h3><button type="button" className="flex min-h-8 w-full items-center justify-between text-left text-sm caps" onClick={() => go("schlafplaner")}>Schlaf heute Nacht<ChevronRight className="size-5 text-soft" aria-hidden /></button></h3>
+      {today && night && show("tag") && <OpenCard title="Schlaf heute Nacht" open={() => go("schlafplaner")} className="mt-3">
         <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-start text-center">
           <div><p className="figure flex items-center justify-center gap-2 text-3xl"><Sunset className="size-6 text-soft" aria-hidden />{minuteClock(night.bed)}</p><p className="mt-1 text-xs text-soft caps">Empfohlene<br />Bettzeit</p></div>
           <span className="mt-5 w-12 max-[350px]:w-5 border-t-2 border-dotted border-field" aria-hidden />
           <div><p className="figure flex items-center justify-center gap-2 text-3xl"><Sunrise className="size-6 text-soft" aria-hidden />{minuteClock(night.wake)}</p><p className="mt-1 text-xs text-soft caps">{profile.wake === null ? "Übliche" : <span className="text-gut">● Geplante</span>}<br />Aufstehzeit</p></div>
         </div>
         <button type="button" className={`${soft} mt-4 w-full`} onClick={() => go("schlafplaner")}><Pencil className="size-4" aria-hidden />Aufstehzeit ändern</button>
-      </section>}
+      </OpenCard>}
 
-      {show("tag") && <section className="mt-3 rounded-2xl bg-panel p-4">
-        <h3><button type="button" className="mb-3 flex min-h-8 w-full items-center justify-between text-left text-sm caps" onClick={() => go("tagebuch")}>Mein Tagebuch<ChevronRight className="size-5 text-soft" aria-hidden /></button></h3>
-        <JournalWeek day={day.key} journal={data.journal} />
+      {show("tag") && <OpenCard title="Mein Tagebuch" open={() => go("tagebuch")} className="mt-3">
+        <JournalWeek day={day.key} journal={data.journal} meals={data.meals} />
         <button type="button" className={`${soft} mt-5 w-full`} onClick={() => go("einfluss")}><Lightbulb className="size-4" aria-hidden />Einblicke ins Verhalten</button>
-      </section>}
+      </OpenCard>}
 
 
 
       {show("plan") && <section className="mt-9"><h2 className="mb-3 text-2xl font-medium">Mein Plan</h2>
         <div className="rounded-2xl bg-panel p-4">
-          <div className="flex items-start justify-between gap-3"><button type="button" className="min-w-0 flex-1 text-left" onClick={() => go("plan")}><span className="block text-sm caps">Wochenziele</span><span className="mt-0.5 block text-sm text-soft">{left === 0 ? "Letzter Tag der Woche" : `Noch ${left} ${left === 1 ? "Tag" : "Tage"}`}</span></button>
+          <div className="flex items-start justify-between gap-3"><button type="button" className="min-h-11 min-w-0 flex-1 text-left" onClick={() => go("plan")}><span className="block text-sm caps">Wochenziele</span><span className="mt-0.5 block text-sm text-soft">{left === 0 ? "Letzter Tag der Woche" : `Noch ${left} ${left === 1 ? "Tag" : "Tage"}`}</span></button>
             <button type="button" className="-m-2.5 grid size-11 shrink-0 place-items-center text-soft" aria-expanded={wide} aria-label="Einzelne Ziele zeigen" onClick={() => setWide(!wide)}><ChevronDown className={`size-5 transition-transform motion-reduce:transition-none ${wide ? "rotate-180" : ""}`} aria-hidden /></button></div>
           <p className="mt-3 text-sm text-soft caps"><span className="figure mr-1 text-xl text-ink">{Math.round(plan.share * 100)}%</span>geschafft</p>
           <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-line" aria-hidden><span className="block h-full rounded-full bg-gut" style={{ width: `${plan.share * 100}%` }} /></span>
@@ -161,14 +159,13 @@ function Tile({ title, badge, color, head, note, onClick }: { title: string; bad
   );
 }
 
-/** Sieben Tage bis `end`, der gewählte ist hervorgehoben. */
-export function JournalWeek({ day, end = day, journal, onPick }: { day: DayKey; end?: DayKey; journal: Data["journal"]; onPick?: (d: DayKey) => void }) {
+/** Sieben Tage bis zum gewählten. */
+export function JournalWeek({ day, journal, meals }: { day: DayKey; journal: Data["journal"]; meals: Data["meals"] }) {
   return (
     <div className="grid grid-cols-7 text-center">
-      {Array.from({ length: 7 }, (_, i) => shiftDay(end, i - 6)).map((k) => {
-        const mark = <><span className={`block text-xs caps ${k === day ? "text-ink" : "text-soft"}`}>{shortDay(k)}</span><span className={`mx-auto mt-2 grid size-7 place-items-center rounded-full ${journal[k] ? "bg-gut text-ground" : "border-2 border-field"}`}>{journal[k] && <Check className="size-4" strokeWidth={4} />}</span><span className="sr-only">{journal[k] ? "ausgefüllt" : "offen"}</span></>;
-        return onPick ? <button key={k} type="button" className="min-h-14" aria-current={k === day ? "date" : undefined} onClick={() => onPick(k)}>{mark}</button> : <div key={k}>{mark}</div>;
-      })}
+      {Array.from({ length: 7 }, (_, i) => shiftDay(day, i - 6)).map((k) => (
+        <div key={k} className="grid justify-items-center gap-2"><span className={`text-xs caps ${k === day ? "text-ink" : "text-soft"}`}>{shortDay(k)}</span><DayMark done={!!journal[k]} part={!!meals?.[k]?.length} /></div>
+      ))}
     </div>
   );
 }

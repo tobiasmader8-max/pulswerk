@@ -6,7 +6,7 @@ import { bedSpan, weekOf, type Day, type StressBand } from "../lib/metrics";
 import { dayKey, shiftDay, type Data, type DayKey } from "../lib/model";
 import { ColumnChart } from "../ui/columns";
 import { SignalChart, useWidth, type Signal } from "../ui/charts";
-import { Arrow, BAND_COLOR, STRESS_COLOR, Value } from "../ui/parts";
+import { Arrow, BAND_COLOR, OpenCard, STRESS_COLOR, Value } from "../ui/parts";
 import { Track, vitalLook } from "../ui/sheet";
 import { average } from "../ui/trend";
 import { MonthChart, WeeksChart } from "../ui/months";
@@ -297,13 +297,12 @@ export function KeyRows({ ids, day, days, past, today, go }: { ids: MarkId[]; da
 }
 
 /** Eine Woche eines Werts. Die ganze Karte lässt sich antippen, für Tastatur und VoiceOver zählt der Knopf im Kopf. */
-export function TrendCard({ id, day, days, go }: { id: MarkId; day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
+export function TrendCard({ id, title = MARKS[id].long ?? MARKS[id].name, day, days, go }: { id: MarkId; title?: string; day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
   const slots = slotsOf(days, day.key, 7);
   return (
-    <section className="cursor-pointer rounded-2xl bg-panel p-4 active:opacity-80" onClick={() => go(`wert/${id}`)}>
-      <h3><button type="button" className="mb-2 flex min-h-8 w-full items-center justify-between text-left text-sm caps">{MARKS[id].long ?? MARKS[id].name}<ChevronRight className="size-5 text-soft" aria-hidden /></button></h3>
+    <OpenCard title={title} open={() => go(`wert/${id}`)}>
       {slots.some((s) => s.day && MARKS[id].pick(s.day) !== null) ? <MarkChart id={id} slots={slots} lit={day.key} plain /> : <p className="text-soft">In dieser Woche gibt es keine Werte. {MARKS[id].missing}</p>}
-    </section>
+    </OpenCard>
   );
 }
 /** Die letzten sieben Tage in jedem Wert der Seite. Antippen öffnet den langen Verlauf. */

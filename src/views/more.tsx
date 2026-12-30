@@ -14,7 +14,6 @@ import { forgetKey, loadKey, parseKey, saveKey } from "../key";
 import { BLUEFY, forgetStrap, hasBluetooth, IN_APP } from "../platform";
 import { Confirm, primary, quiet, secondary, Section, Toggle } from "../ui/parts";
 import { standText } from "../ui/status";
-import { Back } from "./activities";
 import { HOME_PARTS } from "./home";
 import { ScreenToggle, TileEditor } from "./tiles";
 import type { Step, StepId, useStrap } from "../use-strap";
@@ -47,16 +46,16 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 }
 
 type Props = {
-  weights: Weights; /** Unterseite, leer für die Übersicht. */ page: string; go: (to: string) => void; back: () => void; charge: number | null; stand: number | null;
+  weights: Weights; /** Unterseite, leer für die Übersicht. */ page: string; go: (to: string) => void; charge: number | null; stand: number | null;
   app: AppSettings; setApp: (a: AppSettings) => void; days: Map<DayKey, Day>; strap: ReturnType<typeof useStrap>; syncing: string | null; sync: () => void; profile: Profile; setProfile: (p: Profile) => void; demo: boolean; setDemo: (v: boolean) => void; reload: () => Promise<void>; onConnect: () => void; onDisconnect: () => void;
 };
 const wake = (m: number | null) => (m === null ? "Übliche Zeit" : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} Uhr`);
 
 /** Einstellungen: oben der Strap, darunter Gruppen, jede Zeile zeigt gleich ihren jetzigen Stand. */
 export function More(props: Props) {
-  const { page, back } = props, sub = PAGES[page];
+  const { page } = props, sub = PAGES[page];
   if (!sub) return <Menu {...props} />;
-  return <><Back onClick={back} /><h1 className="mt-2 text-2xl font-medium">{sub[0]}</h1>{sub[1](props)}</>;
+  return <><h1 className="mt-4 text-3xl font-medium">{sub[0]}</h1>{sub[1](props)}</>;
 }
 
 function Row({ icon: Icon, name, value, onClick }: { icon: LucideIcon; name: string; value?: string; onClick: () => void }) {
@@ -69,7 +68,7 @@ function Menu({ go, app, strap, syncing, sync, charge, stand, profile: p, demo, 
   const about = [p.age && `${p.age} Jahre`, p.weight && `${num(p.weight)} kg`].filter(Boolean).join(", ");
   return (
     <>
-      <h1 className="mt-4 text-2xl font-medium">Einstellungen</h1>
+      <h1 className="mt-4 text-3xl font-medium">Einstellungen</h1>
       <section className="mt-4 rounded-2xl bg-panel p-4" aria-label="Strap">
         <div className="flex items-center gap-4">
           <span className={`grid size-12 shrink-0 place-items-center rounded-full bg-raised ${on ? "text-gut" : "text-soft"}`}><Watch className="size-6" aria-hidden /></span>

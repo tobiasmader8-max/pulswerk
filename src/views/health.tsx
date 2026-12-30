@@ -4,7 +4,6 @@ import { type Data, type DayKey, type Profile } from "../lib/model";
 import { LineChart } from "../ui/charts";
 import { Card, Empty, Insight, Value, STRESS_COLOR } from "../ui/parts";
 import { NORMAL, RangeKey, Track, typical, vitalLook, vitalShare } from "../ui/sheet";
-import { Back } from "./activities";
 import { before, METRICS, PlanList, vitalsOf } from "./home";
 
 export function Health({ day, days, go }: { day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
@@ -36,15 +35,14 @@ export const StressCurve = ({ day, days, points }: { day: Day; days: Map<DayKey,
   <LineChart label="Stress über den Tag" height={200} low={0} high={3} points={points.map((y, i) => ({ y, label: clock(day.start + i * 600) }))} bridge={3} color="var(--color-curve)" scale={[[0, "#6fb2e2"], [0.9, "#6fb2e2"], [1.2, "#1fe08f"], [1.8, "#1fe08f"], [2.2, "#ffab3d"], [3, "#ffab3d"]]} format={(v) => num(v, 1)} idle="Schlaf hinterlegt, gestrichelt ohne Messung"
             marks={[...days.values()].flatMap((d) => (d.sleep && d.sleep.night.end > day.start && d.sleep.night.start < day.end ? [{ from: (Math.max(d.sleep.night.start, day.start) - day.start) / 600, to: (Math.min(d.sleep.night.end, day.end) - day.start) / 600 }] : []))} ticks={[0, 6, 12, 18].map((h) => ({ at: h * 6, text: `${h} Uhr` }))} />
 );
-export function StressView({ day, days, data, today, back }: { day: Day; days: Map<DayKey, Day>; data: Data; today: boolean; back: () => void }) {
+export function StressView({ day, days, data, today }: { day: Day; days: Map<DayKey, Day>; data: Data; today: boolean }) {
   const s = stressOf(day, data), value = today ? s.now?.value ?? null : s.average, band = value === null ? null : stressBand(value);
   const past = before(days, day.key, 28).map((d) => stressOf(d, data)).filter((x) => x.total >= 360);
   const angle = value === null ? 0 : (-120 + (Math.min(3, value) / 3) * 240) * (Math.PI / 180), at = (r: number) => ({ x: 150 + r * Math.sin(angle), y: 140 - r * Math.cos(angle) }), a = at(108), b = at(134);
   const arc = (r: number, from: number, to: number) => { const p = (d: number) => `${150 + r * Math.sin((d * Math.PI) / 180)} ${140 - r * Math.cos((d * Math.PI) / 180)}`; return `M${p(from)}A${r} ${r} 0 0 1 ${p(to)}`; };
   return (
     <>
-      <Back onClick={back} />
-      <h1 className="text-center caps">Stressmonitor</h1>
+      <h1 className="mt-6 text-center text-xl caps">Stressmonitor</h1>
       <div className="relative mx-auto mt-4 max-w-[300px]" role="img" aria-label={`Stress ${value === null ? "ohne Wert" : num(value, 1)} von 3`}>
         <svg viewBox="0 0 300 222" aria-hidden>
           {BANDS.map((k, i) => <g key={k} fill="none" stroke={STRESS_COLOR[k]}><path d={arc(130, -120 + i * 80 + (i ? 1 : 0), -40 + i * 80 - (i < 2 ? 1 : 0))} strokeWidth={5} /><path d={arc(120, -120 + i * 80 + (i ? 1 : 0), -40 + i * 80 - (i < 2 ? 1 : 0))} strokeWidth={14} opacity={0.3} /></g>)}
@@ -72,13 +70,12 @@ export function StressView({ day, days, data, today, back }: { day: Day; days: M
 }
 
 const range = (from: number, to: number, step: number) => Array.from({ length: (to - from) / step + 1 }, (_, i) => from + i * step);
-export function PlanView({ day, days, profile, setProfile, back }: { day: DayKey; days: Map<DayKey, Day>; profile: Profile; setProfile: (p: Profile) => void; back: () => void }) {
+export function PlanView({ day, days, profile, setProfile }: { day: DayKey; days: Map<DayKey, Day>; profile: Profile; setProfile: (p: Profile) => void }) {
   const goals = profile.plan, plan = planProgress(days, day, goalsOf(profile));
   const field = (id: keyof Profile["plan"], name: string, values: number[], text: (v: number) => string) => <label key={id} className="flex min-h-14 items-center justify-between gap-3"><span className="min-w-0 hyphens-auto">{name}</span><select className="min-h-11 max-w-[55%] rounded-lg border border-field bg-ground px-3" value={goals[id] ?? ""} onChange={(e) => setProfile({ ...profile, plan: { ...goals, [id]: e.target.value ? Number(e.target.value) : null } })}>{id === "sleep" && <option value="">Schlafziel, {span(profile.sleepGoal)}</option>}{values.map((v) => <option key={v} value={v}>{text(v)}</option>)}</select></label>;
   return (
     <>
-      <Back onClick={back} />
-      <h1 className="mt-2 text-2xl font-medium">Mein Plan</h1>
+      <h1 className="mt-4 text-3xl font-medium">Mein Plan</h1>
       <p className="mt-1 text-soft">Montag bis Sonntag, {Math.round(plan.share * 100)} % geschafft.</p>
       <Card title="Diese Woche" className="mt-5"><PlanList plan={plan.parts} goals={goalsOf(profile)} /></Card>
       <Card title="Ziele ändern" className="mt-3"><div className="divide-y divide-line">

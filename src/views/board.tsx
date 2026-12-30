@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ChevronRight, Minus, Pencil } from "lucide-react";
+import { ArrowDown, ArrowUp, Minus, Pencil } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { clock, num } from "../lib/format";
 import { feel } from "../lib/haptics";
@@ -7,7 +7,7 @@ import type { Data, DayKey, Profile } from "../lib/model";
 import { adviceFor } from "../lib/rest";
 import { pulseScale, SignalChart, zoneSteps } from "../ui/charts";
 import { Drawer } from "../ui/drawer";
-import { Arrow, button, Stat, STRESS_COLOR } from "../ui/parts";
+import { Arrow, button, OpenCard, Stat, STRESS_COLOR } from "../ui/parts";
 import { Track } from "../ui/sheet";
 import { average } from "../ui/trend";
 import { StressCurve } from "./health";
@@ -19,7 +19,7 @@ type Source = { day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; 
 type Extra = { name: string; group: Group; node: (s: Source & { past: Day[] }) => ReactNode };
 
 const Panel = ({ title, open, children }: { title: string; open: () => void; children: ReactNode }) => (
-  <section className="rounded-2xl bg-panel p-4"><h3><button type="button" className="mb-2 flex min-h-8 w-full items-center justify-between text-left text-sm caps" onClick={open}>{title}<ChevronRight className="size-5 text-soft" aria-hidden /></button></h3>{children}</section>
+  <OpenCard title={title} open={open}>{children}</OpenCard>
 );
 const None = ({ children }: { children: string }) => <p className="text-soft">{children}</p>;
 

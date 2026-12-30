@@ -67,7 +67,7 @@ function Badges({ list, today, go }: { list: SportRecords; today: DayKey; go: (t
           <li key={b.kind}><button type="button" className="flex size-full flex-col items-center px-1 text-center active:opacity-80" onClick={() => go(`training/${b.id}`)} aria-label={`${SHAPES[b.kind].name} ${value} ${unit}, ${dayName(b.day)}`}>
             <Medal kind={b.kind} sport={list.sport} />
             <span className="figure mt-2.5 text-xl leading-none max-[350px]:text-lg">{value}</span><span className="mt-0.5 text-xs text-soft">{unit}</span>
-            <span className="mt-1.5 text-xs leading-tight text-pretty max-[350px]:text-[0.625rem]">{SHAPES[b.kind].name}</span><span className="mt-auto pt-1 text-xs text-soft tabular-nums">{dated(b.day, today)}</span>
+            <span className="mt-1.5 text-xs leading-tight text-pretty hyphens-auto">{SHAPES[b.kind].name}</span><span className="mt-auto pt-1 text-xs text-soft tabular-nums">{dated(b.day, today)}</span>
           </button></li>); })}
       </ul>
     </section>

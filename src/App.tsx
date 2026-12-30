@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { loadKey, parseKey } from "./key";
 import { itemsOf, NO_FILTER, recentSports } from "./lib/activities";
-import { newChat } from "./lib/coach";
+import { forgetChats, loadCoachKey } from "./lib/coach";
 import { deleteWorkout, getMeta, loadData, saveJournal, saveWeight, saveWorkout, setMeta } from "./lib/db";
 import { demoData } from "./lib/demo";
 import { clock, dateShort, dayName, timer } from "./lib/format";
@@ -39,7 +39,7 @@ import { FIRST } from "./lib/behaviors";
 import { fetchMeals, loadMeals, tagsOf, type Meals } from "./lib/meals";
 import { CoachView } from "./views/coach";
 import { OutlookView } from "./views/outlook";
-import { CoachSheet } from "./views/chat";
+import { COMPOSER, CoachSheet } from "./views/chat";
 import { Health, PlanView, StressView } from "./views/health";
 import { groupOf, MARKS, MarkView, type MarkId } from "./views/marks";
 import { Home } from "./views/home";
@@ -60,8 +60,8 @@ import { WeightView } from "./views/weight";
 
 /** Zuletzt das Zeichen für die Leiste, die iOS in der App selbst zeichnet. */
 const TABS: [string, string, LucideIcon, string][] = [["", "Übersicht", House, "house.fill"], ["aktivitaeten", "Aktivitäten", Activity, "figure.run"], ["alter", "Körperalter", Hourglass, "hourglass"]];
-/** Seiten hinter den drei Ringen. Links oben geht es zurück zur Übersicht. */
-const DETAILS = ["schlaf", "erholung", "belastung", "gesundheit", "profil"];
+/** Unterseiten. Links oben steht nur der Weg zurück. */
+const DETAILS = ["schlaf", "erholung", "belastung", "gesundheit", "stress", "profil", "gewicht", "einfluss", "plan", "schlafplaner", "ausblick", "coach", "nachtragen", "mehr"];
 const DAY_VIEWS = ["", "schlaf", "erholung", "belastung", "gesundheit", "stress", "wert", "alter"];
 const VIEWS = [...DAY_VIEWS, "profil", "gewicht", "tagebuch", "einfluss", "plan", "schlafplaner", "ausblick", "coach", "nachtragen", "aktivitaeten", "training", "mehr"];
 /** Zu welchem Bereich der unteren Leiste eine Ansicht gehört. */
@@ -214,7 +214,7 @@ export function App() {
   }, [days, demo, data, dbError, write]);
   const empty = !!shown && !shown.nights.length && !shown.workouts.length && !shown.minutes.chunks.size;
   const changeProfile = (p: typeof profile) => { setProfile(p); saveProfile(p); };
-  const setDemo = (v: boolean) => { newChat(); switchReadings(v); setNotes({}); setDemoState(v); setDay(today); try { localStorage.setItem(DEMO, v ? "1" : "0"); } catch { /* gilt nur jetzt */ } };
+  const setDemo = (v: boolean) => { forgetChats(); switchReadings(v); setNotes({}); setDemoState(v); setDay(today); try { localStorage.setItem(DEMO, v ? "1" : "0"); } catch { /* gilt nur jetzt */ } };
 
   const keep = async (w: Parameters<typeof saveWorkout>[0]) => {
     try { await saveWorkout(w); await clearDraft(); feel("erfolg"); setSaveError(false); await reload(); setDay(dayKey(w.start)); replace(`training/${w.id}`); }
@@ -259,12 +259,19 @@ export function App() {
   const pressed = (to: string) => { feel("auswahl"); if (path === to && !to) setDay(today); if (path === to) scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); };
   const recording = !!rec && place.path === "aufnahme", ready = !rec && name === "bereit" && SPORTS.some((x) => x.id === id), full = recording || ready;
   /** Der Coach spricht über die offene Seite. Ohne eigene Werte dort öffnet sich seine eigene. */
-  const talk = () => { if (!empty && !!current && !!shown && !["coach", "mehr", "nachtragen"].includes(name)) setAsking(path); else go("coach"); };
+  const talk = () => { if (!empty && !!current && !!shown && !["coach", "mehr", "nachtragen"].includes(name)) setAsking(path);
+    else if (empty) { setNote("Der Coach braucht zuerst Werte von deinem Strap"); if (path !== "") go(""); }
+    else if (name !== "coach" || id) go(id === "einrichten" && loadCoachKey() === "" ? path : "coach");
+    else if (loadCoachKey() === "") go("coach/einrichten");
+    else document.getElementById(COMPOSER)?.focus();
+  };
   const glass = useNativeBar({ items: TABS.map(([, title, , symbol]) => ({ title, symbol })), selected: TABS.findIndex(([to]) => to === tab), action: rec ? { symbol: "stop.fill", label: "Zur laufenden Aktivität" } : { symbol: "sparkles", label: "Coach fragen" } },
     (i) => { if (i < 0) return rec ? go("aufnahme") : talk(); pressed(TABS[i][0]); go(TABS[i][0]); }, full);
+  /** Wohin es von hier zurückgeht, wenn die Seite direkt geöffnet wurde. */
+  const parent = id && (name === "mehr" || name === "coach") ? name : name === "wert" && id in MARKS ? groupOf(id as MarkId) : name === "alter" ? "alter" : name === "einfluss" ? "erholung" : name === "nachtragen" ? "" : HOME_OF[name] ?? "";
   const list = [...days.keys()], spot = current ? list.indexOf(current.key) : -1, dayView = DAY_VIEWS.includes(name) && !empty && !!current;
   useGestures(page, sign, {
-    back: !recording && !ROOTS.includes(name) ? () => { withoutMotion(); goBack(name === "mehr" && id ? "mehr" : name === "wert" && id in MARKS ? groupOf(id as MarkId) : name === "alter" ? "alter" : HOME_OF[name] ?? ""); } : undefined,
+    back: !recording && !ROOTS.includes(name) ? () => { withoutMotion(); goBack(parent); } : undefined,
     day: !recording && dayView ? (step) => { const to = list[spot + step]; return to ? () => { flushSync(() => setDay(to)); learned(); } : null; } : undefined,
     refresh: !recording && (dayView || name === "aktivitaeten") ? async () => {
       const h = phase === "on" ? history() : null, key = parseKey(loadKey());
@@ -305,8 +312,8 @@ export function App() {
   return (
     <>
       <header className="mx-auto grid max-w-lg grid-cols-[1fr_auto_1fr] items-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        {diary ? <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label="Tagebuch schließen" onClick={back("")}><X className="size-7" aria-hidden /></button> : item ? <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label="Zurück" onClick={back("aktivitaeten")}><ChevronLeft className="size-7" aria-hidden /></button> : inside ? <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label={name === "wert" || trend ? "Zurück" : "Zurück zur Übersicht"} onClick={back(name === "wert" ? groupOf(id as MarkId) : trend ? "alter" : "")}><ChevronLeft className="size-7" aria-hidden /></button> : name !== "mehr" ? <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label="Mein Profil" onClick={() => go("profil")}><Avatar className="size-9" icon="size-5.5" /></button> : <span aria-hidden />}
-        <div>{dayView ? <DayNav day={current.key} first={days.keys().next().value!} onChange={setDay} pick={() => setPicking(path)} /> : item ? <div className="flex items-center gap-2.5" aria-hidden><SportIcon sport={item.workout.sport} className="size-7 shrink-0" /><div className="min-w-0"><p className="max-w-44 truncate text-sm leading-tight caps">{nameOf(item.workout)}</p><p className="text-xs text-soft tabular-nums">{dayName(dayKey(item.workout.start))}, {clock(item.workout.start)} bis {clock(item.workout.end)}</p></div></div> : diary ? <p className="text-sm caps" aria-hidden>Tagebuch</p> : name === "profil" ? <p className="text-sm caps" aria-hidden>Mein Profil</p> : <p className="font-medium">Pulswerk</p>}</div>
+        {diary ? <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label="Tagebuch schließen" onClick={back("")}><X className="size-7" aria-hidden /></button> : item ? <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label="Zurück" onClick={back("aktivitaeten")}><ChevronLeft className="size-7" aria-hidden /></button> : inside ? <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label={["schlaf", "erholung", "belastung", "gesundheit", "profil"].includes(name) ? "Zurück zur Übersicht" : "Zurück"} onClick={back(parent)}><ChevronLeft className="size-7" aria-hidden /></button> : <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label="Mein Profil" onClick={() => go("profil")}><Avatar className="size-9" icon="size-5.5" /></button>}
+        <div>{dayView ? <DayNav day={current.key} first={days.keys().next().value!} onChange={setDay} pick={() => setPicking(path)} /> : item ? <div className="flex items-center gap-2.5" aria-hidden><SportIcon sport={item.workout.sport} className="size-7 shrink-0" /><div className="min-w-0"><p className="max-w-44 truncate text-sm leading-tight caps">{nameOf(item.workout)}</p><p className="text-xs text-soft tabular-nums">{dayName(dayKey(item.workout.start))}, {clock(item.workout.start)} bis {clock(item.workout.end)}</p></div></div> : diary ? <p className="text-sm caps" aria-hidden>Tagebuch</p> : name === "profil" ? <p className="text-sm caps" aria-hidden>Mein Profil</p> : !inside && <p className="font-medium">Pulswerk</p>}</div>
         {diary ? <button type="button" className="glass -mr-1 grid size-11 place-items-center justify-self-end rounded-full" aria-label="Auswählen, was das Tagebuch fragt" onClick={() => setChoosing(true)}><Pencil className="size-5" aria-hidden /></button> : item ? <div className="-mr-1 flex justify-self-end">{!id.startsWith("demo-") && <button type="button" className="glass grid size-11 place-items-center rounded-full" aria-label="Aktivität bearbeiten" onClick={() => { const el = document.getElementById("verwalten"); el?.scrollIntoView({ block: "center" }); el?.focus({ preventScroll: true }); }}><Ellipsis className="size-6" aria-hidden /></button>}</div> : <button type="button" className="glass flex min-h-11 min-w-11 items-center justify-end gap-1.5 justify-self-end rounded-full" onClick={() => go("mehr")} aria-label={`Strap ${phase === "on" ? `verbunden${battery ? `, Akku ${battery}` : ""}` : phase === "off" ? `nicht verbunden${battery ? `, Akku zuletzt ${battery}` : ""}` : "wird verbunden"}, Einstellungen öffnen`}>
           {battery && <span className={`figure ${power! <= 15 ? "text-warm" : phase === "on" ? "text-ink" : "text-soft"}`}>{battery}</span>}
           <span className="relative"><svg viewBox="0 0 24 28" className="h-7 w-6" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden><rect x="5" y="2" width="14" height="24" rx="6" /><rect x="9" y="9" width="6" height="10" rx="1.5" /></svg><span className={`absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-[#2b373e] ${phase === "on" ? "bg-gut" : "bg-field"}`} /></span>
@@ -335,23 +342,23 @@ export function App() {
             {name === "belastung" && <StrainView ask={() => setAsking(path)} day={current} days={days} data={shown!} profile={profile} go={go} today={current.key === today} />}
             {name === "alter" && (id === "trend" && profile.age !== null ? <AgeTrend day={current} days={days} profile={profile} /> : <AgeView day={current} days={days} profile={profile} weights={shown!.weights} today={today} go={go} />)}
             {name === "gesundheit" && <Health day={current} days={days} go={go} />}
-            {name === "stress" && <StressView day={current} days={days} data={shown!} today={current.key === today} back={back("")} />}
+            {name === "stress" && <StressView day={current} days={days} data={shown!} today={current.key === today} />}
             {name === "wert" && id in MARKS && <MarkView id={id as MarkId} day={current} days={days} go={replace} open={go} />}
             {name === "wert" && id === "steps" && <StepsView day={current} days={days} data={shown!} profile={profile} today={current.key === today} />}
           </>
         )}
-        {name === "gewicht" && shown && <WeightView weights={shown.weights} today={today} known={profile.weight} demo={demo} save={writeWeight} back={back("alter")} />}
+        {name === "gewicht" && shown && <WeightView weights={shown.weights} today={today} known={profile.weight} demo={demo} save={writeWeight} />}
         {name === "profil" && shown && <ProfileView days={days} profile={profile} weights={shown.weights} today={today} demo={demo} go={go} openDay={(d) => { setDay(d); go("belastung"); }} />}
         {name === "tagebuch" && !empty && current && <JournalView from={current.key} today={today} days={days} data={shown!} tracked={profile.habits} demo={demo} choosing={choosing} close={() => setChoosing(false)} choose={(habits) => changeProfile({ ...profile, habits })} save={writeJournal} go={go} />}
-        {name === "einfluss" && !empty && shown && <InfluenceView days={days} data={shown} until={today} back={back("erholung")} go={go} />}
-        {name === "plan" && !empty && current && <PlanView day={current.key} days={days} profile={profile} setProfile={changeProfile} back={back("")} />}
-        {name === "schlafplaner" && !empty && <PlannerView days={days} today={today} profile={profile} setProfile={changeProfile} back={back("")} />}
-        {name === "ausblick" && !empty && shown && days.get(today) && <OutlookView key={String(demo)} day={days.get(today)!} days={days} data={shown} profile={profile} demo={demo} back={back("")} go={go} />}
-        {name === "coach" && !empty && shown && <CoachView key={String(demo)} days={days} data={shown} profile={profile} today={today} demo={demo} back={back("")} start={id === "einrichten"} />}
-        {name === "nachtragen" && <AddPast back={back("")} recent={recentSports(days, 1)} save={async (w) => { await store(w); setDay(dayKey(w.start)); replace(`training/${w.id}`); }} />}
+        {name === "einfluss" && !empty && shown && <InfluenceView days={days} data={shown} until={today} go={go} />}
+        {name === "plan" && !empty && current && <PlanView day={current.key} days={days} profile={profile} setProfile={changeProfile} />}
+        {name === "schlafplaner" && !empty && <PlannerView days={days} today={today} profile={profile} setProfile={changeProfile} />}
+        {name === "ausblick" && !empty && shown && days.get(today) && <OutlookView key={String(demo)} day={days.get(today)!} days={days} data={shown} profile={profile} demo={demo} go={go} />}
+        {name === "coach" && !empty && shown && <CoachView key={String(demo)} days={days} data={shown} profile={profile} today={today} demo={demo} back={back("coach")} go={go} setup={id === "einrichten"} />}
+        {name === "nachtragen" && <AddPast recent={recentSports(days, 1)} save={async (w) => { await store(w); setDay(dayKey(w.start)); replace(`training/${w.id}`); }} />}
         {name === "aktivitaeten" && <Activities stand={demo ? null : stand} waiting={ride && !home ? { ride, create: async () => { const w = workoutFromFit(ride); await store(w); setRide(null); feel("erfolg"); setDay(dayKey(w.start)); go(`training/${w.id}`); }, drop: () => setRide(null) } : null} days={days} go={go} recording={!!rec} today={today} filter={filter} setFilter={setFilter} />}
         {name === "training" && shown && (item ? <Detail key={id} minutes={shown.minutes} reading={<WorkoutReading item={item} days={days} data={shown} profile={profile} demo={demo} go={go} />} item={item} days={days} profile={profile} change={id.startsWith("demo-") ? undefined : store} remove={id.startsWith("demo-") ? undefined : async () => { await deleteWorkout(id); back("aktivitaeten")(); await reload(); }} /> : <Missing title="Aktivität nicht gefunden" text="Diese Aktivität gibt es nicht mehr." to="aktivitaeten" label="Zu den Aktivitäten" back={back("aktivitaeten")} />)}
-        {name === "mehr" && <More key={id ?? ""} weights={data?.weights ?? {}} page={id ?? ""} go={go} back={back("mehr")} charge={power} stand={stand} app={app} setApp={changeApp} days={days} strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={changeProfile} demo={demo} setDemo={setDemo} reload={reload} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
+        {name === "mehr" && <More key={id ?? ""} weights={data?.weights ?? {}} page={id ?? ""} go={go} charge={power} stand={stand} app={app} setApp={changeApp} days={days} strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={changeProfile} demo={demo} setDemo={setDemo} reload={reload} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
         {!shown && <Loading />}
         {!VIEWS.includes(name) && (name === "bereit" && rec ? <Missing title="Es läuft schon eine Aktivität" text="Beende sie zuerst, dann kannst du die nächste starten." to="aufnahme" label="Zur laufenden Aktivität" back={back("")} /> : <Missing title="Seite nicht gefunden" text="Diese Seite gibt es nicht." to="" label="Zur Übersicht" back={back("")} />)}
         {dayView && name === "wert" && !(id in MARKS) && <Missing title="Seite nicht gefunden" text="Diesen Wert gibt es nicht." to="" label="Zur Übersicht" back={back("")} />}
@@ -381,7 +388,7 @@ function RecordingBar({ rec }: { rec: Recording }) {
 }
 
 function Missing({ title, text, to, label, back }: { title: string; text: string; to: string; label: string; back: () => void }) {
-  return <><Back onClick={back} /><h1 className="mt-2 text-2xl font-medium">{title}</h1><p className="mt-2 text-soft">{text}</p><button type="button" className={`${primary} mt-5 w-full`} onClick={() => go(to)}>{label}</button></>;
+  return <><Back onClick={back} /><h1 className="mt-2 text-3xl font-medium">{title}</h1><p className="mt-2 text-soft">{text}</p><button type="button" className={`${primary} mt-5 w-full`} onClick={() => go(to)}>{label}</button></>;
 }
 /** Erscheint erst, wenn das Laden spürbar dauert. */
 function Loading() {

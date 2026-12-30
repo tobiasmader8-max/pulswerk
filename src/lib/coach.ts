@@ -95,12 +95,35 @@ Schreib als allerletzte Zeile immer "Weiter:" und dahinter drei kurze Sätze aus
 
 export type Turn = { who: "du" | "coach"; text: string; /** Was sich als Nächstes antippen lässt. */ next?: string[]; note?: string; /** Es kam keine vollständige Antwort, die Frage lässt sich wiederholen. */ failed?: boolean };
 type Chat = { turns: Turn[]; busy: boolean; /** Kennung der Seite, um die es geht. */ about: string | null };
-let chat: Chat = { turns: [], busy: false, about: null }, history: Message[] = [], prompt = "", stop: (() => void) | null = null, round = 0;
+let chat: Chat = { turns: [], busy: false, about: null }, history: Message[] = [], prompt = "", stop: (() => void) | null = null, round = 0, /** Wann die Messwerte im Gespräch zuletzt frisch waren. */ built = 0;
 const listeners = new Set<() => void>();
 const set = (next: Partial<Chat>) => { chat = { ...chat, ...next }; listeners.forEach((f) => f()); };
+export const chatNow = () => chat;
 export const useCoach = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => chat);
 export const stopCoach = () => stop?.();
-export function newChat() { round++; stop?.(); history = []; prompt = ""; set({ turns: [], busy: false, about: null }); }
+/** Beginnt das offene Gespräch von vorn. */
+export function newChat() { round++; stop?.(); history = []; prompt = ""; set({ turns: [], busy: false }); }
+
+/** Jede Seite hat ihr eigenes Gespräch. Es liegt nur im Arbeitsspeicher und ist nach dem Neuladen weg. */
+type Kept = { turns: Turn[]; history: Message[]; prompt: string; built: number };
+const kept = new Map<string, Kept>(), drafts = new Map<string, string>(), MOST = 20;
+export const draftOf = (about: string | null) => drafts.get(about ?? "") ?? "";
+export const keepDraft = (about: string | null, text: string) => { if (text) drafts.set(about ?? "", text); else drafts.delete(about ?? ""); };
+/** Legt das offene Gespräch zur Seite und holt das zu `about` hervor. */
+export function switchChat(about: string) {
+  if (chat.about === about) return;
+  if (chat.about !== null && chat.turns.length) {
+    const last = chat.turns.at(-1)!, turns = chat.busy ? [...chat.turns.slice(0, -1), { ...last, note: "Abgebrochen.", failed: true }] : chat.turns;
+    kept.delete(chat.about); kept.set(chat.about, { turns, history, prompt, built });
+    if (kept.size > MOST) kept.delete(kept.keys().next().value!);
+  }
+  round++; stop?.();
+  const old = kept.get(about);
+  history = old?.history ?? []; prompt = old?.prompt ?? ""; built = old?.built ?? 0;
+  set({ turns: old?.turns ?? [], busy: false, about });
+}
+/** Beim Ausschalten und beim Wechsel zwischen Beispielen und eigenen Werten. */
+export function forgetChats() { newChat(); kept.clear(); drafts.clear(); set({ about: null }); }
 
 /** Groq nennt die Wartezeit nur im Text, etwa "try again in 7.66s" oder "in 1m2.5s". Ergebnis in Sekunden. */
 export function waitOf(message: string): number | null {
@@ -129,10 +152,12 @@ export async function* pieces(body: ReadableStream<Uint8Array>): AsyncGenerator<
   }
 }
 class Failure extends Error { constructor(readonly status: number, message: string) { super(message); } }
+/** Daran erkennen die Ansichten, dass nur ein neuer Schlüssel hilft. */
+export const BAD_KEY = "Groq nimmt deinen Schlüssel nicht an. Trag ihn neu ein, dann geht es hier weiter.";
 export const reasonOf = (e: unknown) => {
   if (!(e instanceof Failure)) return e instanceof TypeError ? "Keine Verbindung zu Groq. Bist du online?" : "Das hat nicht geklappt. Versuche es noch einmal.";
   const wait = waitOf(e.message);
-  if (e.status === 401) return "Der Schlüssel wird nicht angenommen. Lösche ihn im Coach ganz unten und trag ihn neu ein.";
+  if (e.status === 401) return BAD_KEY;
   if (e.status === 403 || e.status === 404) return "Dieser Schlüssel darf das Modell nicht nutzen.";
   if (e.status === 413) return "Das ist zu viel auf einmal für dein Groq-Konto. Beginne ein neues Gespräch oder frag kürzer.";
   if (e.status === 429) return `Dein Limit bei Groq ist erreicht.${wait ? ` In etwa ${wait > 5400 ? `${Math.round(wait / 3600)} Stunden` : wait > 90 ? `${Math.round(wait / 60)} Minuten` : `${wait} Sekunden`} geht es weiter.` : " Versuche es später wieder."}`;
@@ -163,15 +188,14 @@ const OPENING = `Eröffne das Gespräch zu dem, was gerade offen ist. Zeile 1 sa
 /** Beginnt ein Gespräch zur offenen Seite. Läuft dazu schon eines, bleibt es stehen. */
 export function openChat(about: string, facts: () => string) {
   // Eine bloße Eröffnung vom Vormittag passt abends nicht mehr.
-  if (chat.about === about && chat.turns.length && (chat.busy || chat.turns.length > 1 || Date.now() - built < 3600_000)) return;
+  switchChat(about);
+  if (chat.turns.length && (chat.busy || chat.turns.length > 1 || (!chat.turns[0].failed && Date.now() - built < 3600_000))) return;
   newChat();
-  set({ about });
   void ask(OPENING, facts, true);
 }
 
 /** `facts` gilt eine Viertelstunde, damit Antworten kurz nacheinander auf demselben Stand beruhen und spätere die Uhrzeit und neue Werte kennen. */
 const FRESH = 900_000;
-let built = 0;
 export async function ask(question: string, facts: () => string, opening = false) {
   if (chat.busy) return;
   const id = ++round, before = chat.turns, control = new AbortController(), { signal } = control;

@@ -1,4 +1,4 @@
-import { Activity, Bike, ChevronLeft, ChevronRight, CircleDot, Dumbbell, Flower2, Footprints, Moon, Mountain, MountainSnow, PersonStanding, Shapes, Ship, Timer, Waves, type LucideIcon } from "lucide-react";
+import { Activity, Bike, Check, ChevronLeft, ChevronRight, CircleDot, Dumbbell, Flower2, Footprints, Moon, Mountain, MountainSnow, PersonStanding, Shapes, Ship, Timer, Waves, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { clock, dayName, shortDay, span } from "../lib/format";
 import { bandOf, type Band, type StressBand, type Day } from "../lib/metrics";
@@ -24,6 +24,24 @@ export function Section({ title, aside, children }: { title: string; aside?: Rea
       {children}
     </section>
   );
+}
+
+/** Nach dem Löschen gibt es den Knopf nicht mehr. Dann führt der Fokus zur Überschrift der Seite. */
+export const focusTitle = () => { const h = document.querySelector<HTMLElement>("main h1"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } };
+
+/** Karte, die überall aufgeht. Kurven zum Antippen und eigene Knöpfe darin behalten ihren Tipp. */
+export function OpenCard({ title, open, className = "", children }: { title: string; open: () => void; className?: string; children: ReactNode }) {
+  return (
+    <section className={`cursor-pointer rounded-2xl bg-panel p-4 pt-2.5 has-[[data-open]:active]:opacity-80 ${className}`} onClick={(e) => { if (!(e.target as Element).closest("[data-pick], button:not([data-open]), a, summary")) open(); }}>
+      <h3><button type="button" data-open className="mb-1 flex min-h-11 w-full items-center justify-between gap-2 text-left text-sm caps">{title}<ChevronRight className="size-5 text-soft" aria-hidden /></button></h3>
+      {children}
+    </section>
+  );
+}
+
+/** Kreis unter einem Tag: ausgefüllt, teils aus Tagwaage oder offen. */
+export function DayMark({ done, part, size = "size-7", check = "size-4" }: { done: boolean; part: boolean; size?: string; check?: string }) {
+  return <><span className={`grid place-items-center rounded-full ${size} ${done ? "bg-gut text-ground" : part ? "border-2 border-gut bg-linear-to-r from-gut from-50% to-transparent to-50%" : "border-2 border-field"}`} aria-hidden>{done && <Check className={check} strokeWidth={4} />}</span><span className="sr-only">{done ? "ausgefüllt" : part ? "teils aus Tagwaage" : "offen"}</span></>;
 }
 
 /** Was sich nicht zurückholen lässt, fragt an Ort und Stelle nach. Ja und Nein liegen woanders als der erste Knopf, damit ein Doppeltipp nichts löscht. */
@@ -108,9 +126,9 @@ export function Card({ title, onClick, children, className = "" }: { title?: str
 /** `flat` ohne eigene Fläche, für Zeilen, die schon in einer Karte stehen. */
 export function Events({ day, go, sleep = true, workouts = true }: { day: Day; go: (to: string) => void; sleep?: boolean; workouts?: boolean }) {
   const row = (key: string, to: string, color: string, value: ReactNode, name: string, start: number, end: number) => (
-    <li key={key}><button type="button" onClick={() => go(to)} className={`flex w-full items-center gap-3 rounded-xl text-left active:opacity-80 bg-raised p-2 pr-3`}>
-      <span className="figure flex min-w-24 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xl text-ground" style={{ background: color }}>{value}</span>
-      <span className="min-w-0 flex-1 truncate text-sm caps">{name}</span>
+    <li key={key}><button type="button" onClick={() => go(to)} className={`flex w-full items-center gap-3 rounded-xl text-left active:opacity-80 bg-raised p-2 pr-3 max-[350px]:gap-2`}>
+      <span className="figure flex min-w-24 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xl text-ground max-[350px]:min-w-20 max-[350px]:gap-1.5 max-[350px]:px-2" style={{ background: color }}>{value}</span>
+      <span className="min-w-0 flex-1 truncate text-sm caps max-[350px]:text-xs max-[350px]:tracking-normal">{name}</span>
       <span className="border-r-2 pr-2 text-right text-xs leading-relaxed font-medium text-soft tabular-nums" style={{ borderColor: color }}>{dayKey(start) !== day.key && `[${shortDay(dayKey(start))}] `}{clock(start)}<br />{clock(end)}</span>
     </button></li>
   );

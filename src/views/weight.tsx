@@ -5,7 +5,6 @@ import { shiftDay, type DayKey, type Weights } from "../lib/model";
 import { latestWeight, STEADY, validKg, wayOf, weightList, weightTrend } from "../lib/weight";
 import { LineChart } from "../ui/charts";
 import { Card, Confirm, Empty, primary, secondary, Section, Value } from "../ui/parts";
-import { Back } from "./activities";
 
 export const signed = (v: number, digits = 1) => `${Math.abs(v) < 0.5 / 10 ** digits ? "±" : v > 0 ? "+" : "−"}${num(Math.abs(v), digits)}`;
 const WORD = { aufwärts: "Aufwärts", abwärts: "Abwärts", stabil: "Stabil" };
@@ -16,7 +15,7 @@ export function WayIcon({ perWeek, className }: { perWeek: number; className: st
 }
 
 const input = "mt-1.5 block min-h-12 w-full min-w-0 appearance-none rounded-xl border border-field bg-ground px-3 text-base";
-export function WeightView({ weights, today, known, demo, save, back }: { weights: Weights; today: DayKey; /** Aus dem Profil, solange es keinen Eintrag gibt. */ known: number | null; demo: boolean; /** Null löscht den Tag. */ save: (day: DayKey, kg: number | null) => Promise<void>; back: () => void }) {
+export function WeightView({ weights, today, known, demo, save }: { weights: Weights; today: DayKey; /** Aus dem Profil, solange es keinen Eintrag gibt. */ known: number | null; demo: boolean; /** Null löscht den Tag. */ save: (day: DayKey, kg: number | null) => Promise<void>; }) {
   const list = weightList(weights), last = latestWeight(weights), trend = weightTrend(weights, today), [span, setSpan] = useState(30), [shown, setShown] = useState(10);
   const [text, setText] = useState(""), [day, setDay] = useState(today), [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
   const put = (key: DayKey, kg: number | null, done: string) => save(key, kg).then(() => { setText(""); setNote({ text: done }); }, () => setNote({ text: "Das ließ sich nicht speichern. Versuche es gleich noch einmal.", bad: true }));
@@ -30,8 +29,7 @@ export function WeightView({ weights, today, known, demo, save, back }: { weight
   const points = Array.from({ length: count }, (_, i) => { const key = shiftDay(today, i - count + 1); return { key, label: dayName(key), y: weights[key] ?? null }; }), seen = points.flatMap((p) => p.y ?? []);
   return (
     <>
-      <Back onClick={back} />
-      <h1 className="mt-4 text-center caps">Gewicht</h1>
+      <h1 className="mt-6 text-center text-xl caps">Gewicht</h1>
       <p className="figure mt-2 text-center text-7xl">{last ? num(last.kg, 1) : "–"}<span className="ml-1 text-2xl text-soft">{last && "kg"}</span></p>
       <p className="text-center text-soft">{last ? dayName(last.key) : "Noch nichts eingetragen"}</p>
 

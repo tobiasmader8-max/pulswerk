@@ -41,6 +41,7 @@ body { min-height: 100dvh; @apply relative z-0 bg-ground font-sans text-base tex
 h1:focus { outline: none; }
 /* Kopfzeile und feste Leiste verdecken nichts, was gerade den Fokus hat. */
 html { scroll-padding: calc(1rem + env(safe-area-inset-top)) 0 calc(8rem + env(safe-area-inset-bottom)); }
+html:has(.over-bar) { scroll-padding-bottom: calc(11.5rem + env(safe-area-inset-bottom)); }
 h1, h2, h3 { text-wrap: balance; }
 button { cursor: pointer; }
 /* Zeichen geben nie nach, auch wenn daneben der Platz knapp wird. */
@@ -75,6 +76,8 @@ html:not(.swiping) .pull { transition: transform 220ms ease-out, opacity 220ms e
 .pull svg { transition: rotate 180ms ease-out; }
 .pull[data-ready="true"] svg { rotate: 180deg; }
 .pull[data-busy="true"] svg { animation: orb 800ms linear infinite; }
+
+@media (prefers-reduced-motion: reduce) { html:not(.swiping) .pull, .pull svg { transition: none; } .pull[data-busy="true"] svg { animation: none; } }
 
 @keyframes rise { from { transform: translateY(100%); } }
 @keyframes appear { from { opacity: 0; } }
@@ -119,7 +122,7 @@ body::after { content: ""; position: fixed; inset: 0 0 auto; z-index: 15; height
 .outlook { background: linear-gradient(100deg, #7d7468, #6c6a68 45%, #3b5568); }
 
 /* Oben im Tagebuch: warmes Licht, das ins Dunkel ausläuft. */
-.dawn { background: linear-gradient(#a08e78, #6f7475 38%, #2f4352 68%, transparent); }
+.dawn { background: linear-gradient(#6d5f4f, #566064 38%, #2f4352 68%, transparent); }
 
 /* Rückt im Stapel nach vorn. */
 @keyframes front { from { opacity: 0.4; transform: translateY(0.75rem) scale(0.96); } }

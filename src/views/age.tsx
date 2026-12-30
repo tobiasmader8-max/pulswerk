@@ -117,7 +117,7 @@ function AgeBar({ age, mood, shown }: { age: BodyAge; mood: Mood; shown: boolean
     <div className={`age-bar pointer-events-none fixed inset-x-0 top-0 z-20 bg-linear-to-b from-ground from-65% to-transparent pt-[env(safe-area-inset-top)] pb-6 transition-opacity motion-reduce:transition-none ${shown ? "" : "invisible opacity-0"}`} aria-hidden>
       <div className="mx-auto grid max-w-lg grid-cols-[1fr_auto_1fr] items-center gap-1 px-3 text-center">
         <p className="leading-tight"><b className="figure block text-xl" style={{ color: mood === "jung" ? "var(--color-gut)" : "var(--color-warm)" }}>{years}</b><span className="text-xs text-soft caps">{word}</span></p>
-        <div className="relative grid size-30 place-items-center"><Orb mood={mood} className="absolute inset-0 size-full" /><p className="relative text-center"><b className="figure block text-3xl leading-none">{num(age.age!, 1)}</b><span className="text-[0.625rem] caps">Körperalter</span></p></div>
+        <div className="relative grid size-30 place-items-center"><Orb mood={mood} className="absolute inset-0 size-full" /><p className="relative text-center"><b className="figure block text-3xl leading-none">{num(age.age!, 1)}</b><span className="text-xs caps tracking-normal">Körperalter</span></p></div>
         <p className="leading-tight"><b className="figure block text-xl">{age.pace === null ? "–" : factor(age.pace)}</b><span className="text-xs text-soft caps">Alterungs&shy;faktor</span></p>
       </div>
     </div>

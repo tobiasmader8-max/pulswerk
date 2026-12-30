@@ -21,8 +21,14 @@ type Kept = { code: string; at: number; meals: Meals };
 export function loadMeals(): Kept | null {
   try { const k = JSON.parse(localStorage.getItem(PLACE) ?? "null") as Kept | null; return k && k.code === loadLink()?.code ? k : null; } catch { return null; }
 }
+let missed = false;
+/** Der letzte Versuch, Essen zu holen, ist gescheitert. */
+export const mealsMissed = () => missed;
 /** Holt, was Tagwaage bereitgelegt hat. Liegt dort noch nichts, bleibt es bei der letzten Fassung. */
 export async function fetchMeals(): Promise<Meals | null> {
+  try { const meals = await load(); missed = false; return meals; } catch (e) { missed = true; throw e; }
+}
+async function load(): Promise<Meals | null> {
   const code = loadLink()?.code;
   if (!code) return null;
   const r = await fetch(BRIDGE + (await addressOf(code, "essen")), { cache: "no-store", signal: AbortSignal.timeout(15_000) });
