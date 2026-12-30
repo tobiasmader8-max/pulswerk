@@ -1,18 +1,21 @@
 import { HABITS } from "../lib/habits";
 import { HabitEffects } from "./habits";
+import { Scale } from "lucide-react";
 import { useState } from "react";
 import { clock, dayName, hours, num, span } from "../lib/format";
 import { goalsOf, NIGHTS_NEEDED, planProgress, stressBand, stressOf, type Day, type StressBand } from "../lib/metrics";
-import { shiftDay, type Data, type DayKey, type Journal, type Profile } from "../lib/model";
+import { shiftDay, type Data, type DayKey, type Journal, type Profile, type Weights } from "../lib/model";
+import { latestWeight, weightTrend } from "../lib/weight";
 import { BarChart, LineChart } from "../ui/charts";
-import { Card, Empty, Insight, Section, Value } from "../ui/parts";
+import { Card, Empty, Insight, Section, Stat, Value } from "../ui/parts";
+import { WayIcon } from "./weight";
 import { NORMAL, RangeKey, Track, typical, vitalLook, vitalShare } from "../ui/sheet";
 import { average, Trend } from "../ui/trend";
 import { Back } from "./activities";
 import { before, JournalWeek, METRICS, MetricRow, PlanList, STRESS_COLOR, vitalsOf, type MetricId } from "./home";
 
-export function Health({ day, days, go }: { day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
-  const list = vitalsOf(day, days), known = list.filter((v) => v.state), odd = known.filter((v) => v.state === "auffällig");
+export function Health({ day, days, weights, today, go }: { weights: Weights; today: DayKey; day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
+  const list = vitalsOf(day, days), known = list.filter((v) => v.state), odd = known.filter((v) => v.state === "auffällig"), last = latestWeight(weights), trend = weightTrend(weights, today);
   return (
     <>
       <h1 className="mt-6 text-center text-xl caps">Gesundheitsmonitor</h1>
@@ -30,7 +33,8 @@ export function Health({ day, days, go }: { day: Day; days: Map<DayKey, Day>; go
         })}
       </div>
       <p className="mt-3 text-sm text-soft">Deine normale Spanne folgt aus den letzten 60 Tagen. „Am Rand“ kommt immer wieder vor, „Auffällig“ nur selten. Kein medizinischer Befund.</p>
-      <Section title="Alltag"><div className="space-y-2"><MetricRow id="asleep" day={day} days={days} go={go} /><MetricRow id="steps" day={day} days={days} go={go} /></div></Section>
+      <Section title="Alltag"><div className="space-y-2"><MetricRow id="asleep" day={day} days={days} go={go} /><MetricRow id="steps" day={day} days={days} go={go} />
+        <Stat icon={Scale} name="Gewicht" value={last ? `${num(last.kg, 1)} kg` : "Eintragen"} arrow={trend !== null && <WayIcon perWeek={trend} className="size-4 text-soft" />} onClick={() => go("gewicht")} /></div></Section>
     </>
   );
 }

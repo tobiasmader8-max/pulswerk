@@ -2,7 +2,7 @@ import { Reader } from "./bytes";
 import type { Block } from "./history";
 
 /** Kurzfassung eines Trainings, wie der Strap sie ablegt. Zeiten in Sekunden, Strecke in Metern. */
-export type Summary = { start: number; type: number; total: number; active: number | null; kcal: number | null; distance: number | null; zones: { limits: number[]; seconds: number[] } | null };
+export type Summary = { start: number; type: number; total: number; active: number | null; kcal: number | null; distance: number | null; zones: { limits: number[]; seconds: number[] } | null; /** In ml/kg/min, nur nach geeigneten Einheiten. */ vo2max: number | null };
 
 /** Liest nur, was gebraucht wird: Zahlen, Kommazahlen und Unternachrichten. */
 class Proto {
@@ -47,7 +47,10 @@ export function parseSummary({ data, time }: Block): Summary | null {
   // Unlesbare Zonen dürfen das Training nicht aufhalten, dann rechnet die App sie selbst.
   let zones: Summary["zones"] = null;
   try { const z = m.sub(22), limits = z?.list(2) ?? [], seconds = z?.list(3) ?? []; if (limits.length && seconds.length) zones = { limits, seconds }; } catch { /* siehe oben */ }
-  return { start: m.sub(2)?.ints.get(1) || time, type, total, active: times?.ints.get(2) || null, kcal: m.sub(16)?.ints.get(1) || null, distance: Math.round(m.sub(4)?.floats.get(1) ?? 0) || null, zones };
+  // Trainingseffekt: 4 aerob und 5 anaerob von 0 bis 5, 7 die VO₂max. Nur wenn alles zusammenpasst, gilt der Wert.
+  let vo2max: number | null = null;
+  try { const e = m.sub(21), v = e?.ints.get(7) ?? 0, aerobic = e?.floats.get(4) ?? -1; if (aerobic >= 0 && aerobic <= 5 && v >= 20 && v <= 90) vo2max = v; } catch { /* siehe oben */ }
+  return { start: m.sub(2)?.ints.get(1) || time, type, total, active: times?.ints.get(2) || null, kcal: m.sub(16)?.ints.get(1) || null, distance: Math.round(m.sub(4)?.floats.get(1) ?? 0) || null, zones, vo2max };
 }
 
 /** Puls etwa jede Sekunde. Der Strap misst nach dem Ende noch einige Minuten weiter. */

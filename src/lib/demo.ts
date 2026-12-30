@@ -41,6 +41,8 @@ export function demoData(now = Date.now() / 1000, days = 45): Data {
 
     if (back && rnd() > 0.15) last = data.journal[key] = ["alkohol", "koffein", "bildschirm", "gedehnt"].filter(() => rnd() < 0.3);
 
+    if (back % 3 === 0) data.weights[key] = Math.round((79.6 - (days - back) * 0.035 + around(0.7)) * 10) / 10;
+
     // Training
     const plan = [null, "run", "strength", null, "bike", "run", "walk"][(Math.round(day / 86400) % 7 + 7) % 7];
     const from = day + 3600 * (17 + Math.round(rnd() * 4) / 4), took = plan === "bike" ? 74 : plan === "strength" ? 52 : plan === "walk" ? 48 : 38 + Math.round(rnd() * 14);

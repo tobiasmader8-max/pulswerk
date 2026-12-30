@@ -57,6 +57,10 @@ const spread = (v: number[]) => { const m = average(v); return Math.sqrt(average
 /** Minuten seit Mittag, damit Zeiten um Mitternacht nebeneinander liegen. */
 const sinceNoon = (t: number) => { const d = new Date(t * 1000); return (d.getHours() * 60 + d.getMinutes() + 720) % 1440; };
 
+/** Der jüngste Wert, den der Strap zu einer Aktivität nennt. */
+const strapVo2 = (list: Day[]) => list.flatMap((d) => d.workouts).filter((w) => w.workout.vo2max).sort((a, b) => b.workout.start - a.workout.start)[0]?.workout.vo2max;
+export const vo2Source = (days: Map<DayKey, Day>, day: DayKey, p: Profile) => (p.vo2max ? "profil" : strapVo2([...days.values()].filter((d) => d.key <= day && d.key >= shiftDay(day, 1 - LONG))) ? "strap" : "puls");
+
 function measure(list: Day[], p: Profile): Partial<Record<AgeId, number>> {
   const out: Partial<Record<AgeId, number>> = {}, nights = list.flatMap((d) => d.sleep ?? []);
   if (nights.length >= LEAST) {
@@ -77,6 +81,9 @@ function measure(list: Day[], p: Profile): Partial<Record<AgeId, number>> {
     // Verhältnis von Höchst- zu Ruhepuls (Uth 2004). Mit einem geschätzten Höchstpuls sagte das nichts Neues.
     if (p.maxHr && p.sex && p.age) out.vo2max = (15.3 * maxHr(p)) / (out.rhr + 3);
   }
+  // Zepp rechnet mit Tempo und Puls beim Laufen draußen. Das ist genauer als das Verhältnis zweier Pulswerte.
+  const own = p.vo2max ?? strapVo2(list);
+  if (own && p.sex && p.age) out.vo2max = own;
   return out;
 }
 

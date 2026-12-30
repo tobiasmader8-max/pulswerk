@@ -109,7 +109,7 @@ export function LineChart({ points, color, height = 170, label, format, axis = s
             {ticks.map((t) => <text key={t.at} x={x(t.at) < 20 ? 0 : Math.min(plot, x(t.at))} y={height - 4} textAnchor={x(t.at) < 20 ? "start" : x(t.at) > plot - 20 ? "end" : "middle"} className="fill-soft text-xs tabular-nums">{t.text}</text>)}
             {holes && <path d={holes} fill="none" stroke={scale ? `url(#${id})` : color} strokeWidth={1.5} strokeDasharray="3 5" opacity={0.6} />}
             <path d={d} fill="none" stroke={scale ? `url(#${id})` : color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-            {dots && points.length <= 14 && points.map((p, i) => p.y !== null && <circle key={i} cx={x(i)} cy={y(p.y)} r={4} fill={color} stroke="var(--color-ground)" strokeWidth={2} />)}
+            {dots && ys.length <= 14 && points.map((p, i) => p.y !== null && <circle key={i} cx={x(i)} cy={y(p.y)} r={4} fill={color} stroke="var(--color-ground)" strokeWidth={2} />)}
             {at !== null && <line x1={x(at)} x2={x(at)} y1={TOP} y2={TOP + h} stroke="var(--color-soft)" />}
             {at !== null && chosen?.y != null && <circle cx={x(at)} cy={y(chosen.y)} r={5} fill={color} stroke="var(--color-ground)" strokeWidth={2} />}
           </svg>

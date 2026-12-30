@@ -3,6 +3,7 @@ import { exact, num, span } from "../lib/format";
 import { pulseCurve, strainTarget, zoneBounds, zoneOf, zoneRange, type Day } from "../lib/metrics";
 import type { Data, DayKey, Profile } from "../lib/model";
 import { BarChart, pulseScale, SignalChart, zoneSteps, type Signal } from "../ui/charts";
+import { readyText, restAfter } from "../lib/rest";
 import { Empty, Events, Insight, Section, Value } from "../ui/parts";
 import { Head, Lane, Lanes, Line, Lines, RangeKey, Sheet, Track, typical } from "../ui/sheet";
 import { average, Trend } from "../ui/trend";
@@ -41,7 +42,7 @@ const training = (d: Day) => d.workouts.reduce((n, w) => n + w.stats.active / 60
 export function StrainView({ day, days, data, profile, go, today }: { day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; go: (to: string) => void; today: boolean }) {
   const [chosen, setChosen] = useState<number | null>(null), score = day.recovery?.score ?? null, target = score === null ? undefined : strainTarget(score), v = day.strain;
   const past = before(days, day.key, 30).filter((d) => d.strain !== null), row = { day, past }, bounds = zoneBounds(profile), range = chosen === null ? null : zoneRange(chosen, profile);
-  const hr = useMemo(() => finePulse(data.minutes.pulse(day.start, day.end - 60), day), [data, day]), blue = "var(--color-strain)";
+  const hr = useMemo(() => finePulse(data.minutes.pulse(day.start, day.end - 60), day), [data, day]), blue = "var(--color-strain)", rest = useMemo(() => restAfter(days), [days]), now = Date.now() / 1000;
   const peak = (d: Day) => Math.max(0, ...data.minutes.pulse(d.start, d.end - 60).map((p) => p[1]), ...d.workouts.map((w) => w.stats.peak ?? 0)) || null;
   return (
     <>
@@ -61,6 +62,7 @@ export function StrainView({ day, days, data, profile, go, today }: { day: Day; 
         </Lines>
       </Sheet>
       <Insight title={!target || v === null ? "Noch kein Ziel" : v < target[0] ? "Unter dem Ziel" : v <= target[1] ? "Im Zielbereich" : "Über dem Ziel"}>{target ? `Zu deiner Erholung passt eine Belastung von ${target[0]} bis ${target[1]}.` : "Ein Zielbereich erscheint, sobald es einen Erholungswert gibt."}</Insight>
+      {today && rest && rest.ready > now && <Insight title="Nächste harte Einheit">Am besten {readyText(rest.ready, now)}. Bis dahin passt lockeres Training.</Insight>}
       <Section title="Aktivitäten">{day.workouts.length ? <Events day={day} go={go} sleep={false} /> : <Empty>An diesem Tag gibt es keine Aufzeichnung.</Empty>}</Section>
       <MuscleWeek days={days} day={day.key} />
       <div className="mt-8" />

@@ -3,8 +3,8 @@ import { HistoryType as T, parseBreath, parseHrv, parseMinutes, parseResting, pa
 import type { Log } from "../strap/session";
 import { parsePulse, parseSummary } from "../strap/workouts";
 import { errorDetail } from "../errors";
-import { addStrapZones, getCursor, getDeleted, getMeta, getWorkoutIds, saveMinutes, saveNights, saveSamples, saveStrapWorkout, setMeta } from "./db";
-import type { Data, SampleKind, StrapZones } from "./model";
+import { addStrapExtras, getCursor, getDeleted, getMeta, getWorkoutIds, saveMinutes, saveNights, saveSamples, saveStrapWorkout, setMeta, type StrapExtra } from "./db";
+import type { Data, SampleKind } from "./model";
 import { strapSport } from "./sports";
 
 const DAY = 86400;
@@ -16,7 +16,7 @@ const READINESS_CURSOR = 2049;
 /** Die erste Fassung ließ den Puls nach dem Ende einer Aktivität weg. Mit neuer Marke wird er einmal nachgeholt. */
 const WORKOUT_CURSOR = 1005, AFTER = 900;
 /** Von selbst erkannte Aktivitäten trägt der Strap manchmal erst nach, wenn schon eine spätere abgeholt ist. So weit zurück sucht jeder Abruf nach fehlenden. */
-const RECHECK = 3 * DAY, ZONES_READ = "zonen-gelesen";
+const RECHECK = 3 * DAY, EXTRAS_READ = "zonen-und-vo2max-gelesen";
 const FIRST = { workouts: 60 * DAY, minutes: 2 * DAY, nights: 30 * DAY };
 
 const when = (t: number) => new Date(t * 1000).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -67,8 +67,8 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
   });
   await part("Aktivitäten", WORKOUT_CURSOR, FIRST.workouts, async (since) => {
     const known = (await getCursor(T.WORKOUT)) ?? 0, have = new Set([...(await getWorkoutIds()), ...(await getDeleted())]);
-    // Einmal alles neu durchsehen, weil frühere Fassungen die Zonen des Straps nicht gelesen haben.
-    const again = !(await getMeta<boolean>(ZONES_READ)), zones = new Map<string, StrapZones>();
+    // Einmal alles neu durchsehen, weil frühere Fassungen Zonen und VO₂max des Straps nicht gelesen haben.
+    const again = !(await getMeta<boolean>(EXTRAS_READ)), extras = new Map<string, StrapExtra>();
     let cursor = Math.min(since, now - (again ? FIRST.workouts : RECHECK)), count = 0, unreadable = 0;
     for (let i = 0; i < 300; i++) {
       const block = await history.fetch(T.WORKOUT, cursor);
@@ -76,7 +76,7 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
       const next = block.time + 1, fresh = next > since;
       try {
         const s = parseSummary(block);
-        if (s?.zones) zones.set(`s-${s.start}`, s.zones);
+        if (s) extras.set(`s-${s.start}`, { ...(s.zones && { zones: s.zones }), ...(s.vo2max && { vo2max: s.vo2max }) });
         if (s && !fresh && have.has(`s-${s.start}`)) { if (next <= cursor) break; cursor = next; continue; }
         if (!s) { log(`Aktivität ohne Dauer ausgelassen, ${when(block.time)}`); if (next <= cursor) break; cursor = next; continue; }
         const end = s.start + s.total;
@@ -88,8 +88,8 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
           if (detail) pulse = parsePulse(detail, s.start, end + AFTER);
         } catch (e) { if (e instanceof DisconnectedError) throw e; log(`Pulsverlauf einer Aktivität nicht lesbar: ${errorDetail(e)}`); }
         const hr = pulse.filter(([t]) => t < end), after = pulse.filter(([t]) => t >= end);
-        await saveStrapWorkout({ id: `s-${s.start}`, ...strapSport(s.type), start: s.start, end, pauses: [], hr, after, track: [], distance: s.distance, strap: { active: s.active, kcal: s.kcal, ...(s.zones && { zones: s.zones }) } }, [WORKOUT_CURSOR, Math.max(next, since)], fresh && next <= known);
-        log(`Aktivität${fresh ? "" : " nachgeholt"}: Art ${s.type}, ${when(s.start)}, ${Math.round(s.total / 60)} min, ${hr.length} Pulswerte, Zonen ${s.zones ? `bis ${s.zones.limits.join("/")} bpm: ${s.zones.seconds.join("/")} s` : "keine"}`);
+        await saveStrapWorkout({ id: `s-${s.start}`, ...strapSport(s.type), start: s.start, end, pauses: [], hr, after, track: [], distance: s.distance, ...(s.vo2max && { vo2max: s.vo2max }), strap: { active: s.active, kcal: s.kcal, ...(s.zones && { zones: s.zones }) } }, [WORKOUT_CURSOR, Math.max(next, since)], fresh && next <= known);
+        log(`Aktivität${fresh ? "" : " nachgeholt"}: Art ${s.type}, ${when(s.start)}, ${Math.round(s.total / 60)} min, ${hr.length} Pulswerte, Zonen ${s.zones ? `bis ${s.zones.limits.join("/")} bpm: ${s.zones.seconds.join("/")} s` : "keine"}, VO2max ${s.vo2max ?? "keine"}`);
         count++;
       } catch (e) {
         if (e instanceof DisconnectedError) throw e;
@@ -99,9 +99,10 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
       if (next <= cursor) break;
       cursor = next;
     }
-    const added = await addStrapZones(zones);
-    if (added) log(`Zonen des Straps bei ${added} Aktivitäten nachgetragen`);
-    if (again) await setMeta(ZONES_READ, true);
+    const added = await addStrapExtras(extras), fit = [...extras.values()].filter((x) => x.vo2max).length;
+    if (added) log(`Zonen oder VO2max des Straps bei ${added} Aktivitäten nachgetragen`);
+    if (again) log(`VO2max in ${fit} von ${extras.size} Aktivitäten des Straps`);
+    if (again) await setMeta(EXTRAS_READ, true);
     if (unreadable) throw new Error(`${count} geholt, ${unreadable} nicht lesbar`);
     return count;
   });

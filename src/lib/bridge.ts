@@ -1,6 +1,7 @@
 import type { Day } from "./metrics";
-import { dayKey, dayStart } from "./model";
+import { dayKey, dayStart, shiftDay, type Weights } from "./model";
 import { nameOf } from "./sports";
+import { weightList } from "./weight";
 
 /** Verbindung zu Tagwaage, dem Kalorientagebuch. Die Aktivitäten gehen verschlüsselt über einen Zwischenspeicher, denn auf dem iPhone kommen die beiden Apps nicht an die Daten der anderen. */
 export const BRIDGE = "https://training-bruecke.netlify.app/v1/";
@@ -35,13 +36,16 @@ export function trainingsOf(days: Iterable<Day>, link: Choice, now = Date.now() 
     .sort((a, b) => a.start - b.start).slice(-MOST);
 }
 
+/** Das Gewicht des letzten Jahres. Was darin fehlt, ist hier gelöscht. */
+export const weightsOf = (w: Weights, today = dayKey(Date.now() / 1000)) => weightList(w).filter((x) => x.key > shiftDay(today, -365) && x.key <= today).map((x) => ({ date: x.key, kg: x.kg }));
+
 let last: Promise<unknown> = Promise.resolve();
 /** Schickt nur, wenn sich etwas geändert hat. Nacheinander, damit nie ein älteres Paket ein neueres ersetzt. */
-export function send(days: Iterable<Day>): Promise<void> {
+export function send(days: Iterable<Day>, weights: Weights = {}): Promise<void> {
   const job = last.catch(() => {}).then(async () => {
     const link = loadLink();
     if (!link) return;
-    const text = JSON.stringify({ v: 1, trainings: trainingsOf(days, link) }), print = hex(await digest(text));
+    const text = JSON.stringify({ v: 1, trainings: trainingsOf(days, link), weights: weightsOf(weights) }), print = hex(await digest(text));
     if (print === link.sent) return;
     const r = await fetch(BRIDGE + (await addressOf(link.code)), { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: await seal(link.code, text), keepalive: true, signal: AbortSignal.timeout(15_000) });
     if (!r.ok) throw new Error(`Zwischenspeicher antwortet mit ${r.status}`);
@@ -52,10 +56,10 @@ export function send(days: Iterable<Day>): Promise<void> {
   return job;
 }
 
-export async function connect(days: Iterable<Day>): Promise<Link> {
+export async function connect(days: Iterable<Day>, weights: Weights = {}): Promise<Link> {
   const code = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18)))).replace(/\+/g, "-").replace(/\//g, "_");
   save({ code, since: dayStart(dayKey(Date.now() / 1000)), walks: false });
-  try { await send(days); } catch (e) { save(null); throw e; }
+  try { await send(days, weights); } catch (e) { save(null); throw e; }
   return loadLink()!;
 }
 export const setWalks = (walks: boolean) => { const l = loadLink(); if (l) save({ ...l, walks }); return loadLink(); };

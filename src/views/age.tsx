@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { AGE_NIGHTS, bodyAge, goal, limits, yearsOf, type AgeId, type BodyAge } from "../lib/age";
+import { AGE_NIGHTS, bodyAge, goal, limits, yearsOf, type AgeId, type BodyAge, vo2Source } from "../lib/age";
 import { dateShort, fine, num, span } from "../lib/format";
 import type { Day } from "../lib/metrics";
 import { shiftDay, type DayKey, type Profile } from "../lib/model";
@@ -62,7 +62,7 @@ const FACTS: Record<AgeId, { name: string; unit: string; format: (v: number) => 
   hard: { name: "Zone 4 und 5 pro Woche", unit: "", format: span, missing: "Braucht sieben Tage mit Puls" },
   strength: { name: "Krafttraining pro Woche", unit: "", format: span, missing: "Braucht zwei Wochen" },
   steps: { name: "Schritte pro Tag", unit: "", format: (v) => num(Math.round(v / 10) * 10), missing: "Braucht sieben Tage mit Puls" },
-  vo2max: { name: "VO₂max, geschätzt", unit: "ml/kg/min", format: (v) => num(v), missing: "Braucht Geschlecht und deinen gemessenen Höchstpuls im Profil" },
+  vo2max: { name: "VO₂max", unit: "ml/kg/min", format: (v) => num(v), missing: "Trag im Profil Alter, Geschlecht und deinen Wert aus Zepp ein" },
   rhr: { name: "Ruhepuls", unit: "bpm", format: fine, missing: "Braucht sieben Nächte" },
 };
 
@@ -71,7 +71,8 @@ function goalText(id: AgeId, p: Profile) {
   return `${b !== undefined ? `${m.format(a)} bis ${m.format(b)}` : id === "rhr" ? `bis ${m.format(a)}` : id === "rhythm" ? `unter ${m.format(a)}` : `ab ${m.format(a)}`}${m.unit && ` ${m.unit}`}`;
 }
 
-function Factors({ age, profile }: { age: BodyAge; profile: Profile }) {
+const VO2_NOTE = { profil: "Aus deinem Profil", strap: "Vom Strap", puls: "Nur grob aus Höchst- und Ruhepuls geschätzt. Den genaueren Wert aus Zepp kannst du im Profil eintragen." };
+function Factors({ age, profile, vo2 }: { vo2: keyof typeof VO2_NOTE; age: BodyAge; profile: Profile }) {
   return (
     <>
       <p className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-soft"><RangeKey>Hier sollte es liegen</RangeKey><span className="flex items-center gap-2"><span className="h-4 w-6 rounded-sm bg-gut" />6 Monate</span><span className="flex items-center gap-2"><span className="h-5 w-1 rounded-full bg-ink" />30 Tage</span></p>
@@ -88,6 +89,7 @@ function Factors({ age, profile }: { age: BodyAge; profile: Profile }) {
                       <Track className="mt-3" share={at(f.years)} mark={f.recent === null ? null : at(f.recent)} range={[at(Math.max(...goal(id, profile).map((v) => yearsOf(id, v!, profile)))), 1]} color={f.years < 0.05 ? "var(--color-gut)" : "var(--color-warm)"} />
                       <p className="mt-2 flex justify-between text-sm text-soft"><span>6 Monate <b className="figure ml-1 text-lg text-ink">{m.format(f.long!)}</b> {m.unit}</span>{f.short !== null && <span className="text-right">30 Tage <b className="figure ml-1 text-lg text-ink">{m.format(f.short)}</b> {m.unit}</span>}</p>
                       <p className="mt-1 text-sm text-soft">Ideal: {goalText(id, profile)}</p>
+                      {id === "vo2max" && <p className="mt-1 text-sm text-soft">{VO2_NOTE[vo2]}</p>}
                     </>
                   )}
                 </li>
@@ -138,7 +140,7 @@ export function AgeView({ day, days, profile, go }: { day: Day; days: Map<DayKey
       {a.delta !== null && <Insight title="Dein größter Hebel">{advice(a, profile)}</Insight>}
       {a.delta !== null && <Balance age={a} />}
       {known.length > 1 && <Card className="mt-6" title="Verlauf"><LineChart points={history} color={TONES[mood][0]} usual={profile.age!} ticks={[history[0], history[6], history[12]].map((h, i) => ({ at: i * 6, text: dateShort(h.key) }))} dots label="Körperalter je Woche" format={(v) => `${num(v, 1)} Jahre`} idle="Je Woche, gestrichelt dein echtes Alter" /></Card>}
-      <Factors age={a} profile={profile} />
+      <Factors age={a} profile={profile} vo2={vo2Source(days, day.key, profile)} />
       <details className="mt-8 rounded-2xl bg-panel p-4 text-soft"><summary className="cursor-pointer font-medium text-ink">So wird gerechnet</summary>
         <p className="mt-3">Jeder Wert der letzten sechs Monate, oder der Zeit seit deinem ersten Abruf, zählt ein paar Zehntel bis wenige Jahre zu deinem Alter dazu oder zieht sie ab. Fehlt ein Wert, bleibt er außen vor. Muskelmasse, die Whoop auch nutzt, misst der Strap nicht.</p>
         <p className="mt-2">Der Alterungsfaktor zeigt, wie schnell sich dein Körperalter ändert, wenn du so weitermachst wie in den letzten 30 Tagen. Bei 1,0x altert es mit der Zeit, bei 0 bleibt es stehen, darunter sinkt es.</p>

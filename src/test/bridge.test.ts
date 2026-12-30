@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { handle, LARGEST, MOST } from "../../bruecke/handler.mjs";
 import { addressOf, BRIDGE, connect, cut, leftOut, loadLink, seal, send, trainingsOf } from "../lib/bridge";
 import { buildDays } from "../lib/metrics";
-import { DEFAULT_PROFILE, emptyData, type Workout } from "../lib/model";
+import { dayKey, DEFAULT_PROFILE, emptyData, type Workout } from "../lib/model";
 
 const now = Math.floor(Date.now() / 1000), kept = new Map<string, string>();
 vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) });
@@ -33,6 +33,9 @@ describe("Brücke zu Tagwaage", () => {
     kept.set("pulswerk.tagwaage", JSON.stringify({ ...loadLink(), since: 0 }));
     await send(daysOf(workout({})));
     expect(calls).toBe(2);
+    // Auch ein neues Gewicht zählt als Änderung.
+    await send(daysOf(workout({})), { [dayKey(now)]: 78.4 });
+    expect(calls).toBe(3);
     expect(new TextDecoder().decode([...blobs.values()][0])).not.toContain("Klettern");
     await cut();
     expect([blobs.size, loadLink()]).toEqual([0, null]);

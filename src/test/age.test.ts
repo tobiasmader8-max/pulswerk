@@ -34,6 +34,11 @@ describe("Körperalter", () => {
     const of = (id: string, p = profile, d = days(60, () => good)) => bodyAge(d, END, p).factors.find((f) => f.id === id)!;
     expect(of("vo2max").long).toBeNull();
     expect(of("vo2max", { ...profile, maxHr: 185, sex: "m" }).long).toBeCloseTo(53.4, 1);
+    // Der eigene Wert geht vor, danach der vom Strap.
+    expect(of("vo2max", { ...profile, maxHr: 185, sex: "m", vo2max: 60 }).long).toBeCloseTo(60, 5);
+    const run = days(60, () => good);
+    run.get(END)!.workouts = [{ workout: { start: 1, vo2max: 57 } }] as never;
+    expect(of("vo2max", { ...profile, sex: "m" }, run).long).toBeCloseTo(57, 5);
     const gaps = days(60, () => good);
     for (const d of gaps.values()) d.seen = 0;
     expect(of("steps", profile, gaps).years).toBeNull();

@@ -1,7 +1,7 @@
 import { strapSport } from "../lib/sports";
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { deleteWorkout, exportAll, compareBackup, getCursor, importBackup, loadData, readBackup, saveJournal, saveWorkout, setMeta } from "../lib/db";
+import { deleteWorkout, exportAll, compareBackup, getCursor, importBackup, loadData, readBackup, saveJournal, saveWeight, saveWorkout, setMeta } from "../lib/db";
 import { DEFAULT_PROFILE } from "../lib/model";
 import { recorder, toWorkout, loadDraft } from "../lib/recorder";
 import { syncAll } from "../lib/sync";
@@ -47,7 +47,10 @@ describe("Abruf und Speicher", () => {
     expect(log.slice(-10)).toEqual(["Schlaf: 0 neu", "HRV: 0 neu", "Atmung: 0 neu", "Sauerstoff: 0 neu", "Ruhepuls: 0 neu", "Nachtwerte des Straps: 0 neu", "Puls und Schritte: 0 neu", "Aktivitäten: 0 neu", "Temperatur: 0 neu", "Stress: 0 neu"]);
 
     await saveJournal("2026-12-01", ["alkohol"]);
+    await saveWeight("2026-12-01", 80.5);
     const backup = await exportAll();
+    await saveWeight("2026-12-01", null);
+    await saveWeight("2026-12-02", 79);
     await saveJournal("2026-12-01", null);
     await saveJournal("2026-12-02", []);
     expect(backup).not.toContain(TEST_KEY);
@@ -58,7 +61,10 @@ describe("Abruf und Speicher", () => {
     expect((await loadData()).journal).toEqual({ "2026-12-01": ["alkohol"], "2026-12-02": [] });
     // Sicherungen der ersten Fassung kennen weder Stress noch Tagebuch.
     const old = JSON.parse(backup);
+    expect((await loadData()).weights).toEqual({ "2026-12-01": 80.5, "2026-12-02": 79 });
+    expect(() => readBackup(JSON.stringify({ ...old, weights: { "2026-12-01": 5 } }))).toThrow("beschädigt");
     delete old.journal;
+    delete old.weights;
     for (const c of old.minutes) delete c.stress;
     await importBackup(readBackup(JSON.stringify(old)));
     // Was hier schon gemessen ist, löscht eine solche Sicherung nicht.
@@ -109,11 +115,11 @@ describe("Aktivitäten vom Strap", () => {
     await session.handshake(fromHex(TEST_KEY));
     const history = new History(session, strap.history);
     strap.workouts = [
-      workoutRecord({ start: t, type: 52, seconds: 600, active: 540, kcal: 66, zones: { limits: [99, 119, 139, 150, 169, 190], seconds: [0, 0, 590, 10, 0, 0] }, hr: (s) => (s < 600 ? 120 : 180) }),
+      workoutRecord({ start: t, type: 52, seconds: 600, active: 540, kcal: 66, effect: [3.1, 1.2, 58], zones: { limits: [99, 119, 139, 150, 169, 190], seconds: [0, 0, 590, 10, 0, 0] }, hr: (s) => (s < 600 ? 120 : 180) }),
       workoutRecord({ start: t + 1500, type: 1, seconds: 60, hr: () => 100, version: 1 }),
       workoutRecord({ start: t + 2000, type: 5, seconds: 0, hr: () => 100 }),
       workoutRecord({ start: t + 3100, type: 223, seconds: 800, zones: { limits: [100, 300], seconds: [128, 5], packed: true }, hr: () => 140 }),
-      workoutRecord({ start: t + 9000, type: 9999, seconds: 300, meters: 1234.4, hr: () => 255 }),
+      workoutRecord({ start: t + 9000, type: 9999, seconds: 300, meters: 1234.4, effect: [2, 0, 300], hr: () => 255 }),
     ];
     await saveWorkout(own);
     expect(await syncAll(history, await loadData(), (l) => log.push(l), () => {})).toEqual(["Aktivitäten"]);
@@ -121,13 +127,14 @@ describe("Aktivitäten vom Strap", () => {
     let { workouts } = await loadData();
     expect(workouts.map((w) => [w.id, w.sport, w.name])).toEqual([[`s-${t + 9000}`, "other", "Aktivität"], ["eigene", "bike", undefined], [`s-${t}`, "strength", "Krafttraining"]]);
     expect(workouts[0]).toMatchObject({ distance: 1234, hr: [] });
+    expect(workouts.map((w) => w.vo2max)).toEqual([undefined, undefined, 58]);
     expect(workouts[2]).toMatchObject({ end: t + 600, strap: { active: 540, kcal: 66, zones: { limits: [99, 119, 139, 150, 169, 190], seconds: [0, 0, 590, 10, 0, 0] } } });
     expect(log.some((l) => l.includes("Zonen bis 100/300 bpm: 128/5 s"))).toBe(true);
     // Ohne Zonen gespeichert, wie von früheren Fassungen: Sie kommen einmal nach.
     const strapOnly = workouts[2];
-    await saveWorkout({ ...strapOnly, name: "Umbenannt", strap: { active: 540, kcal: 66 } }); await setMeta("zonen-gelesen", undefined);
+    await saveWorkout({ ...strapOnly, name: "Umbenannt", vo2max: undefined, strap: { active: 540, kcal: 66 } }); await setMeta("zonen-und-vo2max-gelesen", undefined);
     await syncAll(history, await loadData(), (l) => log.push(l), () => {});
-    expect((await loadData()).workouts[2]).toMatchObject({ name: "Umbenannt", strap: { zones: { seconds: [0, 0, 590, 10, 0, 0] } } });
+    expect((await loadData()).workouts[2]).toMatchObject({ name: "Umbenannt", vo2max: 58, strap: { zones: { seconds: [0, 0, 590, 10, 0, 0] } } });
     await saveWorkout(strapOnly);
     expect([workouts[2].hr.length, new Set(workouts[2].hr.map((x) => x[1])).size]).toEqual([600, 1]);
     // Der eigene Puls bleibt, wo der Strap nichts hat. Seine Nachmessung füllt, was noch in die eigene Aufzeichnung fällt.

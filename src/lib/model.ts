@@ -39,6 +39,8 @@ export type Workout = {
   sets?: StrengthSet[];
   /** Beim Klettern: wie anstrengend es war, von 1 (locker) bis 4 (am Limit). */
   effort?: number;
+  /** VO₂max in ml/kg/min, die der Strap zu dieser Aktivität nennt. */
+  vo2max?: number;
   /** Nur bei Aktivitäten vom Strap: seine eigene Messung. */
   strap?: { active: number | null; kcal: number | null; zones?: StrapZones };
 };
@@ -91,10 +93,13 @@ export class Minutes {
 /** Je Tag die angetippten Gewohnheiten. Ein leerer Eintrag heißt: ausgefüllt, nichts davon. */
 export type Journal = Record<DayKey, string[]>;
 
-export type Data = { minutes: Minutes; nights: Night[]; samples: Sample[]; workouts: Workout[]; journal: Journal };
-export const emptyData = (): Data => ({ minutes: new Minutes(), nights: [], samples: [], workouts: [], journal: {} });
+/** Je Tag das Gewicht in Kilogramm. */
+export type Weights = Record<DayKey, number>;
+
+export type Data = { minutes: Minutes; nights: Night[]; samples: Sample[]; workouts: Workout[]; journal: Journal; weights: Weights };
+export const emptyData = (): Data => ({ minutes: new Minutes(), nights: [], samples: [], workouts: [], journal: {}, weights: {} });
 
 /** Wochenziele: Schritte und Schlafminuten je Tag, Minuten in Zone 1 bis 3 und Krafteinheiten je Woche. */
 export type Plan = { steps: number; /** null heißt wie das Schlafziel. */ sleep: number | null; zone: number; strength: number };
-export type Profile = { age: number | null; weight: number | null; sex: "w" | "m" | null; maxHr: number | null; sleepGoal: number; plan: Plan; /** Untergrenzen der Zonen 1 bis 5, null heißt aus dem Höchstpuls berechnet. */ zones: number[] | null; /** Gewünschte Aufstehzeit in Minuten ab Mitternacht, null heißt die übliche. */ wake: number | null };
+export type Profile = { age: number | null; weight: number | null; sex: "w" | "m" | null; maxHr: number | null; /** Aus Zepp oder einem Test übernommen, geht vor. */ vo2max?: number | null; sleepGoal: number; plan: Plan; /** Untergrenzen der Zonen 1 bis 5, null heißt aus dem Höchstpuls berechnet. */ zones: number[] | null; /** Gewünschte Aufstehzeit in Minuten ab Mitternacht, null heißt die übliche. */ wake: number | null };
 export const DEFAULT_PROFILE: Profile = { age: null, weight: null, sex: null, maxHr: null, sleepGoal: 480, zones: null, wake: null, plan: { steps: 8000, sleep: null, zone: 120, strength: 2 } };

@@ -1,8 +1,9 @@
 import { MessageCircle } from "lucide-react";
 import { Activity, BedDouble, Check, ChevronRight, Droplets, Footprints, HeartPulse, Plus, Sunrise, Sunset, Thermometer, Timer, Wind, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clock, fine, hours, num, shortDay, span } from "../lib/format";
 import { bandOf, goalsOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, tonight, vitals, weekOf, type Day, type StressBand } from "../lib/metrics";
+import { readyText, restAfter } from "../lib/rest";
 import { shiftDay, type Data, type DayKey, type Profile } from "../lib/model";
 import { Arrow, Card, Events, Ring, button, scores, Section, Stat } from "../ui/parts";
 import { RangeKey, Track, vitalLook } from "../ui/sheet";
@@ -75,7 +76,7 @@ export function Home({ day, days, data, profile, today, demo, hidden, go }: { de
   const stress = stressOf(day, data), stressValue = today ? stress.now?.value ?? null : stress.average, band = stressValue === null ? null : stressBand(stressValue);
   const plan = planProgress(days, day.key, goalsOf(profile)), r = day.recovery?.score ?? null;
   const latest = day.workouts.reduce<Day["workouts"][number] | null>((a, b) => (a && a.workout.end > b.workout.end ? a : b), null);
-  const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), profile.sleepGoal, day.strain ?? 0, profile.wake), target = r === null ? null : strainTarget(r);
+  const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), profile.sleepGoal, day.strain ?? 0, profile.wake), target = r === null ? null : strainTarget(r), rest = useMemo(() => restAfter(days), [days]), wait = rest && rest.ready > Date.now() / 1000 ? readyText(rest.ready, Date.now() / 1000) : null;
   return (
     <>
       <h1 className="sr-only">Übersicht</h1>
@@ -119,7 +120,7 @@ export function Home({ day, days, data, profile, today, demo, hidden, go }: { de
             <Card title="Tagesziel Belastung" onClick={() => go("belastung")}>
               {target === null ? <p className="text-soft">Ein Ziel erscheint, sobald es einen Erholungswert gibt.</p> : (
                 <><p className="flex items-baseline justify-between"><span className="figure text-4xl">{target[0]} bis {target[1]}</span><span className="text-soft">bisher <b className="figure text-xl text-ink">{num(day.strain ?? 0, 1)}</b></span></p>
-                  <Track className="mt-3" share={(day.strain ?? 0) / 21} range={[target[0] / 21, target[1] / 21]} color="var(--color-strain)" /><p className="mt-2 text-soft">{outlook(day, r!)}</p></>
+                  <Track className="mt-3" share={(day.strain ?? 0) / 21} range={[target[0] / 21, target[1] / 21]} color="var(--color-strain)" /><p className="mt-2 text-soft">{outlook(day, r!, wait)}</p></>
               )}
             </Card>
           ) }] : []),
@@ -151,9 +152,9 @@ export function Home({ day, days, data, profile, today, demo, hidden, go }: { de
   );
 }
 
-function outlook(d: Day, score: number) {
+function outlook(d: Day, score: number, wait: string | null) {
   const [lo, hi] = strainTarget(score), v = d.strain ?? 0;
-  return v > hi ? `Du hast deinen Bereich von ${lo} bis ${hi} schon überschritten. Lass es ruhiger angehen.` : v >= lo ? `Mit ${num(v, 1)} bist du in deinem Bereich von ${lo} bis ${hi}.` : `Zu deiner Erholung passt heute ${{ gut: "ein hartes", mittel: "ein mittleres", niedrig: "höchstens ein leichtes" }[bandOf(score)]} Training.`;
+  return v > hi ? `Du hast deinen Bereich von ${lo} bis ${hi} schon überschritten. ${wait ? `Hart wieder ${wait}.` : "Lass es ruhiger angehen."}` : v >= lo ? `Mit ${num(v, 1)} bist du in deinem Bereich von ${lo} bis ${hi}.${wait ? ` Hart wieder ${wait}.` : ""}` : wait ? `Deine letzte Einheit wirkt noch nach. ${wait.startsWith("heute") ? "Vorher" : "Heute"} passt lockeres Training, hart wieder ${wait}.` : `Zu deiner Erholung passt heute ${{ gut: "ein hartes", mittel: "ein mittleres", niedrig: "höchstens ein leichtes" }[bandOf(score)]} Training.`;
 }
 
 function Tile({ title, badge, color, head, note, onClick }: { title: string; badge: ReactNode; color: string; head: string; note: string; onClick: () => void }) {

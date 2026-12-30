@@ -2,10 +2,10 @@ import { useState } from "react";
 import { connect, cut, leftOut, loadLink, send, setWalks, trainingsOf } from "../lib/bridge";
 import { clock, dayName } from "../lib/format";
 import type { Day } from "../lib/metrics";
-import { dayKey } from "../lib/model";
+import { dayKey, type Weights } from "../lib/model";
 import { quiet, secondary, Section, Toggle } from "../ui/parts";
 
-export function BridgeSection({ days, demo }: { days: Map<string, Day>; demo: boolean }) {
+export function BridgeSection({ days, weights, demo }: { weights: Weights; days: Map<string, Day>; demo: boolean }) {
   const [link, setLink] = useState(loadLink), [busy, setBusy] = useState(false), [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
   const there = link && !demo ? trainingsOf(days.values(), link).length : 0, out = link && !demo ? leftOut(days.values(), link) : null;
   const run = async (job: () => Promise<unknown>, failed: string) => {
@@ -16,8 +16,8 @@ export function BridgeSection({ days, demo }: { days: Map<string, Day>; demo: bo
   const copy = () => navigator.clipboard.writeText(link!.code).then(() => setNote({ text: "Kopiert. Füge den Code in Tagwaage unter Einstellungen, Sport ein." }), () => setNote({ text: "Kopieren ging nicht. Markiere den Code und kopiere ihn von Hand.", bad: true }));
   return (
     <Section title="Tagwaage">
-      <p className="text-soft">Trägt deine Aktivitäten von selbst in dein Kalorientagebuch ein: Name, Beginn, Dauer und Kalorien.</p>
-      {!link ? <button type="button" className={`${secondary} mt-4`} disabled={busy || demo} onClick={() => void run(() => connect(days.values()), "Keine Verbindung zum Zwischenspeicher. Prüfe das Internet und versuche es noch einmal.")}>{busy ? "Verbinde …" : "Verbinden"}</button> : (
+      <p className="text-soft">Trägt deine Aktivitäten von selbst in dein Kalorientagebuch ein: Name, Beginn, Dauer und Kalorien. Auch dein Gewicht geht mit.</p>
+      {!link ? <button type="button" className={`${secondary} mt-4`} disabled={busy || demo} onClick={() => void run(() => connect(days.values(), weights), "Keine Verbindung zum Zwischenspeicher. Prüfe das Internet und versuche es noch einmal.")}>{busy ? "Verbinde …" : "Verbinden"}</button> : (
         <div className="mt-4 rounded-2xl bg-panel p-4">
           <p className="text-sm text-soft">Code für Tagwaage</p>
           <p className="mt-1 font-medium break-all select-text">{link.code}</p>
@@ -25,7 +25,7 @@ export function BridgeSection({ days, demo }: { days: Map<string, Day>; demo: bo
           {!demo && <p className="mt-1 text-sm text-soft">{there ? `Dabei: ${there} ${there === 1 ? "Aktivität" : "Aktivitäten"}` : "Noch keine Aktivität seit dem Koppeln"}</p>}
           {!!out?.short && <p className="mt-1 text-sm text-soft">Nicht dabei: {out.short} unter einer Minute</p>}
           {!!out?.bare && <p className="mt-1 text-sm text-soft">Nicht dabei: {out.bare} ohne Kalorien. Dafür braucht es Puls sowie Alter, Gewicht und Geschlecht im Profil.</p>}
-          <Toggle label="Auch Gehen" on={link.walks} change={(on) => { setLink(setWalks(on)); if (!demo) void run(() => send(days.values()), "Noch nicht geschickt. Das holt Pulswerk beim nächsten Öffnen nach."); }} />
+          <Toggle label="Auch Gehen" on={link.walks} change={(on) => { setLink(setWalks(on)); if (!demo) void run(() => send(days.values(), weights), "Noch nicht geschickt. Das holt Pulswerk beim nächsten Öffnen nach."); }} />
           <div className="mt-2 flex flex-wrap gap-3"><button type="button" className={secondary} onClick={() => void copy()}>Code kopieren</button><button type="button" className={quiet} disabled={busy} onClick={() => void run(cut, "Getrennt. Das letzte Paket ließ sich im Zwischenspeicher nicht löschen.")}>Trennen</button></div>
         </div>
       )}

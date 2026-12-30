@@ -3,7 +3,8 @@ import { renamed } from "./sports";
 import type { Night } from "../strap/history";
 import { twin, unite } from "./twins";
 import { validEffort, validSet } from "./muscles";
-import { dayKey, Minutes, type Chunk, type Data, type Journal, type Profile, type Sample, type StrapZones, type Workout } from "./model";
+import { dayKey, Minutes, type Chunk, type Data, type Journal, type Profile, type Sample, type StrapZones, type Weights, type Workout } from "./model";
+import { validWeights } from "./weight";
 import { validProfile } from "./profile";
 
 /** Alles bleibt in der Datenbank dieses Browsers. */
@@ -40,17 +41,18 @@ const read = async <T,>(store: Store, query?: IDBKeyRange) => done((await databa
 
 /** So viele Tage hält die App im Arbeitsspeicher. Älteres bleibt gespeichert. */
 const KEEP_DAYS = 120;
-const JOURNAL = "journal";
+const JOURNAL = "journal", WEIGHTS = "gewicht";
 
 export async function loadData(now = Date.now() / 1000): Promise<Data> {
   await writing;
   const since = now - KEEP_DAYS * 86400;
-  const [chunks, nights, samples, workouts, journal] = await Promise.all([
+  const [chunks, nights, samples, workouts, journal, weights] = await Promise.all([
     read<Chunk>("minutes", IDBKeyRange.lowerBound(Math.floor(since / 86400))),
     read<{ day: string; night: Night }>("nights", IDBKeyRange.lowerBound(dayKey(since))),
     read<Sample>("samples"),
     read<Workout>("workouts"),
     getMeta<Journal>(JOURNAL),
+    getMeta<Weights>(WEIGHTS),
   ]);
   return {
     minutes: new Minutes(new Map(chunks.map((c) => [c.day, c.stress ? c : { ...c, stress: new Uint8Array(1440) }]))),
@@ -58,6 +60,7 @@ export async function loadData(now = Date.now() / 1000): Promise<Data> {
     samples: samples.filter((s) => s.time >= since),
     workouts: unite(workouts.map(renamed)).sort((a, b) => b.start - a.start),
     journal: journal ?? {},
+    weights: weights ?? {},
   };
 }
 
@@ -81,10 +84,16 @@ export async function saveStrapWorkout(w: Workout, cursor: Cursor, known = false
   const old = known ? (await read<Workout>("workouts")).find((x) => x.id === w.id) : undefined;
   await change(["workouts", "meta"], (s) => { if (!known) s("workouts").put(w); else if (old) s("workouts").put({ ...old, after: w.after, strap: { ...old.strap, ...w.strap! } }); setCursor(s, cursor); });
 }
-/** Trägt die Zonen des Straps bei Aktivitäten nach, die ohne sie gespeichert wurden. */
-export async function addStrapZones(found: Map<string, StrapZones>) {
-  const list = (await read<Workout>("workouts")).filter((w) => w.strap && !w.strap.zones && found.has(w.id));
-  if (list.length) await change(["workouts"], (s) => list.forEach((w) => s("workouts").put({ ...w, strap: { ...w.strap!, zones: found.get(w.id)! } })));
+export type StrapExtra = { zones?: StrapZones; vo2max?: number };
+/** Trägt Zonen und VO₂max des Straps bei Aktivitäten nach, die ohne sie gespeichert wurden. */
+export async function addStrapExtras(found: Map<string, StrapExtra>) {
+  const list = (await read<Workout>("workouts")).flatMap((w) => {
+    const x = found.get(w.id);
+    if (!w.strap || !x || ((w.strap.zones || !x.zones) && (w.vo2max || !x.vo2max))) return [];
+    const zones = w.strap.zones ?? x.zones, vo2max = w.vo2max ?? x.vo2max;
+    return [{ ...w, ...(vo2max && { vo2max }), strap: { ...w.strap, ...(zones && { zones }) } }];
+  });
+  if (list.length) await change(["workouts"], (s) => list.forEach((w) => s("workouts").put(w)));
   return list.length;
 }
 const DELETED = "geloescht";
@@ -116,16 +125,28 @@ export function saveJournal(day: string, tags: string[] | null): Promise<void> {
   return job;
 }
 
+/** Null löscht den Tag. Liefert alle Einträge danach. */
+export function saveWeight(day: string, kg: number | null): Promise<Weights> {
+  const job = writing.then(async () => {
+    const all = { ...(await getMeta<Weights>(WEIGHTS)) };
+    if (kg === null) delete all[day]; else all[day] = kg;
+    await setMeta(WEIGHTS, all);
+    return all;
+  });
+  writing = job.then(() => {}, () => {});
+  return job;
+}
+
 /** Sicherung ohne die Schlüssel des Straps und des Coachs. */
 export async function exportAll(profile?: Profile): Promise<string> {
-  const [minutes, nights, samples, workouts, journal] = await Promise.all([read<Chunk>("minutes"), read("nights"), read("samples"), read("workouts"), getMeta<Journal>(JOURNAL)]);
+  const [minutes, nights, samples, workouts, journal, weights] = await Promise.all([read<Chunk>("minutes"), read("nights"), read("samples"), read("workouts"), getMeta<Journal>(JOURNAL), getMeta<Weights>(WEIGHTS)]);
   const plain = minutes.map((c) => ({ day: c.day, hr: [...c.hr], steps: [...c.steps], seen: [...c.seen], temp: [...c.temp], stress: [...(c.stress ?? new Uint8Array(1440))] }));
-  return JSON.stringify({ app: "pulswerk", version: 1, created: Math.floor(Date.now() / 1000), profile, minutes: plain, nights, samples, workouts, journal: journal ?? {} });
+  return JSON.stringify({ app: "pulswerk", version: 1, created: Math.floor(Date.now() / 1000), profile, minutes: plain, nights, samples, workouts, journal: journal ?? {}, weights: weights ?? {} });
 }
 
 const isTime = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v > 0;
 type PlainChunk = { day: number } & Record<"hr" | "steps" | "seen" | "temp", number[]> & { stress?: number[] };
-export type Backup = { created: number | null; profile: Profile | null; minutes: PlainChunk[]; nights: { day: string; night: Night }[]; samples: Sample[]; workouts: Workout[]; journal: Journal };
+export type Backup = { created: number | null; profile: Profile | null; minutes: PlainChunk[]; nights: { day: string; night: Night }[]; samples: Sample[]; workouts: Workout[]; journal: Journal; weights: Weights };
 /** Liest und prüft eine Sicherung, ohne etwas zu verändern. */
 export function readBackup(text: string): Backup {
   let b;
@@ -135,9 +156,10 @@ export function readBackup(text: string): Backup {
     && b.nights.every((n: { day: string; night: Night }) => typeof n?.day === "string" && isTime(n.night?.start) && isTime(n.night?.end) && Array.isArray(n.night.stages))
     && b.samples.every((s: Sample) => typeof s?.kind === "string" && isTime(s.time) && typeof s.value === "number")
     && b.workouts.every((w: Workout) => typeof w?.id === "string" && isTime(w.start) && isTime(w.end) && [w.pauses, w.hr, w.track].every(Array.isArray) && (w.sets === undefined || (Array.isArray(w.sets) && w.sets.every(validSet))) && (w.effort === undefined || validEffort(w.effort)) && (w.ride === undefined || validRide(w.ride)))
-    && (b.journal === undefined || (b.journal !== null && typeof b.journal === "object" && Object.values(b.journal).every((v) => Array.isArray(v) && v.every((x) => typeof x === "string"))));
+    && (b.journal === undefined || (b.journal !== null && typeof b.journal === "object" && Object.values(b.journal).every((v) => Array.isArray(v) && v.every((x) => typeof x === "string"))))
+    && (b.weights === undefined || validWeights(b.weights));
   if (!ok) throw new Error("Die Sicherung ist beschädigt. Es wurde nichts übernommen.");
-  return { created: isTime(b.created) ? b.created : null, profile: validProfile(b.profile) ? b.profile : null, minutes: b.minutes, nights: b.nights, samples: b.samples, workouts: b.workouts, journal: b.journal ?? {} };
+  return { created: isTime(b.created) ? b.created : null, profile: validProfile(b.profile) ? b.profile : null, minutes: b.minutes, nights: b.nights, samples: b.samples, workouts: b.workouts, journal: b.journal ?? {}, weights: b.weights ?? {} };
 }
 
 /** Was eine Sicherung hinzufügen würde. */
@@ -149,10 +171,11 @@ export async function compareBackup(b: Backup) {
 /** Füllt Lücken aus der Sicherung. Was hier schon liegt, ist neuer oder von Hand geändert und bleibt. */
 export async function importBackup(b: Backup) {
   await writing;
-  const [chunks, nights, samples, workouts, saved] = await Promise.all([read<Chunk>("minutes"), read<{ day: string }>("nights"), read<Sample>("samples"), read<Workout>("workouts"), getMeta<Journal>(JOURNAL)]);
+  const [chunks, nights, samples, workouts, saved, kept] = await Promise.all([read<Chunk>("minutes"), read<{ day: string }>("nights"), read<Sample>("samples"), read<Workout>("workouts"), getMeta<Journal>(JOURNAL), getMeta<Weights>(WEIGHTS)]);
   const here = new Map(chunks.map((c) => [c.day, c])), days = new Set(nights.map((n) => n.day)), ids = new Set(workouts.map((w) => w.id)), known = new Set(samples.map((s) => `${s.kind} ${s.time}`));
   await change(["minutes", "nights", "samples", "workouts", "meta"], (s) => {
     s("meta").put({ ...b.journal, ...saved }, JOURNAL);
+    s("meta").put({ ...b.weights, ...kept }, WEIGHTS);
     for (const c of b.minutes) {
       const own = here.get(c.day), stress = c.stress ?? new Array<number>(1440).fill(0);
       // Puls, Schritte und Tragen gehören zu einer Messung, Temperatur und Stress kommen getrennt.

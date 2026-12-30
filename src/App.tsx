@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { loadKey, parseKey } from "./key";
 import { itemsOf, NO_FILTER, recentSports } from "./lib/activities";
 import { newChat } from "./lib/coach";
-import { deleteWorkout, loadData, saveJournal, saveWorkout } from "./lib/db";
+import { deleteWorkout, loadData, saveJournal, saveWeight, saveWorkout } from "./lib/db";
 import { demoData } from "./lib/demo";
 import { timer } from "./lib/format";
 import { buildDays, restingOf, type Day } from "./lib/metrics";
@@ -15,6 +15,7 @@ import { activeSeconds, clearDraft, loadDraft, recorder, toWorkout, useRecording
 import { switchReadings } from "./lib/readings";
 import { endSearch } from "./lib/search";
 import { sportOf, SPORTS } from "./lib/sports";
+import { latestWeight } from "./lib/weight";
 import { send } from "./lib/bridge";
 import { syncAll } from "./lib/sync";
 import { feel } from "./lib/haptics";
@@ -44,6 +45,7 @@ import { RecoveryView } from "./views/recovery";
 import { SleepView } from "./views/sleep";
 import { StepsView } from "./views/steps";
 import { StrainView } from "./views/strain";
+import { WeightView } from "./views/weight";
 
 /** Zuletzt das Zeichen für die Leiste, die iOS in der App selbst zeichnet. */
 const TABS: [string, string, LucideIcon, string][] = [["", "Übersicht", House, "house.fill"], ["gesundheit", "Gesundheit", HeartPulse, "heart.fill"], ["aktivitaeten", "Aktivitäten", Activity, "figure.run"], ["alter", "Körperalter", Hourglass, "hourglass"]];
@@ -51,7 +53,7 @@ const DETAILS = [["", "Übersicht"], ["schlaf", "Schlaf"], ["erholung", "Erholun
 const ROW: string[] = DETAILS.map(([to]) => to);
 const DAY_VIEWS = ["", "schlaf", "erholung", "belastung", "gesundheit", "stress", "wert", "alter"];
 /** Zu welchem Bereich der unteren Leiste eine Ansicht gehört. */
-const HOME_OF: Record<string, string> = { schlaf: "", erholung: "", belastung: "", stress: "", tagebuch: "", plan: "", schlafplaner: "", coach: "", einfluss: "", bereit: "", wert: "gesundheit", nachtragen: "aktivitaeten", training: "aktivitaeten" };
+const HOME_OF: Record<string, string> = { schlaf: "", erholung: "", belastung: "", stress: "", tagebuch: "", plan: "", schlafplaner: "", coach: "", einfluss: "", bereit: "", wert: "gesundheit", gewicht: "gesundheit", nachtragen: "aktivitaeten", training: "aktivitaeten" };
 const DEMO = "pulswerk.beispiel";
 const HINT = "pulswerk.gesten";
 const ROOTS = TABS.map(([to]) => to);
@@ -155,23 +157,24 @@ export function App() {
   const workouts = useMemo(() => (invented ? [...(real ?? []), ...invented.workouts].sort((a, b) => b.start - a.start) : real ?? []), [invented, real]);
   const source = invented ?? data, minutes = source?.minutes, nights = source?.nights, samples = source?.samples;
   // Ohne Tagebuch, damit ein Tipp darin nicht alle Tage neu rechnet.
-  const measured = useMemo(() => (data && minutes && nights && samples ? { minutes, nights, samples, workouts, journal: {} } : null), [data, minutes, nights, samples, workouts]);
+  const measured = useMemo(() => (data && minutes && nights && samples ? { minutes, nights, samples, workouts, journal: {}, weights: {} } : null), [data, minutes, nights, samples, workouts]);
   const shown = useMemo<Data | null>(() => {
     if (!measured) return null;
     const own = Object.entries({ ...invented?.journal, ...notes }).filter((e): e is [string, string[]] => !!e[1]);
-    return { ...measured, journal: invented ? (Object.fromEntries(own) as Journal) : data?.journal ?? {} };
+    return { ...measured, journal: invented ? (Object.fromEntries(own) as Journal) : data?.journal ?? {}, weights: (invented ?? data)?.weights ?? {} };
   }, [measured, invented, notes, data]);
   // `today` gehört dazu: Um Mitternacht beginnt ein neuer Tag.
   const days = useMemo(() => (measured && today ? buildDays(measured, profile) : new Map<DayKey, Day>()), [measured, profile, today]);
   // Kurz gewartet, weil nach einem Abruf mehreres nacheinander neu rechnet. Ohne Kopplung passiert nichts.
   useEffect(() => {
-    if (demo || !data) return;
-    const now = () => void send(days.values()).catch((e) => write(`Tagwaage nicht erreicht: ${String(e)}`)), t = setTimeout(now, 1500);
+    // Ohne lesbaren Speicher sähe es aus, als wäre alles gelöscht.
+    if (demo || !data || dbError) return;
+    const now = () => void send(days.values(), data.weights).catch((e) => write(`Tagwaage nicht erreicht: ${String(e)}`)), t = setTimeout(now, 1500);
     // Wer gleich zu Tagwaage wechselt, soll dort schon alles finden.
     const leave = () => { if (document.visibilityState === "hidden") now(); };
     document.addEventListener("visibilitychange", leave);
     return () => { clearTimeout(t); document.removeEventListener("visibilitychange", leave); };
-  }, [days, demo, data, write]);
+  }, [days, demo, data, dbError, write]);
   const empty = !!shown && !shown.nights.length && !shown.workouts.length && !shown.minutes.chunks.size;
   const changeProfile = (p: typeof profile) => { setProfile(p); saveProfile(p); };
   const setDemo = (v: boolean) => { newChat(); switchReadings(v); setNotes({}); setDemoState(v); setDay(today); try { localStorage.setItem(DEMO, v ? "1" : "0"); } catch { /* gilt nur jetzt */ } };
@@ -195,6 +198,14 @@ export function App() {
     if (tags) journal[key] = tags; else delete journal[key];
     edits.current++; stored.current = { ...stored.current, journal }; setData(stored.current);
     try { await saveJournal(key, tags); } catch (e) { await reload(); throw e; }
+  };
+
+  /** Mit dem jüngsten Gewicht rechnen auch Kalorien und Muskelbelastung. */
+  const writeWeight = async (key: DayKey, kg: number | null) => {
+    const latest = latestWeight(await saveWeight(key, kg))?.kg;
+    if (latest !== undefined && latest !== profile.weight) changeProfile({ ...profile, weight: latest });
+    feel("erfolg");
+    await reload();
   };
 
   const [name, id] = path.split("/"), current = days.get(day) ?? days.get(today);
@@ -272,12 +283,13 @@ export function App() {
             {name === "erholung" && <RecoveryView day={current} days={days} data={shown!} today={current.key === today} go={go} />}
             {name === "belastung" && <StrainView day={current} days={days} data={shown!} profile={profile} go={go} today={current.key === today} />}
             {name === "alter" && <AgeView day={current} days={days} profile={profile} go={go} />}
-            {name === "gesundheit" && <Health day={current} days={days} go={go} />}
+            {name === "gesundheit" && <Health day={current} days={days} weights={shown!.weights} today={today} go={go} />}
             {name === "stress" && <StressView day={current} days={days} data={shown!} today={current.key === today} back={back("")} />}
             {name === "wert" && id === "steps" && <StepsView day={current} days={days} data={shown!} profile={profile} today={current.key === today} back={back("")} />}
             {name === "wert" && id !== "steps" && id in METRICS && <Metric key={id} id={id as MetricId} day={current} days={days} back={back("")} />}
           </>
         )}
+        {name === "gewicht" && shown && <WeightView weights={shown.weights} today={today} known={profile.weight} demo={demo} save={writeWeight} back={back("gesundheit")} />}
         {name === "tagebuch" && !empty && current && <JournalView from={current.key} today={today} days={days} data={shown!} demo={demo} back={back("")} save={writeJournal} />}
         {name === "einfluss" && !empty && shown && <InfluenceView days={days} data={shown} until={today} back={back("erholung")} go={go} />}
         {name === "plan" && !empty && current && <PlanView day={current.key} days={days} profile={profile} setProfile={changeProfile} back={back("")} />}
@@ -286,7 +298,7 @@ export function App() {
         {name === "nachtragen" && <AddPast back={back("")} recent={recentSports(days, 1)} save={async (w) => { await store(w); setDay(dayKey(w.start)); replace(`training/${w.id}`); }} />}
         {name === "aktivitaeten" && <Activities days={days} go={go} recording={!!rec} today={today} filter={filter} setFilter={setFilter} />}
         {name === "training" && shown && (item ? <Detail key={id} reading={<WorkoutReading item={item} days={days} data={shown} profile={profile} demo={demo} go={go} />} item={item} days={days} profile={profile} change={id.startsWith("demo-") ? undefined : store} back={back("aktivitaeten")} remove={id.startsWith("demo-") ? undefined : async () => { await deleteWorkout(id); back("aktivitaeten")(); await reload(); }} /> : <p className="mt-6 text-soft">Diese Aktivität gibt es nicht mehr.</p>)}
-        {name === "mehr" && <More key={id ?? ""} page={id ?? ""} go={go} back={back("mehr")} charge={power} stand={stand} app={app} setApp={changeApp} days={days} strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={changeProfile} demo={demo} setDemo={setDemo} reload={reload} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
+        {name === "mehr" && <More key={id ?? ""} weights={data?.weights ?? {}} page={id ?? ""} go={go} back={back("mehr")} charge={power} stand={stand} app={app} setApp={changeApp} days={days} strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={changeProfile} demo={demo} setDemo={setDemo} reload={reload} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
       </main>
       {place.path === SHEET && !rec && <Drawer title="Was machst du?" close={back("")}><Start recent={recentSports(days, 4)} begin={(sport) => replace(`bereit/${sport}`)} /></Drawer>}
       {picking === path && dayView && <Drawer title="Tag wählen" close={() => setPicking(null)}><Calendar day={current.key} first={list[0]} today={today} days={days} pick={(d) => { setDay(d); setPicking(null); }} /></Drawer>}

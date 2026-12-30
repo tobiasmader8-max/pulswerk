@@ -11,6 +11,7 @@ import { BarChart, LineChart, pulseScale, SignalChart, zoneSteps } from "../ui/c
 import { Confirm, Empty, primary, secondary, Section, SportIcon, Value } from "../ui/parts";
 import { TrackMap } from "../ui/map";
 import { RangeKey, Track, typical } from "../ui/sheet";
+import { readyText, restAfter } from "../lib/rest";
 import { Zones } from "./strain";
 import { MuscleSection } from "./strength";
 
@@ -85,6 +86,21 @@ function Entry({ item: { workout: w, stats: s, day }, go }: { item: Item; go: (t
 
 const zoneName = (z: number) => (z ? `Zone ${z}` : "unter Zone 1");
 /** Aerob heißt Zone 1 bis 3, anaerob Zone 4 und 5, wie überall in der App. */
+/** Wie lange Pause nach dieser Einheit sinnvoll ist und wann es wieder hart sein darf. */
+function RestCard({ days, id }: { days: Map<DayKey, Day>; id: string }) {
+  const rest = useMemo(() => restAfter(days, id), [days, id]), now = Date.now() / 1000;
+  if (!rest) return null;
+  const open = rest.ready > now;
+  return (
+    <section className="mt-3 rounded-2xl bg-panel p-4">
+      <h2 className="text-sm caps">Nächste harte Einheit</h2>
+      <p className="mt-2 text-2xl leading-tight font-medium first-letter:uppercase">{!rest.hours ? "Jederzeit" : open ? readyText(rest.ready, now) : `${rest.hours} Stunden Pause`}</p>
+      <p className="mt-1 text-soft">{!rest.hours ? "Diese Einheit war leicht genug, dafür brauchst du keine Pause." : open ? `Das sind rund ${rest.hours} Stunden Pause. Locker bewegen kannst du dich vorher.` : "So viel war nach dieser Einheit sinnvoll. Die Zeit ist vorbei."}</p>
+      {rest.hours > 0 && <p className="mt-3 text-sm text-soft">Geschätzt aus Belastung, harten Zonen, Muskelarbeit und deiner Erholung am Morgen danach. Fühlst du dich noch müde, warte länger.</p>}
+    </section>
+  );
+}
+
 function Aerobic({ stats: s, profile, muscles }: { stats: WorkoutStats; profile: Profile; muscles: boolean }) {
   const easy = s.zones[1] + s.zones[2] + s.zones[3], hard = s.zones[4] + s.zones[5], share = hard / (easy + hard);
   if (!(easy + hard > 0) || s.hard === null) return null;
@@ -178,6 +194,7 @@ export function Detail({ reading, item, days, profile, back, remove, change }: {
         {facts.map(([k, v, unit]) => <div key={k}><dt className="text-sm text-soft">{k}</dt><dd className="figure text-3xl leading-tight">{v}{unit && v !== "–" && <span className="ml-1 text-base font-normal text-soft">{unit}</span>}</dd></div>)}
       </dl>
       <Aerobic stats={s} profile={profile} muscles={w.sport === "strength" || w.sport === "climb"} />
+      <RestCard days={days} id={w.id} />
       <Section title="Pulsverlauf">
         {s.source === null ? <Empty>Für diese Zeit liegt kein Puls vor. Rufst du den Strap innerhalb von etwa 43 Stunden ab, wird er ergänzt.</Empty> : (
           <>

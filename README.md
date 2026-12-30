@@ -41,7 +41,7 @@ Zum Erneuern muss der Hintergrunddienst von Sideloadly mit Windows starten. Die 
 
 ## Datenschutz
 
-Schlüssel, Messwerte und Strecken bleiben im Browser oder in der App. Für gespeicherte Strecken lädt die Seite Satellitenbilder von Esri. Dabei erfährt Esri den gezeigten Kartenausschnitt und die IP-Adresse, nicht die Strecke selbst. Der Coach ist aus, bis du einen API-Schlüssel einträgst. Dann gehen mit jeder Frage, einmal am Morgen und nach einer Aktivität Profil und Tageswerte der letzten 14 Tage an Groq, ohne Orte und Strecken. Wer Pulswerk mit Tagwaage koppelt, legt Name, Beginn, Dauer und Kalorien der Aktivitäten der letzten 30 Tage verschlüsselt bei Netlify ab (`bruecke/`). Den Schlüssel kennen nur die beiden Apps. Mit anderen Servern dürfen Website und App per Content-Security-Policy nicht sprechen. Am Strap wird nichts verstellt oder gelöscht.
+Schlüssel, Messwerte und Strecken bleiben im Browser oder in der App. Für gespeicherte Strecken lädt die Seite Satellitenbilder von Esri. Dabei erfährt Esri den gezeigten Kartenausschnitt und die IP-Adresse, nicht die Strecke selbst. Der Coach ist aus, bis du einen API-Schlüssel einträgst. Dann gehen mit jeder Frage, einmal am Morgen und nach einer Aktivität Profil und Tageswerte der letzten 14 Tage an Groq, ohne Orte und Strecken. Wer Pulswerk mit Tagwaage koppelt, legt Name, Beginn, Dauer und Kalorien der Aktivitäten der letzten 30 Tage und sein Gewicht des letzten Jahres verschlüsselt bei Netlify ab (`bruecke/`). Den Schlüssel kennen nur die beiden Apps. Mit anderen Servern dürfen Website und App per Content-Security-Policy nicht sprechen. Am Strap wird nichts verstellt oder gelöscht.
 
 ## Entwickeln
 

@@ -2,7 +2,8 @@ import { Activity, BellRing, ChevronRight, Database, HeartPulse, House, LifeBuoy
 import { useState, type ReactNode } from "react";
 import { compareBackup, exportAll, importBackup, readBackup, type Backup } from "../lib/db";
 import { clock, dateShort, dayName, hours, num, span } from "../lib/format";
-import { dayKey, type DayKey, type Profile } from "../lib/model";
+import { dayKey, type DayKey, type Profile, type Weights } from "../lib/model";
+import { latestWeight } from "../lib/weight";
 import { maxHr, type Day } from "../lib/metrics";
 import { loadCoachKey } from "../lib/coach";
 import { daysCsv, handOver } from "../lib/export";
@@ -47,7 +48,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 }
 
 type Props = {
-  /** Unterseite, leer für die Übersicht. */ page: string; go: (to: string) => void; back: () => void; charge: number | null; stand: number | null;
+  weights: Weights; /** Unterseite, leer für die Übersicht. */ page: string; go: (to: string) => void; back: () => void; charge: number | null; stand: number | null;
   app: AppSettings; setApp: (a: AppSettings) => void; days: Map<DayKey, Day>; strap: ReturnType<typeof useStrap>; syncing: string | null; sync: () => void; profile: Profile; setProfile: (p: Profile) => void; demo: boolean; setDemo: (v: boolean) => void; reload: () => Promise<void>; onConnect: () => void; onDisconnect: () => void;
 };
 const wake = (m: number | null) => (m === null ? "Übliche Zeit" : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} Uhr`);
@@ -210,7 +211,7 @@ function HelpPage({ days, strap }: Props) {
 
 const PAGES: Record<string, [string, (p: Props) => ReactNode]> = {
   strap: ["Strap", (p) => <StrapPage {...p} />],
-  profil: ["Profil", (p) => <ProfileForm profile={p.profile} setProfile={p.setProfile} />],
+  profil: ["Profil", (p) => <ProfileForm profile={p.profile} setProfile={p.setProfile} weights={p.weights} go={p.go} />],
   zonen: ["Pulszonen", (p) => <ZoneSettings profile={p.profile} setProfile={p.setProfile} />],
   uebersicht: ["Übersicht anpassen", (p) => <HomePage {...p} />],
   aktivitaeten: ["Aktivitäten", (p) => <ActivityPage {...p} />],
@@ -232,16 +233,18 @@ function NumberField({ label, note, value, min, max, onChange }: { label: string
   const n = Number(text.replace(",", ".")), bad = text.trim() !== "" && !(n >= min && n <= max);
   return <Field label={label} bad={bad} note={bad ? `Nicht übernommen, erlaubt ist ${min} bis ${max}.` : note}><input inputMode="decimal" className={input} value={text} aria-invalid={bad} onChange={(e) => { const t = e.target.value, v = Number(t.replace(",", ".")); setText(t); if (!t.trim()) onChange(null); else if (v >= min && v <= max) onChange(v); }} /></Field>;
 }
-function ProfileForm({ profile: p, setProfile }: { profile: Profile; setProfile: (p: Profile) => void }) {
+function ProfileForm({ profile: p, setProfile, weights, go }: { weights: Weights; go: (to: string) => void; profile: Profile; setProfile: (p: Profile) => void }) {
   return (
     <>
       <p className="mt-2 mb-5 text-soft">Damit werden Pulszonen, Belastung und Energie genauer. Alles ist freiwillig.</p>
       <div className="grid grid-cols-2 gap-4">
         <NumberField label="Alter" value={p.age} min={12} max={100} onChange={(age) => setProfile({ ...p, age })} />
-        <NumberField label="Gewicht in kg" value={p.weight} min={30} max={250} onChange={(weight) => setProfile({ ...p, weight })} />
+        {latestWeight(weights) ? <div><span className="mb-1.5 block font-medium">Gewicht in kg</span><button type="button" className={`${input} text-left`} onClick={() => go("gewicht")}>{num(latestWeight(weights)!.kg, 1)}</button></div>
+          : <NumberField label="Gewicht in kg" value={p.weight} min={30} max={250} onChange={(weight) => setProfile({ ...p, weight })} />}
         <Field label="Geschlecht"><select className={input} value={p.sex ?? ""} onChange={(e) => setProfile({ ...p, sex: (e.target.value || null) as Profile["sex"] })}><option value="">Keine Angabe</option><option value="w">Weiblich</option><option value="m">Männlich</option></select></Field>
         <Field label="Schlafziel"><select className={input} value={p.sleepGoal} onChange={(e) => setProfile({ ...p, sleepGoal: Number(e.target.value) })}>{[420, 450, 480, 510, 540].map((m) => <option key={m} value={m}>{span(m)}</option>)}</select></Field>
         <div className="col-span-2"><NumberField label="Höchster Puls" value={p.maxHr} min={120} max={230} note={p.maxHr ? "Gemessener Wert" : `Leer lassen, wenn du ihn nicht kennst. Dann gilt ${maxHr({ ...p, maxHr: null })}.`} onChange={(v) => setProfile({ ...p, maxHr: v })} /></div>
+        <div className="col-span-2"><NumberField label="VO₂max" value={p.vo2max ?? null} min={20} max={90} note="Übernimm den Wert aus Zepp, er ist genauer als die Schätzung hier. Leer lassen, dann nimmt Pulswerk den Wert vom Strap oder schätzt ihn aus dem Puls." onChange={(v) => setProfile({ ...p, vo2max: v })} /></div>
       </div>
     </>
   );
@@ -249,13 +252,13 @@ function ProfileForm({ profile: p, setProfile }: { profile: Profile; setProfile:
 
 type Pending = { backup: Backup; fresh: Awaited<ReturnType<typeof compareBackup>>; profile: boolean };
 const many = (n: number, one: string, more: string) => `${num(n)} ${n === 1 ? one : more}`;
-function DataTools({ app, setApp, demo, days, reload, profile, setProfile }: Props) {
+function DataTools({ app, setApp, demo, weights, days, reload, profile, setProfile }: Props) {
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null), [pending, setPending] = useState<Pending | null>(null);
   const save = async () => {
     try { if (await handOver(new File([await exportAll(profile)], `pulswerk-${dayKey(Date.now() / 1000)}.json`, { type: "application/json" }))) { setApp({ ...app, backup: Date.now() / 1000 }); setNote({ text: "Sicherung erstellt." }); } }
     catch { setNote({ text: "Die Sicherung ließ sich nicht erstellen.", bad: true }); }
   };
-  const table = () => handOver(new File([daysCsv(days)], `pulswerk-tage-${dayKey(Date.now() / 1000)}.csv`, { type: "text/csv" })).catch(() => setNote({ text: "Die Tabelle ließ sich nicht erstellen.", bad: true }));
+  const table = () => handOver(new File([daysCsv(days, weights)], `pulswerk-tage-${dayKey(Date.now() / 1000)}.csv`, { type: "text/csv" })).catch(() => setNote({ text: "Die Tabelle ließ sich nicht erstellen.", bad: true }));
   const list = [...days.values()], first = list.find((d) => d.sleep || d.workouts.length || d.seen);
   const load = async (file?: File) => {
     if (!file) return;
@@ -276,7 +279,7 @@ function DataTools({ app, setApp, demo, days, reload, profile, setProfile }: Pro
         <button type="button" className={secondary} onClick={() => void save()}>Sicherung speichern</button>
         <label className={`${secondary} cursor-pointer focus-within:outline-2`}>Sicherung laden<input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ""; }} /></label>
       </div>
-      <p className="mt-3 text-sm text-soft">In der Sicherung stecken alle Messwerte, Aktivitäten, das Tagebuch, dein Profil, Zonen und Ziele. Der Schlüssel des Straps und der des Coachs fehlen absichtlich, heb sie getrennt auf.</p>
+      <p className="mt-3 text-sm text-soft">In der Sicherung stecken alle Messwerte, Aktivitäten, das Tagebuch, dein Gewicht, dein Profil, Zonen und Ziele. Der Schlüssel des Straps und der des Coachs fehlen absichtlich, heb sie getrennt auf.</p>
       {pending && (
         <div className="mt-4 rounded-2xl bg-panel p-4" role="group" aria-label="Sicherung laden">
           <h3 className="font-medium">Sicherung {pending.backup.created ? `vom ${dayName(dayKey(pending.backup.created)).replace(/^(Heute|Gestern)$/, (d) => (d === "Heute" ? "heutigen Tag" : "gestrigen Tag"))}, ${clock(pending.backup.created)} Uhr` : "ohne Datum"}</h3>
@@ -288,8 +291,8 @@ function DataTools({ app, setApp, demo, days, reload, profile, setProfile }: Pro
       {note && <p role={note.bad ? "alert" : "status"} className={`mt-3 ${note.bad ? "text-bad" : "text-soft"}`}>{note.text}</p>}
       </Section>
       <Section title="Tabelle"><p className="mb-3 text-soft">Alle Tageswerte als CSV-Datei für Excel oder Numbers. Sie enthält deine Messwerte im Klartext.</p><button type="button" className={secondary} onClick={() => void table()}>Tabelle erstellen</button></Section>
-      <BridgeSection days={days} demo={demo} />
-      <Section title="Was dein Gerät verlässt"><p className="text-soft">Drei Dinge gehen nach außen: Fragen an den Coach schicken Tageswerte an Groq, wenn du ihn einschaltest. Satellitenkarten lädt Esri und sieht dabei, welchen Ausschnitt du ansiehst. Verbindest du Tagwaage, liegen deine Aktivitäten der letzten 30 Tage verschlüsselt in einem Zwischenspeicher bei Netlify. Lesen können sie nur deine beiden Apps.</p></Section>
+      <BridgeSection days={days} weights={weights} demo={demo} />
+      <Section title="Was dein Gerät verlässt"><p className="text-soft">Drei Dinge gehen nach außen: Fragen an den Coach schicken Tageswerte an Groq, wenn du ihn einschaltest. Satellitenkarten lädt Esri und sieht dabei, welchen Ausschnitt du ansiehst. Verbindest du Tagwaage, liegen deine Aktivitäten der letzten 30 Tage und dein Gewicht verschlüsselt in einem Zwischenspeicher bei Netlify. Lesen können sie nur deine beiden Apps.</p></Section>
     </>
   );
 }
