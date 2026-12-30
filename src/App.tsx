@@ -313,11 +313,11 @@ export function App() {
             {name === "" && <Home day={current} days={days} data={shown!} profile={profile} today={current.key === today} demo={demo} hidden={app.hidden} recording={!!rec} go={go} />}
             {name === "schlaf" && <SleepView ask={() => setAsking(path)} profile={profile} day={current} days={days} data={shown!} today={current.key === today} go={go} />}
             {name === "erholung" && <RecoveryView ask={() => setAsking(path)} day={current} days={days} data={shown!} today={current.key === today} go={go} />}
-            {name === "belastung" && <StrainView day={current} days={days} data={shown!} profile={profile} go={go} today={current.key === today} />}
+            {name === "belastung" && <StrainView ask={() => setAsking(path)} day={current} days={days} data={shown!} profile={profile} go={go} today={current.key === today} />}
             {name === "alter" && <AgeView day={current} days={days} profile={profile} go={go} />}
             {name === "gesundheit" && <Health day={current} days={days} weights={shown!.weights} today={today} go={go} />}
             {name === "stress" && <StressView day={current} days={days} data={shown!} today={current.key === today} back={back("")} />}
-            {name === "wert" && id in MARKS && <MarkView id={id as MarkId} day={current} days={days} go={replace} />}
+            {name === "wert" && id in MARKS && <MarkView id={id as MarkId} day={current} days={days} go={replace} open={go} />}
             {name === "wert" && id === "steps" && <StepsView day={current} days={days} data={shown!} profile={profile} today={current.key === today} />}
           </>
         )}

@@ -4,8 +4,8 @@ import { pulseCurve, strainTarget, zoneBounds, zoneOf, zoneRange, type Day } fro
 import type { Data, DayKey, Profile } from "../lib/model";
 import { pulseScale, SignalChart, zoneSteps, type Signal } from "../ui/charts";
 import { adviceFor } from "../lib/rest";
-import { Empty, Events, Insight, Section, Value } from "../ui/parts";
-import { Hero, Lane, Lanes, Line, Lines, RangeKey, Sheet, Track, typical } from "../ui/sheet";
+import { Empty, Events, Section, Value } from "../ui/parts";
+import { CoachCard, Hero, Lane, Lanes, Line, Lines, RangeKey, Sheet, Track, typical } from "../ui/sheet";
 import { average } from "../ui/trend";
 import { before } from "./home";
 import { KeyRows, WeekTrends } from "./marks";
@@ -39,7 +39,7 @@ function finePulse(minutes: Signal, day: Day): Signal {
 
 const total = (d: Day) => d.zones.slice(1).reduce((n, z) => n + z, 0);
 
-export function StrainView({ day, days, data, profile, go, today }: { day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; go: (to: string) => void; today: boolean }) {
+export function StrainView({ day, days, data, profile, go, today, ask }: { /** Öffnet das Gespräch zu dieser Seite. */ ask: () => void; day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; go: (to: string) => void; today: boolean }) {
   const [chosen, setChosen] = useState<number | null>(null), score = day.recovery?.score ?? null, advice = useMemo(() => (today ? adviceFor(day, days, Date.now() / 1000) : null), [today, day, days]), target = advice ? advice.target : score === null ? null : strainTarget(score), v = day.strain;
   const past = before(days, day.key, 30).filter((d) => d.strain !== null), row = { day, past }, bounds = zoneBounds(profile), range = chosen === null ? null : zoneRange(chosen, profile);
   const hr = useMemo(() => finePulse(data.minutes.pulse(day.start, day.end - 60), day), [data, day]), blue = "var(--color-strain)", usual = average(past.map((d) => d.strain));
@@ -47,7 +47,8 @@ export function StrainView({ day, days, data, profile, go, today }: { day: Day; 
   return (
     <>
       <Hero title={today ? "Belastung heute" : "Belastung an diesem Tag"} name="Belastung" value={v === null ? null : num(v, 1)} share={v === null ? null : v / 21} color={blue} target={target ? [target[0] / 21, target[1] / 21] : undefined} usual={usual === null ? null : num(usual, 1)} />
-      <KeyRows ids={["training", "steps"]} day={day} days={days} past={past} today={today} go={go} />
+      <KeyRows ids={["zonen13", "zonen45", "kraft", "steps"]} day={day} days={days} past={past} today={today} go={go} />
+      {advice ? <CoachCard title={advice.title} text={advice.text} ask={ask} /> : target && v !== null && <CoachCard title={v < target[0] ? "Unter dem Ziel" : v <= target[1] ? "Im Zielbereich" : "Über dem Ziel"} text={`Zu deiner Erholung an diesem Tag passte eine Belastung von ${target[0]} bis ${target[1]}.`} ask={ask} />}
       <Sheet title="Puls und Zonen" usual={null} format={(x) => num(x, 1)} good={0} least={0.5} info="Die Belastung geht von 0 bis 21 und wächst mit Puls und Dauer. In den Zonen zählen Trainings und Minuten, in denen dein Puls bei Bewegung oder länger erhöht ist. Der gestrichelte Bereich umfasst die mittlere Hälfte der letzten 30 Tage. Tippe auf einen Kreis, um eine Zone in der Kurve zu sehen.">
         <div className="mt-3">{hr.length > 1 ? <SignalChart key={day.key} from={day.start} to={day.end} points={hr} scale={pulseScale(hr)} color="var(--color-curve)" label="Puls über den Tag" idle={day.workouts.length ? "Puls über den Tag, Aktivitäten hinterlegt" : "Puls über den Tag"} format={(x) => `${num(x)} bpm`}
           edges={[]} hoursAt={[0, 0.25, 0.5, 0.75, 1].map((p) => day.start + p * (day.end - day.start))} spans={day.workouts.map(({ workout: w }) => ({ start: w.start, end: Math.min(w.end, day.end), color: "#fff" }))}
@@ -60,7 +61,6 @@ export function StrainView({ day, days, data, profile, go, today }: { day: Day; 
           <Line {...row} name="Höchster Puls" mark={blue} pick={peak} format={(x) => num(x)} good={0} least={3} />
         </Lines>
       </Sheet>
-      {advice ? <Insight title={advice.title}>{advice.text}</Insight> : <Insight title={!target || v === null ? "Noch kein Ziel" : v < target[0] ? "Unter dem Ziel" : v <= target[1] ? "Im Zielbereich" : "Über dem Ziel"}>{target ? `Zu deiner Erholung passt eine Belastung von ${target[0]} bis ${target[1]}.` : "Ein Zielbereich erscheint, sobald es einen Erholungswert gibt."}</Insight>}
       <Section title="Aktivitäten">{day.workouts.length ? <Events day={day} go={go} sleep={false} /> : <Empty>An diesem Tag gibt es keine Aufzeichnung.</Empty>}</Section>
       <MuscleWeek days={days} day={day.key} />
       <WeekTrends group="belastung" day={day} days={days} go={go} />

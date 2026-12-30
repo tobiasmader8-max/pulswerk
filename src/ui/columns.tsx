@@ -4,7 +4,7 @@ import { Fade, Readout, Table, usePick, useWidth } from "./charts";
 
 export type Column = {
   key: string; /** Leer heißt ohne Beschriftung. */ tick: string; /** Zweite Zeile darunter, der Tag im Monat. */ sub?: string; label: string; /** Der Wert in Worten, null ohne Messung. */ text: string | null;
-  parts?: { from: number; to: number; color: string }[]; above?: string; below?: string;
+  parts?: { from: number; to: number; color: string }[]; above?: string; below?: string; /** Zahl weiß statt in der Farbe der Säule. */ white?: boolean;
 };
 export type Track = { name: string; color: string; values: (number | null)[]; format?: (v: number) => string };
 export type Item = { name: string; color: string; /** Ring statt Kästchen, für Linien. */ ring?: boolean };
@@ -21,7 +21,7 @@ export const Legend = ({ items, right = false }: { items: Item[]; right?: boolea
 /** Säulen und Linien über gleich breiten Zeitabschnitten: gestapelt, schwebend oder mit Verlauf darüber. `plain` ist die Karte im Wochentrend, ohne Achse und ohne Antippen. */
 export function ColumnChart({ columns, tracks = [], min, max, ticks, axis, down = false, lit, band, avg, legend, label, plain = false }: Axis & { columns: Column[]; tracks?: Track[]; /** Hervorgehobener Tag. */ lit?: string; /** Schmales Band um den Schnitt. */ band?: readonly [number, number] | null; /** Schnitt als gestrichelte Linie mit Schild an der Achse. */ avg?: number | null; legend?: Item[]; label: string; plain?: boolean }) {
   const id = useId(), n = columns.length, left = plain ? 0 : LEFT, height = plain ? 300 : 420, top = 24, bottom = 42, [ref, width] = useWidth(), plot = Math.max(1, width - left - (n > 7 ? 9 : 0)), [at, touch] = usePick(n, left, plot);
-  const h = height - top - bottom, slot = plot / n, w = n <= 7 ? Math.min(18, slot * 0.38) : Math.max(1.5, slot - 1.6), x = (i: number) => left + (i + 0.5) * slot, share = (v: number) => (Math.max(min, Math.min(max, v)) - min) / (max - min), y = (v: number) => top + (down ? share(v) : 1 - share(v)) * h, chosen = at === null ? null : columns[at];
+  const h = height - top - bottom, slot = plot / n, w = n <= 4 ? slot * 0.72 : n <= 7 ? Math.min(18, slot * 0.38) : Math.max(1.5, slot - 1.6), x = (i: number) => left + (i + 0.5) * slot, share = (v: number) => (Math.max(min, Math.min(max, v)) - min) / (max - min), y = (v: number) => top + (down ? share(v) : 1 - share(v)) * h, chosen = at === null ? null : columns[at];
   const long = n > 7, path = (values: (number | null)[]) => { const p = (long ? calm(values) : values).flatMap((v, i): [number, number][] => (v === null ? [] : [[x(i), y(v)]])); return p.length ? curve(p) : ""; };
   const said = `${label}. ${columns.map((c) => `${c.label}: ${c.text ?? "keine Messung"}`).join(". ")}`, size = slot < 42 ? "text-xs" : "text-sm";
   return (
@@ -33,7 +33,7 @@ export function ColumnChart({ columns, tracks = [], min, max, ticks, axis, down 
         {band && <rect x={left} width={plot} y={y(band[1])} height={Math.max(0, y(band[0]) - y(band[1]))} fill="#fff" opacity={0.1} />}
         {ticks.map((v) => <g key={v}><line x1={left} x2={width} y1={y(v)} y2={y(v)} stroke="var(--color-line)" />{!plain && <text x={0} y={y(v) + 4} className="fill-soft text-xs font-medium tabular-nums">{axis(v)}</text>}</g>)}
         {columns.map((c, i) => {
-          const parts = c.parts?.filter((p) => p.to > p.from) ?? [], edges = c.parts?.length ? c.parts.flatMap((p) => [y(p.from), y(p.to)]) : null, ink = parts.length > 1 ? "var(--color-ink)" : c.parts?.[0].color;
+          const parts = c.parts?.filter((p) => p.to > p.from) ?? [], edges = c.parts?.length ? c.parts.flatMap((p) => [y(p.from), y(p.to)]) : null, ink = c.white || parts.length > 1 ? "var(--color-ink)" : c.parts?.[0].color;
           return (
             <g key={c.key}>
               <g opacity={at === null || at === i ? 1 : 0.5}>{parts.map((p, k) => { const a = Math.min(y(p.from), y(p.to)), cut = k < parts.length - 1 ? 1.5 : 0; return <rect key={k} x={x(i) - w / 2} width={w} y={a + cut} height={Math.max(1, Math.abs(y(p.from) - y(p.to)) - cut)} rx={parts.length === 1 && n <= 7 ? 2 : 0} fill={p.color} />; })}</g>
