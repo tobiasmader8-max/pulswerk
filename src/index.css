@@ -27,6 +27,18 @@
   --color-zone3: #63c599;
   --color-zone4: #f7aa64;
   --color-zone5: #f15827;
+  /* Fünf Schriftgrößen, mehr gibt es nicht: Beiwerk, Text, Zwischentitel und Zeilenwerte, Seitentitel und Kartenwerte, Hauptwert. */
+  --text-*: initial;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.4;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.3;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 1.2;
+  --text-6xl: 3.5rem;
+  --text-6xl--line-height: 1;
   --font-sans: "Barlow", system-ui, sans-serif;
   --font-figure: "Barlow Semi Condensed", "Barlow", system-ui, sans-serif;
 }
@@ -99,11 +111,11 @@ main { timeline-scope: --dock; }
 .dock-way { height: var(--way); margin-bottom: calc(-1 * var(--way)); view-timeline: --dock block; view-timeline-inset: env(safe-area-inset-top) 0px; pointer-events: none; }
 .dock { position: relative; z-index: 20; }
 /* Schwebende Glaskapsel. Der Filter sitzt auf dem Element, das eingeblendet wird, sonst setzte er währenddessen aus. */
-.rings { --shift: 2.0625rem; }
+.rings { --shift: 2.375rem; }
 @media (max-width: 359px) { .rings { --shift: 1.125rem; } }
 :is(.rings-bar, .age-bar) { position: absolute; inset: 0.25rem -0.25rem auto; height: 3.25rem; border-radius: 999px; opacity: 0; background: linear-gradient(rgb(255 255 255 / 0.17), rgb(255 255 255 / 0.07) 45%, rgb(255 255 255 / 0.1)), rgb(28 36 41 / 0.42); -webkit-backdrop-filter: blur(14px) saturate(1.7); backdrop-filter: blur(14px) saturate(1.7); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.38), inset 0 0 0 1px rgb(255 255 255 / 0.13), inset 0 -8px 14px -10px rgb(255 255 255 / 0.25), 0 8px 24px rgb(0 0 0 / 0.35); }
 .age-bar { height: 4.25rem; }
-:is(.rings-bar, .age-bar)::before { content: ""; position: absolute; inset: calc(-0.25rem - env(safe-area-inset-top)) -1rem 100%; background: linear-gradient(var(--color-ground) 40%, transparent); }
+:is(.rings-bar, .age-bar)::before { content: ""; position: absolute; inset: calc(-0.25rem - env(safe-area-inset-top)) -0.75rem 100%; background: linear-gradient(var(--color-ground) 40%, transparent); }
 .dock-text { position: absolute; top: 0.25rem; left: calc(50% - var(--shift) + var(--small) / 2 + 0.4375rem); display: flex; height: 3.25rem; flex-direction: column; justify-content: center; text-align: left; }
 .dock-in { opacity: 0; }
 .dock-ring { transform-origin: 50% 0; }
@@ -128,7 +140,7 @@ main { timeline-scope: --dock; }
 @keyframes dock-age { to { transform: translateY(calc(4.25rem - var(--big) / 2)) scale(0.4); } }
 @keyframes dock-out { 35%, to { opacity: 0; } }
 @keyframes dock-number { 55% { opacity: 1; } 75%, to { opacity: 0; } }
-@keyframes dock-beside { from { transform: translateX(2.5rem); } 70% { opacity: 0; } 90% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes dock-beside { from { transform: translateX(0.75rem); } 70% { opacity: 0; } 90% { opacity: 1; } to { opacity: 1; transform: none; } }
 @keyframes dock-in { 55% { opacity: 0; } to { opacity: 1; } }
 /* Angedockt fängt der Knopf nur noch Tipps auf der Leiste ab, nicht auf dem Inhalt darunter. */
 @keyframes dock-hit { to { clip-path: inset(-0.5rem 0 calc(var(--way) - 0.25rem) 0); } }

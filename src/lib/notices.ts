@@ -1,6 +1,6 @@
 import { IN_APP } from "../platform";
 import { hours, num, span } from "./format";
-import { tonight, type Day } from "./metrics";
+import { ownNeed, tonight, type Day } from "./metrics";
 import { dayKey, dayStart, shiftDay, type DayKey, type Profile } from "./model";
 import { nameOf } from "./sports";
 
@@ -38,9 +38,9 @@ const hour = (t: number) => new Date(t * 1000).getHours();
 const daytime = (t: number) => { const start = dayStart(dayKey(t)); return hour(t) < 8 ? start + 9 * 3600 : hour(t) >= 22 ? start + 21 * 3600 : t; };
 const time = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
 
-type Input = { days: Map<DayKey, Day>; profile: Profile; now: number; /** Letzter Abruf. */ stand: number | null; expires?: number; battery: number | null; /** Sofortige Mitteilungen nur, wenn die App nicht offen ist. */ hidden: boolean; kinds: Record<Kind, boolean>; seen: Seen | null };
+type Input = { days: Map<DayKey, Day>; profile: Profile; now: number; /** Letzter Abruf. */ stand: number | null; expires?: number; battery: number | null; /** Sofortige Mitteilungen nur, wenn die App nicht offen ist. */ hidden: boolean; kinds: Record<Kind, boolean>; seen: Seen | null; /** Heute am Tag geschlafen, in Minuten. */ nap?: number };
 /** Was gemeldet werden soll, und was danach als gemeldet gilt. */
-export function notices({ days, profile, now, stand, expires, battery, hidden, kinds, seen }: Input): { list: Notice[]; seen: Seen } {
+export function notices({ days, profile, now, stand, expires, battery, hidden, kinds, seen, nap = 0 }: Input): { list: Notice[]; seen: Seen } {
   const list: Notice[] = [], today = days.get(dayKey(now)), quiet = hour(now) < 7 || hour(now) >= 22;
   const found = [...days.values()].slice(-2).flatMap((d) => d.workouts).filter((w) => w.workout.strap && w.workout.end < now), newest = found.reduce((n, w) => Math.max(n, w.workout.start), 0);
   // Beim ersten Mal ist alles alt.
@@ -69,7 +69,7 @@ export function notices({ days, profile, now, stand, expires, battery, hidden, k
   const nights = [...days.values()].flatMap((d) => d.sleep ?? []);
   let day = dayKey(now);
   for (const [i, id] of [BED, BED_NEXT].entries()) {
-    const plan = tonight(nights, profile.sleepGoal, i ? 0 : today?.strain ?? 0, profile.wake);
+    const plan = tonight(nights, ownNeed(nights, profile), i ? 0 : today?.strain ?? 0, profile.wake, 1, i ? 0 : nap);
     if (!plan) break;
     let at = dayStart(day) + (plan.bed - 30) * 60;
     if (at <= now + 60) { day = shiftDay(day, 1); at = dayStart(day) + (plan.bed - 30) * 60; }

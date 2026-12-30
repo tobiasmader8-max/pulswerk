@@ -20,7 +20,7 @@ export function SportIcon({ sport, className = "size-5" }: { sport: string; clas
 export function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
     <section className="mt-9">
-      <div className="mb-3 flex min-h-6 items-center justify-between gap-3"><h2 className="text-2xl font-medium">{title}</h2>{aside}</div>
+      <div className="mb-3 flex min-h-6 items-center justify-between gap-3"><h2 className="text-xl font-medium">{title}</h2>{aside}</div>
       {children}
     </section>
   );
@@ -128,8 +128,8 @@ export function Events({ day, go, sleep = true, workouts = true }: { day: Day; g
   const row = (key: string, to: string, color: string, value: ReactNode, name: string, start: number, end: number) => (
     <li key={key}><button type="button" onClick={() => go(to)} className={`flex w-full items-center gap-3 rounded-xl text-left active:opacity-80 bg-raised p-2 pr-3 max-[350px]:gap-2`}>
       <span className="figure flex min-w-24 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xl text-ground max-[350px]:min-w-20 max-[350px]:gap-1.5 max-[350px]:px-2" style={{ background: color }}>{value}</span>
-      <span className="min-w-0 flex-1 truncate text-sm caps max-[350px]:text-xs max-[350px]:tracking-normal">{name}</span>
-      <span className="border-r-2 pr-2 text-right text-xs leading-relaxed font-medium text-soft tabular-nums" style={{ borderColor: color }}>{dayKey(start) !== day.key && `[${shortDay(dayKey(start))}] `}{clock(start)}<br />{clock(end)}</span>
+      <span className="min-w-0 flex-1 truncate text-sm caps max-[350px]:text-sm max-[350px]:tracking-normal">{name}</span>
+      <span className="border-r-2 pr-2 text-right text-sm leading-relaxed font-medium text-soft tabular-nums" style={{ borderColor: color }}>{dayKey(start) !== day.key && `[${shortDay(dayKey(start))}] `}{clock(start)}<br />{clock(end)}</span>
     </button></li>
   );
   const s = day.sleep;
@@ -151,7 +151,7 @@ export function Arrow({ value, usual, good, least, tone }: { value: number; usua
 
 /** Kennzahl als Karte: Name links, rechts der Wert und darunter das Übliche. */
 export function Stat({ icon: Icon, name, value, usual, arrow, onClick }: { icon: LucideIcon; name: string; value: string; usual?: string; arrow?: ReactNode; onClick?: () => void }) {
-  const inner = <><Icon className="size-5 shrink-0 text-soft" aria-hidden /><span className="min-w-0 flex-1 text-left text-sm caps">{name}</span><span className="text-right"><span className="figure flex items-center justify-end gap-1 text-2xl leading-tight"><Value text={value} /><span className="grid w-4 place-items-center">{arrow}</span></span>{usual && <span className="figure mr-5 block text-sm text-soft">Ø {usual}</span>}</span></>;
+  const inner = <><Icon className="size-5 shrink-0 text-soft" aria-hidden /><span className="min-w-0 flex-1 text-left text-sm caps">{name}</span><span className="text-right"><span className="figure flex items-center justify-end gap-1 text-xl leading-tight"><Value text={value} /><span className="grid w-4 place-items-center">{arrow}</span></span>{usual && <span className="figure mr-5 block text-sm text-soft">Ø {usual}</span>}</span></>;
   const look = "flex min-h-18 w-full items-center gap-3 rounded-2xl bg-panel px-4 py-2";
   return onClick ? <button type="button" className={`${look} active:opacity-80`} onClick={onClick}>{inner}</button> : <div className={look}>{inner}</div>;
 }
@@ -159,7 +159,7 @@ export function Stat({ icon: Icon, name, value, usual, arrow, onClick }: { icon:
 /** Das eigene Zeichen, ein Pulsschlag. */
 export const Mark = ({ className = "size-5" }: { className?: string }) => <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 13h4l2.5-7 4.5 12 2.5-5H21" /></svg>;
 export function Insight({ title, children }: { title: string; children: ReactNode }) {
-  return <div className="mt-8"><h2 className="flex items-center gap-2.5 caps"><span className="grid size-8 place-items-center rounded-full border-2"><Mark className="size-4" /></span>{title}</h2><p className="mt-2 text-lg leading-snug text-pretty text-soft">{children}</p></div>;
+  return <div className="mt-8"><h2 className="flex items-center gap-2.5 caps"><span className="grid size-8 place-items-center rounded-full border-2"><Mark className="size-4" /></span>{title}</h2><p className="mt-2 text-base leading-snug text-pretty text-soft">{children}</p></div>;
 }
 
 export const Empty = ({ children }: { children: ReactNode }) => <p className="rounded-2xl bg-panel p-4 text-soft">{children}</p>;

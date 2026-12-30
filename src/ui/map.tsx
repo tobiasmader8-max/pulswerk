@@ -34,7 +34,7 @@ function Satellite({ legs, active, className }: { legs: TrackPoint[][]; active: 
     <div className={`relative isolate overflow-hidden ${className}`}>
       <div ref={box} className="absolute inset-0 bg-[#1b2226]!" />
       {offline && <p className="absolute inset-x-3 top-3 z-1000 rounded-lg bg-ground/85 px-3 py-2 text-sm text-soft" role="status">Satellitenbild gerade nicht erreichbar.</p>}
-      <p className="absolute bottom-0 left-0 z-1000 rounded-tr-md bg-ground/75 px-2 py-0.5 text-[0.6875rem] text-ink">© Esri, Maxar, Earthstar Geographics</p>
+      <p className="absolute bottom-0 left-0 z-1000 rounded-tr-md bg-ground/75 px-2 py-0.5 text-sm text-ink">© Esri, Maxar, Earthstar Geographics</p>
     </div>
   );
 }

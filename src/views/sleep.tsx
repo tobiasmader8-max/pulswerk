@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { clock, num, span } from "../lib/format";
-import { tonight, type Day } from "../lib/metrics";
+import { sleepPlan, type Day } from "../lib/metrics";
 import { sleepVerdict } from "../lib/verdict";
 import type { Data, DayKey, Profile } from "../lib/model";
 import type { StageKind } from "../strap/history";
@@ -17,7 +17,7 @@ export function Hypnogram({ day, chosen }: { day: Day; chosen: StageKind | null 
   const { night } = day.sleep!, span = night.end - night.start, order: StageKind[] = ["wach", "rem", "leicht", "tief"];
   return (
     <div className="grid grid-cols-[3.25rem_1fr] gap-x-2">
-      <div className="grid h-36 grid-rows-4 items-center text-xs text-soft caps">{order.map((k) => <span key={k}>{LANES.find((l) => l[0] === k)![1]}</span>)}</div>
+      <div className="grid h-36 grid-rows-4 items-center text-sm text-soft caps">{order.map((k) => <span key={k}>{LANES.find((l) => l[0] === k)![1]}</span>)}</div>
       <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="h-36 w-full" role="img" aria-label="Schlafphasen im Verlauf der Nacht">
         {[1, 2, 3].map((i) => <line key={i} x1={0} x2={100} y1={i * 10} y2={i * 10} stroke="var(--color-line)" vectorEffect="non-scaling-stroke" />)}
         {night.stages.map((s) => <rect key={s.start} x={((s.start - night.start) / span) * 100} width={Math.max(0.3, ((s.end - s.start) / span) * 100 - 0.15)} y={order.indexOf(s.kind) * 10 + 2} height={6} fill={`var(--color-${s.kind})`} opacity={chosen && chosen !== s.kind ? 0.3 : 1} />)}
@@ -40,7 +40,7 @@ export function SleepView({ day, days, data, today, profile, go, ask }: { /** Ö
   const trend = <WeekTrends group="schlaf" day={day} days={days} go={go} />;
   // Minutenwerte hält der Strap nur etwa 43 Stunden.
   if (!s) return <><Hero title={title} name="Schlafwert" value={null} share={null} color="var(--color-sleep)" usual={null} /><div className="mt-4"><Empty>{Date.now() / 1000 - day.end < 43 * 3600 ? "Für diese Nacht liegen keine Schlafdaten vor. Verbinde den Strap, um sie abzurufen." : "Für diese Nacht liegen keine Schlafdaten vor."}</Empty></div>{trend}</>;
-  const plan = today ? tonight([...days.values()].flatMap((d) => d.sleep ?? []), profile.sleepGoal, day.strain ?? 0, profile.wake) : null;
+  const plan = today ? sleepPlan(days, profile, data.journal, day.key) : null;
   const { night } = s, inBed = (night.end - night.start) / 60, p = day.sleepScore!;
   const past = before(days, day.key, 30).filter((d) => d.sleep), row = { day, past }, picked = night.stages.filter((x) => x.kind === chosen);
   const from = night.start - 1800, to = night.end + 1800, hr = data.minutes.pulse(from, to);

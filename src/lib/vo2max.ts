@@ -52,25 +52,39 @@ function riding(w: Workout, kg: number): (from: number) => number | null {
   };
 }
 
-/** Schätzung aus einer Einheit. Null, wenn sie nicht genug gleichmäßige Abschnitte hat. */
-export function vo2OfWorkout(w: Workout, rest: number, max: number, kg: number | null): number | null {
-  const need = RUNS.has(w.sport) && w.track.length > 20 ? running(w) : RIDES.has(w.sport) && w.ride?.length && kg ? riding(w, kg) : null;
-  if (!need || max - rest < 60) return null;
-  const pauses = w.fit ? [...w.pauses, ...w.fit.pauses] : w.pauses, found: number[] = [];
+/** Gleichmäßige Abschnitte von zwei Minuten: Puls und dazu der Sauerstoffbedarf. */
+function steady(w: Workout, need: (from: number) => number | null, fits: (pulse: number) => boolean): { pulse: number; vo2: number }[] {
+  const pauses = w.fit ? [...w.pauses, ...w.fit.pauses] : w.pauses, found: { pulse: number; vo2: number }[] = [];
   for (let from = w.start + WARM; from + SPAN <= w.end; from += STEP) {
     if (pausedSeconds(from - 60, from + SPAN, pauses) > 0) continue;
     // Der Puls hinkt nach, darum zählt er erst ab der zweiten Minute.
     const pulse = inside(w.hr, from + 60, from + SPAN).map((x) => x[1]);
-    if (pulse.length < 6 || sd(pulse) > 4) continue;
-    const share = (mean(pulse) - rest) / (max - rest);
-    if (share < 0.5 || share > 0.95) continue;
+    if (pulse.length < 6 || sd(pulse) > 4 || !fits(mean(pulse))) continue;
     const vo2 = need(from);
-    if (vo2 !== null) found.push(3.5 + (vo2 - 3.5) / ((share - 0.0886) / 0.972));
+    if (vo2 !== null) found.push({ pulse: mean(pulse), vo2 });
   }
+  return found;
+}
+/** Schätzung aus einer Einheit. Null, wenn sie nicht genug gleichmäßige Abschnitte hat. */
+export function vo2OfWorkout(w: Workout, rest: number, max: number, kg: number | null): number | null {
+  const need = RUNS.has(w.sport) && w.track.length > 20 ? running(w) : RIDES.has(w.sport) && w.ride?.length && kg ? riding(w, kg) : null;
+  if (!need || max - rest < 60) return null;
+  const share = (pulse: number) => (pulse - rest) / (max - rest);
+  const found = steady(w, need, (p) => share(p) >= 0.5 && share(p) <= 0.95).map((x) => 3.5 + (x.vo2 - 3.5) / ((share(x.pulse) - 0.0886) / 0.972));
   if (found.length < LEAST) return null;
   found.sort((a, b) => a - b);
   const q = (p: number) => found[Math.round((found.length - 1) * p)], value = median(found);
   return q(0.75) - q(0.25) > SPREAD || value < 20 || value > 90 ? null : value;
+}
+const parts = new WeakMap<Workout, { pulse: number; output: number }[]>();
+/** Puls und Leistung der gleichmäßigen Abschnitte: beim Laufen Meter je Sekunde, umgerechnet auf die Ebene, auf dem Rad Watt. */
+export function steadyParts(w: Workout): { pulse: number; output: number }[] {
+  const old = parts.get(w);
+  if (old) return old;
+  const run = RUNS.has(w.sport) && w.track.length > 20, ride = RIDES.has(w.sport) && !!w.ride?.length;
+  const list = run ? steady(w, running(w), () => true).map((x) => ({ pulse: x.pulse, output: (x.vo2 - 3.5) / 12 })) : ride ? steady(w, riding(w, 1), () => true).map((x) => ({ pulse: x.pulse, output: (x.vo2 - 7) / 10.8 })) : [];
+  parts.set(w, list);
+  return list;
 }
 
 export type Vo2Source = "profil" | "strap" | "lauf" | "rad" | "puls";

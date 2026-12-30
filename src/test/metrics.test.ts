@@ -17,11 +17,11 @@ describe("Erholung", () => {
     expect(recovery(stat(20), usual.slice(0, 6), 480, null)).toMatchObject({ score: null, nights: 6 });
     expect(recovery(stat(14), usual, 480, null).score).not.toBeNull();
   });
-  it("bewertet eine übliche Nacht mit rund 80 und eine schlechte klar niedriger", () => {
+  it("bewertet eine übliche Nacht mit rund 60 und eine schlechte klar niedriger", () => {
     const normal = recovery(stat(14), usual, 480, null).score!, bad = recovery(stat(14, { hrv: 32, rhr: 61 }), usual, 480, null).score!;
-    expect(normal).toBeGreaterThan(75);
-    expect(normal).toBeLessThan(90);
-    expect(bad).toBeLessThan(45);
+    expect(normal).toBeGreaterThan(54);
+    expect(normal).toBeLessThan(70);
+    expect(bad).toBeLessThan(25);
   });
   it("gibt ohne HRV und Puls keinen Wert aus", () => expect(recovery(stat(14, { valid: false }), usual, 480, null).score).toBeNull());
 });
@@ -202,18 +202,18 @@ describe("Übliches, Stress und Plan", () => {
   });
   it("rechnet Bettzeit und Bedarf", () => {
     const nights = Array.from({ length: 10 }, (_, i) => stat(i, { night: night(T0 + i * 86400 - 3600, 480), asleep: 440 }));
-    expect(sleepNeed(nights, 480)).toEqual({ goal: 480, debt: 20, strain: 0, total: 500 });
+    expect(sleepNeed(nights, 480)).toEqual({ goal: 480, debt: 20, strain: 0, nap: 0, total: 500 });
     // Belastung 14 kostet 24 Minuten mehr, ruhige Tage nichts, und bei 45 ist Schluss.
     expect([sleepNeed(nights, 480, 14).total, sleepNeed(nights, 480, 6).total, sleepNeed(nights, 480, 21).total]).toEqual([524, 500, 545]);
-    expect(tonight(nights, 480)).toMatchObject({ wake: 420, asleep: 500, bed: 1320 });
+    expect(tonight(nights, 480)).toMatchObject({ wake: 420, asleep: 470, bed: 1350, later: 30 });
     expect(tonight(nights, 480, 14, 360, 0.5)).toMatchObject({ wake: 360, usualWake: 420, asleep: 262, bed: 60 });
     expect(tonight([], 480)).toBeNull();
   });
   it("zählt die Woche von Montag bis Sonntag", () => {
     expect(weekOf("2026-10-25")).toEqual(["2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25"]);
     expect(weekOf("2026-10-19")[0]).toBe("2026-10-19");
-    const now = T0 + 20 * 3600, p = planProgress(buildDays(demoData(now), DEFAULT_PROFILE, now), dayKey(now), goalsOf(DEFAULT_PROFILE));
-    expect([goalsOf({ ...DEFAULT_PROFILE, sleepGoal: 500 }).sleep, goalsOf({ ...DEFAULT_PROFILE, plan: { ...DEFAULT_PROFILE.plan, sleep: 400 } }).sleep]).toEqual([500, 400]);
+    const now = T0 + 20 * 3600, days = buildDays(demoData(now), DEFAULT_PROFILE, now), p = planProgress(days, dayKey(now), goalsOf(DEFAULT_PROFILE, days)), none = new Map();
+    expect([goalsOf({ ...DEFAULT_PROFILE, sleepGoal: 500 }, none).sleep, goalsOf({ ...DEFAULT_PROFILE, plan: { ...DEFAULT_PROFILE.plan, sleep: 400 } }, none).sleep]).toEqual([500, 400]);
     expect(p.share).toBeGreaterThan(0);
     expect(p.share).toBeLessThanOrEqual(1);
   });
@@ -229,7 +229,7 @@ describe("Tage", () => {
   it("wertet die Beispieldaten vollständig aus", () => {
     const now = T0 + 20 * 3600, days = [...buildDays(demoData(now), DEFAULT_PROFILE, now).values()], last = days.at(-1)!;
     expect(last.key).toBe(dayKey(now));
-    expect(last.recovery!.contributors.map((c) => c.factor)).toEqual(["hrv", "rhr", "sleep", "balance", "temperature", "breath", "load", "spo2"]);
+    expect(last.recovery!.contributors.map((c) => c.factor)).toEqual(["hrv", "rhr", "sleep", "temperature", "breath", "load", "spo2"]);
     const scores = days.slice(10).flatMap((d) => d.recovery?.score ?? []);
     expect(Math.min(...scores)).toBeLessThan(60);
     expect(Math.max(...scores)).toBeGreaterThan(75);

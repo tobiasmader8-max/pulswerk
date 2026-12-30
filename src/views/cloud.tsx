@@ -41,7 +41,7 @@ export function CloudSection({ turned, applied, demo, failed }: { /** Eingeschal
       ) : (
         <div className="mt-4 rounded-2xl bg-panel p-4">
           <p className="text-sm text-soft">Dein Passwort</p>
-          <p className="mt-1 font-mono text-lg break-all select-text">{shown ? grouped(live.code) : <span aria-label="Verborgen">•••••-•••••-•••••-•••••</span>}</p>
+          <p className="mt-1 font-mono text-base break-all select-text">{shown ? grouped(live.code) : <span aria-label="Verborgen">•••••-•••••-•••••-•••••</span>}</p>
           <p className="mt-2 text-sm text-pretty text-soft">Bewahre es in deiner Passwörter-App auf. Gehen alle Geräte verloren, kommst du nur damit an deine Daten.</p>
           <div className="mt-3 flex flex-wrap gap-2"><button type="button" className={secondary} onClick={() => setShown(!shown)}>{shown ? "Verbergen" : "Anzeigen"}</button><button type="button" className={secondary} onClick={() => void copy()}>Kopieren</button></div>
           <p className="mt-4 text-sm text-soft">{live.at ? `Zuletzt abgeglichen: ${dayName(dayKey(live.at))}, ${clock(live.at)} Uhr` : "Noch nicht vollständig abgeglichen"}</p>

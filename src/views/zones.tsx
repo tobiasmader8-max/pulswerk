@@ -14,7 +14,7 @@ export function ZoneSettings({ profile, setProfile }: { profile: Profile; setPro
     <div className="mt-4">
       {editing ? <ZoneForm profile={profile} close={() => setEditing(false)} save={(zones) => { setProfile({ ...profile, zones }); setEditing(false); }} /> : (
         <>
-          <ul className="divide-y divide-line rounded-2xl bg-panel px-4 py-1">{[1, 2, 3, 4, 5].map((z) => { const [lo, hi] = zoneRange(z, profile); return <li key={z} className="flex items-center gap-3 py-3"><span className="size-4 rounded-xs" style={{ background: zoneColor(z) }} aria-hidden /><span className="flex-1 font-medium">Zone {z}</span><span className="figure text-lg">{lo}–{hi}</span></li>; })}</ul>
+          <ul className="divide-y divide-line rounded-2xl bg-panel px-4 py-1">{[1, 2, 3, 4, 5].map((z) => { const [lo, hi] = zoneRange(z, profile); return <li key={z} className="flex items-center gap-3 py-3"><span className="size-4 rounded-xs" style={{ background: zoneColor(z) }} aria-hidden /><span className="flex-1 font-medium">Zone {z}</span><span className="figure text-base">{lo}–{hi}</span></li>; })}</ul>
           <button type="button" className={`${secondary} mt-3 w-full`} onClick={() => setEditing(true)}><Pencil className="size-4" aria-hidden />Zonen bearbeiten</button>
         </>
       )}
@@ -32,7 +32,7 @@ function ZoneForm({ profile, save, close }: { profile: Profile; save: (zones: nu
       <ul className="mt-3 space-y-2">
         {[5, 4, 3, 2, 1].map((z) => (
           <li key={z}><label className="flex items-center gap-3"><span className="size-4 shrink-0 rounded-xs" style={{ background: zoneColor(z) }} aria-hidden /><span className="w-16 font-medium">Zone {z}</span><span className="text-soft">ab</span>
-            <input inputMode="numeric" className="figure min-h-12 w-20 rounded-xl border border-field bg-ground px-3 text-lg" value={text[z - 1]} onChange={(e) => setText(text.map((t, i) => (i === z - 1 ? e.target.value : t)))} />
+            <input inputMode="numeric" className="figure min-h-12 w-20 rounded-xl border border-field bg-ground px-3 text-base" value={text[z - 1]} onChange={(e) => setText(text.map((t, i) => (i === z - 1 ? e.target.value : t)))} />
             <span className="text-soft tabular-nums">{z === 5 ? "und mehr" : values[z] > values[z - 1] ? `bis ${values[z] - 1}` : ""}</span></label></li>
         ))}
       </ul>

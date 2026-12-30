@@ -43,13 +43,13 @@ export function Record({ rec, bpm, connected, connecting, profile, rest, tiles, 
   // Die Leistung springt mit jedem Tritt, darum der Schnitt der letzten drei Sekunden.
   const last = paused ? [] : ride.slice(-3).flatMap((x) => (now - x[0] < 5 && x[1] !== null ? x[1] : [])), watt = last.length ? last.reduce((a, b) => a + b, 0) / last.length : live?.[1] ?? null;
   const kind = sport.speed ?? "kmh", unit = speedUnit(kind), number = (v: number | null | undefined, digits = 0) => (v == null ? "–" : num(v, digits));
-  const box = (name: string, value: string, u?: string) => <><p className="text-sm text-soft">{name}</p><p className="figure mt-1 text-4xl leading-none whitespace-nowrap max-[350px]:text-3xl">{value}{u && <span className="ml-1 text-base font-normal text-soft">{u}</span>}</p></>;
+  const box = (name: string, value: string, u?: string) => <><p className="text-sm text-soft">{name}</p><p className="figure mt-1 text-3xl leading-none whitespace-nowrap max-[350px]:text-3xl">{value}{u && <span className="ml-1 text-base font-normal text-soft">{u}</span>}</p></>;
   const chart = (name: string, node: ReactNode) => <><p className="mb-2 text-sm text-soft">{name}</p>{node}</>;
   const show: Record<TileId, () => ReactNode> = {
     puls: () => (
       <>
         <div className="flex items-end justify-between">
-          <p className="figure text-6xl leading-none">{bpm ?? "–"}<span className="ml-2 text-lg font-normal text-soft">bpm</span></p>
+          <p className="figure text-6xl leading-none">{bpm ?? "–"}<span className="ml-2 text-base font-normal text-soft">bpm</span></p>
           <p className="flex items-center gap-1.5 text-soft"><Heart className="size-4" aria-hidden />{bpm === null ? (connected ? "Warte auf Puls" : connecting ? "Verbindet …" : "Nicht verbunden") : zone ? `Zone ${zone}` : "Unter Zone 1"}</p>
         </div>
         <div className="mt-4 grid grid-cols-5 gap-1" aria-hidden>{[1, 2, 3, 4, 5].map((z) => <span key={z} className="h-2 rounded-sm bg-raised" style={z <= zone ? { background: `var(--color-zone${z})` } : undefined} />)}</div>
@@ -60,9 +60,9 @@ export function Record({ rec, bpm, connected, connecting, profile, rest, tiles, 
     wattverlauf: () => chart("Wattverlauf", <LiveChart points={ride.flatMap((s): [number, number][] => (s[1] === null ? [] : [[s[0], s[1]]]))} from={d.start} to={until} color="var(--color-strain)" label="Wattverlauf" unit="Watt" least={100} />),
     zonen: () => { const zones = stats.zones.slice(1), sum = zones.reduce((a, b) => a + b, 0); return chart("Zeit in den Zonen", (
       <><div className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-raised" aria-hidden>{sum > 0 && zones.map((z, i) => z > 0 && <span key={i} style={{ flexGrow: z, background: `var(--color-zone${i + 1})` }} />)}</div>
-        <dl className="mt-3 grid grid-cols-5 gap-1 text-center">{zones.map((z, i) => <div key={i}><dt className="flex items-center justify-center gap-1 text-xs text-soft"><span className="size-2 rounded-xs" style={{ background: `var(--color-zone${i + 1})` }} aria-hidden />Z{i + 1}</dt><dd className="figure mt-0.5 text-lg">{timer(Math.round(z * 60))}</dd></div>)}</dl></>
+        <dl className="mt-3 grid grid-cols-5 gap-1 text-center">{zones.map((z, i) => <div key={i}><dt className="flex items-center justify-center gap-1 text-sm text-soft"><span className="size-2 rounded-xs" style={{ background: `var(--color-zone${i + 1})` }} aria-hidden />Z{i + 1}</dt><dd className="figure mt-0.5 text-base">{timer(Math.round(z * 60))}</dd></div>)}</dl></>
     )); },
-    watt: () => <div className="flex items-end justify-between"><p className="figure text-6xl leading-none">{number(watt)}<span className="ml-2 text-lg font-normal text-soft">Watt</span></p><p className="text-soft">Ø {number(stats.ride?.average)} Watt</p></div>,
+    watt: () => <div className="flex items-end justify-between"><p className="figure text-6xl leading-none">{number(watt)}<span className="ml-2 text-base font-normal text-soft">Watt</span></p><p className="text-soft">Ø {number(stats.ride?.average)} Watt</p></div>,
     karte: () => { const lines = project(d.track, d.pauses, 340, 200, 22); return chart("Bisherige Strecke", lines.length ? <div className="relative min-h-0 flex-1"><Route lines={lines} width={340} height={200} live /></div> : <p className="grid flex-1 place-content-center text-center text-sm text-soft">Die Strecke erscheint, sobald GPS da ist.</p>); },
     strecke: () => box("Strecke", bike && !powered ? "–" : km(rec.distance), "km"),
     tempo: () => (bike ? box("Tempo", live?.[2] != null ? num(live[2] * 3.6, 1) : "–", unit) : box("Tempo", paused ? "–" : currentSpeed(d.track, now, kind), unit)),
@@ -92,7 +92,7 @@ export function Record({ rec, bpm, connected, connecting, profile, rest, tiles, 
   const state = [sport.gps && !noGps && GPS[rec.gps] + (rec.gaps > 0 ? `, ${rec.gaps} ${rec.gaps === 1 ? "Lücke" : "Lücken"}` : ""), bike && !noBike && `${t.name} verbunden`, sleepy && "Bildschirm kann ausgehen"].filter(Boolean).join(", ");
   return (
     <>
-      <div className="flex min-h-11 items-center gap-1"><button type="button" className="-ml-3 grid size-11 shrink-0 place-items-center text-soft" aria-label="Verkleinern, die Aufzeichnung läuft weiter" onClick={minimize}><ChevronDown className="size-7" aria-hidden /></button><h1 className="flex min-w-0 items-center gap-2 text-lg font-semibold"><SportIcon sport={d.sport} className="size-5 shrink-0" /><span className="truncate">{sport.name}</span></h1>{paused && <p className="ml-2 rounded-md bg-mittel px-2 py-0.5 text-sm font-semibold text-ground">Pause</p>}<button type="button" className="-mr-3 ml-auto grid size-11 shrink-0 place-items-center text-soft" aria-label="Ansicht ändern" onClick={() => setEditing(true)}><LayoutGrid className="size-6" aria-hidden /></button></div>
+      <div className="flex min-h-11 items-center gap-1"><button type="button" className="-ml-3 grid size-11 shrink-0 place-items-center text-soft" aria-label="Verkleinern, die Aufzeichnung läuft weiter" onClick={minimize}><ChevronDown className="size-7" aria-hidden /></button><h1 className="flex min-w-0 items-center gap-2 text-base font-semibold"><SportIcon sport={d.sport} className="size-5 shrink-0" /><span className="truncate">{sport.name}</span></h1>{paused && <p className="ml-2 rounded-md bg-mittel px-2 py-0.5 text-sm font-semibold text-ground">Pause</p>}<button type="button" className="-mr-3 ml-auto grid size-11 shrink-0 place-items-center text-soft" aria-label="Ansicht ändern" onClick={() => setEditing(true)}><LayoutGrid className="size-6" aria-hidden /></button></div>
       <p className="figure text-center text-[clamp(3.5rem,12dvh,6rem)] leading-none max-[350px]:text-[clamp(3rem,11dvh,4.5rem)]" role="timer">{timer(active)}</p>
       <p className="mt-1 mb-2 min-h-5 truncate text-center text-sm text-soft" role="status">{state}</p>
 

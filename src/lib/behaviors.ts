@@ -70,4 +70,15 @@ export function withAnswer(tags: string[] | undefined, id: string, value: boolea
   const old = !tags ? ["!"] : tags.some((t) => t[0] === "!") ? tags : ["!", ...tags, ...FIRST.filter((f) => !tags.includes(f)).map((f) => `!${f}`)];
   return [...old.filter((t) => t !== id && t !== `!${id}`), ...(value === null ? [] : [value ? id : `!${id}`])];
 }
-export const yesOf = (tags: string[]) => tags.filter((t) => t[0] !== "!");
+/** Minuten Schlaf am Tag stehen als eigene Angabe im Eintrag. So reisen sie mit Abgleich und Sicherung, ohne dass jemand sie als Frage sieht. */
+const NAP = "schlafdauer:";
+export const NAPS = [10, 20, 30, 45, 60, 90, 120];
+export const napOf = (tags: string[] | undefined) => { const n = Number(tags?.find((t) => t.startsWith(NAP))?.slice(NAP.length)); return n > 0 && n <= 240 ? n : 0; };
+/** Null Minuten nimmt die Angabe zurück. */
+export function withNap(tags: string[] | undefined, minutes: number): string[] {
+  const rest = withAnswer(tags, "mittagsschlaf", minutes ? true : null).filter((t) => !t.startsWith(NAP));
+  return minutes ? [...rest, `${NAP}${minutes}`] : rest;
+}
+export const yesOf = (tags: string[]) => tags.filter((t) => t[0] !== "!" && !t.startsWith(NAP));
+/** Alle Fragen, zu denen der Eintrag etwas sagt. */
+export const idsOf = (tags: string[]) => tags.filter((t) => !t.startsWith(NAP)).map((t) => t.replace(/^!/, "")).filter(Boolean);

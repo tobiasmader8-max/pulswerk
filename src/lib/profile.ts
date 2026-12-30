@@ -21,6 +21,7 @@ export const hasProfile = () => { try { return localStorage.getItem(PLACE) !== n
 /** Prüft ein Profil aus einer Sicherung. */
 export function validProfile(x: unknown): x is Profile {
   const p = x as Profile, within = (v: unknown, lo: number, hi: number) => typeof v === "number" && v >= lo && v <= hi, or = (v: unknown, lo: number, hi: number) => v === null || within(v, lo, hi), plan = p?.plan as Plan | undefined;
-  return !!p && typeof p === "object" && or(p.age, 12, 100) && or(p.weight, 30, 250) && or(p.maxHr, 120, 230) && (p.vo2max === undefined || or(p.vo2max, 20, 90)) && [null, "w", "m"].includes(p.sex) && within(p.sleepGoal, 240, 720) && or(p.wake, 0, 1439) && (p.habits === undefined || (Array.isArray(p.habits) && p.habits.every(isBehavior))) && (p.zones === null || validZones(p.zones))
+  return !!p && typeof p === "object" && or(p.age, 12, 100) && or(p.weight, 30, 250) && or(p.maxHr, 120, 230) && (p.vo2max === undefined || or(p.vo2max, 20, 90)) && [null, "w", "m"].includes(p.sex) && within(p.sleepGoal, 240, 720) && or(p.wake, 0, 1439) && (p.habits === undefined || (Array.isArray(p.habits) && p.habits.every(isBehavior))) && (p.zones === null || validZones(p.zones)) && (p.sleepFixed === undefined || typeof p.sleepFixed === "boolean")
+    && (p.past === undefined || (Array.isArray(p.past) && p.past.length <= 40 && p.past.every((x, i, all) => !!x && /^\d{4}-\d\d-\d\d$/.test(x.until) && within(x.maxHr, 100, 230) && validZones(x.zones) && (!i || x.until > all[i - 1].until))))
     && !!plan && within(plan.steps, 1, 100_000) && or(plan.sleep, 60, 900) && within(plan.zone, 1, 3000) && within(plan.strength, 1, 14);
 }

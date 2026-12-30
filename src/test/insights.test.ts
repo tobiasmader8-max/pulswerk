@@ -13,7 +13,7 @@ describe("Wirkung der Gewohnheiten", () => {
   const first = "2026-09-01", days = new Map<string, Day>(), journal: Journal = {};
   for (let i = 0; i <= 30; i++) {
     const key = shiftDay(first, i), drank = i > 0 && (i - 1) % 3 === 0;
-    days.set(key, { key, recovery: { score: (drank ? 45 : 65) + (i % 4) }, sleep: null } as unknown as Day);
+    days.set(key, { key, recovery: { score: (drank ? 45 : 65) + (i % 4) }, sleep: { hrv: (drank ? 45 : 65) + (i % 4), rhr: 50 } } as unknown as Day);
     if (i < 30) journal[key] = [...(i % 3 === 0 ? ["alkohol"] : []), ...(i % 2 ? ["lesen"] : []), ...(i < 2 ? ["krank"] : [])];
   }
   const list = effects(days, journal, shiftDay(first, 30)), of = (id: string) => list.find((e) => e.id === id)!;

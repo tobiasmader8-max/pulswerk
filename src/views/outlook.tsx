@@ -34,7 +34,7 @@ export function OutlookView({ day, go, ...source }: Source & { day: Day; go: (to
     <>
       <h1 className="mt-4 text-3xl font-medium">{late ? "Dein Ausblick auf morgen" : "Dein Tagesausblick"}</h1>
       <section className="mt-4"><h2 className="sr-only">{late ? "Dein Abend" : "Dein Plan für heute"}</h2>
-        {plan.steps.length ? <div className="rounded-2xl bg-panel px-4"><ul className="divide-y divide-line">{plan.steps.map((s) => { const [Icon, color] = STEP[s.id]; return <li key={s.id}><button type="button" className="flex w-full items-start gap-3 py-4 text-left active:opacity-80" onClick={() => go(s.to)}><Icon className="mt-0.5 size-6 shrink-0" style={{ color }} aria-hidden /><span className="min-w-0 flex-1"><span className="block text-lg leading-snug font-medium">{s.title}</span><span className="mt-1 block text-pretty text-soft">{s.text}</span></span><ChevronRight className="mt-1 size-5 shrink-0 text-soft" aria-hidden /></button></li>; })}</ul>
+        {plan.steps.length ? <div className="rounded-2xl bg-panel px-4"><ul className="divide-y divide-line">{plan.steps.map((s) => { const [Icon, color] = STEP[s.id]; return <li key={s.id}><button type="button" className="flex w-full items-start gap-3 py-4 text-left active:opacity-80" onClick={() => go(s.to)}><Icon className="mt-0.5 size-6 shrink-0" style={{ color }} aria-hidden /><span className="min-w-0 flex-1"><span className="block text-base leading-snug font-medium">{s.title}</span><span className="mt-1 block text-pretty text-soft">{s.text}</span></span><ChevronRight className="mt-1 size-5 shrink-0 text-soft" aria-hidden /></button></li>; })}</ul>
           {tips && <div className="border-t border-line py-4"><h3 className="flex items-center gap-2 text-sm caps"><Sparkles className="size-4 text-curve" aria-hidden />Dazu rät dir die KI</h3><Points list={tips} /></div>}</div>
           : <Empty>Dein Plan erscheint, sobald die ersten Werte vom Strap da sind.</Empty>}
       </section>
@@ -74,14 +74,14 @@ function NightPart({ day, days, shown, go }: { day: Day; days: Map<DayKey, Day>;
       <Lead shown={shown} what="deine Nacht" go={go} />
       <Panel title="Schlaf" open={() => go("schlaf")} points={reading?.teile[0]}>
         <Hypnogram day={day} chosen={null} />
-        <p className="mt-4 flex items-baseline justify-between gap-3 text-sm text-soft"><span><b className="figure text-2xl text-ink">{hours(s.asleep)}</b> h geschlafen</span><span>Bedarf {hours(day.need)} h</span></p>
+        <p className="mt-4 flex items-baseline justify-between gap-3 text-sm text-soft"><span><b className="figure text-xl text-ink">{hours(s.asleep)}</b> h geschlafen</span><span>Bedarf {hours(day.need)} h</span></p>
         <Track className="mt-1" share={s.asleep / top} mark={day.need / top} color="var(--color-sleep)" />
       </Panel>
       <Panel title="Erholung" open={() => go("erholung")} points={reading?.teile[1]}>
         <div className="flex items-center gap-4">
-          <Ring share={score === null ? null : score / 100} color={score === null ? "var(--color-field)" : BAND_COLOR[bandOf(score)]} size={104} width={9} label={score === null ? "Erholung ohne Wert" : `Erholung ${score} %`}><span className="figure text-3xl">{score ?? "–"}{score !== null && <span className="text-lg">%</span>}</span>{usual !== null && <span className="block text-xs text-soft">Ø {num(usual)} %</span>}</Ring>
+          <Ring share={score === null ? null : score / 100} color={score === null ? "var(--color-field)" : BAND_COLOR[bandOf(score)]} size={104} width={9} label={score === null ? "Erholung ohne Wert" : `Erholung ${score} %`}><span className="figure text-3xl">{score ?? "–"}{score !== null && <span className="text-base">%</span>}</span>{usual !== null && <span className="block text-sm text-soft">Ø {num(usual)} %</span>}</Ring>
           <ul className="min-w-0 flex-1 space-y-2">{(["hrv", "rhr"] as const).map((id) => { const v = vitals.find((x) => x.id === id)!, m = METRICS[id]; return (
-            <li key={id}><p className="flex items-baseline justify-between text-sm text-soft"><span>{m.name}</span><b className="figure text-lg text-ink">{v.value === null ? "–" : m.format(v.value)}<span className="ml-1 text-xs font-normal text-soft">{m.unit}</span></b></p><Track share={vitalShare(v)} range={v.range && NORMAL} color={v.state ? vitalLook(v)[1] : "var(--color-sleep)"} /></li>
+            <li key={id}><p className="flex items-baseline justify-between text-sm text-soft"><span>{m.name}</span><b className="figure text-base text-ink">{v.value === null ? "–" : m.format(v.value)}<span className="ml-1 text-sm font-normal text-soft">{m.unit}</span></b></p><Track share={vitalShare(v)} range={v.range && NORMAL} color={v.state ? vitalLook(v)[1] : "var(--color-sleep)"} /></li>
           ); })}</ul>
         </div>
         {ranges && <p className="mt-3 text-sm text-soft"><RangeKey>Deine normale Spanne</RangeKey></p>}
@@ -98,12 +98,12 @@ function WorkoutPart({ item, go, ...source }: Source & { item: Day["workouts"][n
     <Section title={`${nameOf(w)}, ${["Heute", "Gestern"].includes(on) ? on.toLowerCase() : on}`}>
       <Lead shown={shown} what="deine Aktivität" go={go} />
       <Panel title="Pulsverlauf" open={open} points={reading?.teile[0]}>
-        <div className="mb-3 flex items-center gap-3"><SportIcon sport={w.sport} className="size-6 text-strain" /><p className="text-soft"><b className="figure text-2xl text-ink">{span(s.active / 60)}</b>{s.strain !== null && <>, Belastung <b className="figure text-2xl text-ink">{num(s.strain, 1)}</b></>}</p></div>
+        <div className="mb-3 flex items-center gap-3"><SportIcon sport={w.sport} className="size-6 text-strain" /><p className="text-soft"><b className="figure text-xl text-ink">{span(s.active / 60)}</b>{s.strain !== null && <>, Belastung <b className="figure text-xl text-ink">{num(s.strain, 1)}</b></>}</p></div>
         {pulse.length > 1 && <SignalChart from={pulse[0][0]} to={pulse.at(-1)![0]} points={pulse} scale={scale} steps={zoneSteps(zoneBounds(source.profile))} color="var(--color-curve)" label="Puls während der Aktivität" idle="Puls, gefärbt nach Zonen" format={(v) => `${num(v)} bpm`} solid={[w.start, w.end]} edges={[{ time: w.start, text: clock(w.start) }, { time: w.end, text: clock(w.end) }]} />}
       </Panel>
       {(total > 0 || reading) && <Panel title="Zeit in Zonen" open={open} points={reading?.teile[1]}>
         {total > 0 && <><div className="flex h-5 gap-0.5 overflow-hidden rounded-md" aria-hidden>{zones.map((z, i) => z > 0 && <span key={i} style={{ flexGrow: z, background: zoneColor(i + 1) }} />)}</div>
-          <dl className="mt-3 grid grid-cols-5 text-center">{zones.map((z, i) => <div key={i}><dt className="flex items-center justify-center gap-1 text-xs text-soft"><span className="size-2 rounded-xs" style={{ background: zoneColor(i + 1) }} aria-hidden />Z{i + 1}</dt><dd className="figure text-lg">{Math.round((z / total) * 100)}%</dd></div>)}</dl></>}
+          <dl className="mt-3 grid grid-cols-5 text-center">{zones.map((z, i) => <div key={i}><dt className="flex items-center justify-center gap-1 text-sm text-soft"><span className="size-2 rounded-xs" style={{ background: zoneColor(i + 1) }} aria-hidden />Z{i + 1}</dt><dd className="figure text-base">{Math.round((z / total) * 100)}%</dd></div>)}</dl></>}
         {drop != null && <p className="mt-3 text-sm text-soft">Pulserholung <b className="figure text-base text-ink">{fallText(drop)}</b> Schläge in 1 min</p>}
       </Panel>}
       {reading && <Tips title="Wie es weitergeht" list={reading.tipps} />}

@@ -1,7 +1,7 @@
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Lightbulb, Plus, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { answerOf, behavior, BEHAVIORS, FIRST, GROUPS, MAX_NAME, OWN, ownId, WHENS, withAnswer, type Behavior, type When } from "../lib/behaviors";
-import { dayName, shortDay } from "../lib/format";
+import { answerOf, behavior, BEHAVIORS, FIRST, GROUPS, idsOf, MAX_NAME, napOf, NAPS, OWN, ownId, WHENS, withAnswer, withNap, type Behavior, type When } from "../lib/behaviors";
+import { dayName, shortDay, span } from "../lib/format";
 import { effects, HABIT_DAYS, type Effect } from "../lib/habits";
 import { feel } from "../lib/haptics";
 import { fill, journalOf } from "../lib/meals";
@@ -22,7 +22,7 @@ export function JournalView({ from: first, today, days, data, tracked = FIRST, d
   // Was Tagwaage weiß, steht schon da. Eine eigene Antwort geht vor.
   const auto = data.meals?.[day], all = fill(tags, auto), from = (id: string) => !!auto?.length && answerOf(all, id) !== null && answerOf(auto, id) === answerOf(all, id);
   // Was an diesem Tag beantwortet wurde, bleibt sichtbar, auch wenn es nicht mehr gefragt wird.
-  const asked = [...new Set([...tracked, ...(tags ?? []).map((t) => t.replace(/^!/, "")).filter((id) => id && !from(id))])].map(behavior), open = asked.filter((b) => answerOf(all, b.id) === null), extra = (auto ?? []).filter((t) => t[0] !== "!" && !asked.some((b) => b.id === t)).map(behavior);
+  const asked = [...new Set([...tracked, ...idsOf(tags ?? []).filter((id) => !from(id) && !(id === "mittagsschlaf" && napOf(tags)))])].map(behavior), open = asked.filter((b) => answerOf(all, b.id) === null), extra = (auto ?? []).filter((t) => t[0] !== "!" && !asked.some((b) => b.id === t)).map(behavior);
   const put = (change: Parameters<JournalChange>[1]) => save(day, change).then(() => { setFailed(false); return true; }, () => { setFailed(true); return false; });
   // Damit bleibt der Tag auch ohne Kopplung ausgefüllt. Ein Nein nur zu Fragen, die gestellt sind.
   const finish = async () => { if (await put((old) => fill(old, auto?.filter((t) => t[0] !== "!" || tracked.includes(t.slice(1)))) ?? ["!"])) { feel("erfolg"); setSaved(true); } };
@@ -45,15 +45,17 @@ export function JournalView({ from: first, today, days, data, tracked = FIRST, d
       </div>
       <div className="mt-2 grid grid-cols-7 max-[350px]:-mx-3">{Array.from({ length: 7 }, (_, i) => shiftDay(end, i - 6)).map((k) => (
         <button key={k} type="button" aria-current={k === day ? "date" : undefined} className="px-[3px] max-[350px]:px-0.5" onClick={() => setDay(k)}>
-          <span className={`flex flex-col items-center gap-1 rounded-full bg-ink/10 pt-2.5 pb-2 ${k === day ? "outline-2 -outline-offset-2 outline-ink" : ""}`}><span className="text-xs">{shortDay(k)}</span><span className="figure mb-0.5 text-base leading-none">{Number(k.slice(8))}</span><DayMark done={!!data.journal[k]} part={!!data.meals?.[k]?.length} size="size-5" check="size-3" /></span>
+          <span className={`flex flex-col items-center gap-1 rounded-full bg-ink/10 pt-2.5 pb-2 ${k === day ? "outline-2 -outline-offset-2 outline-ink" : ""}`}><span className="text-sm">{shortDay(k)}</span><span className="figure mb-0.5 text-base leading-none">{Number(k.slice(8))}</span><DayMark done={!!data.journal[k]} part={!!data.meals?.[k]?.length} size="size-5" check="size-3" /></span>
         </button>
       ))}</div>
-      <h2 className="mt-7 text-2xl leading-tight font-medium text-balance">Was war {near ? name.toLowerCase() : "los"} {near && "los"}, {near ? date : `am ${date}`}?</h2>
+      <h2 className="mt-7 text-xl leading-tight font-medium text-balance">Was war {near ? name.toLowerCase() : "los"} {near && "los"}, {near ? date : `am ${date}`}?</h2>
       {demo && <p className="mt-2 text-sm">Mit Beispieldaten werden Antworten nicht gespeichert.</p>}
       {WHENS.map(([when, title]) => { const rows = asked.filter((b) => b.when === when); return rows.length > 0 && (
-        <section key={when} className="mt-7"><h3 className="flex items-center gap-3 text-xs caps text-ink/70 after:h-px after:flex-1 after:bg-ink/15">{title}</h3>
+        <section key={when} className="mt-7"><h3 className="flex items-center gap-3 text-sm caps text-ink/70 after:h-px after:flex-1 after:bg-ink/15">{title}</h3>
           <ul className="mt-3 space-y-2.5">{rows.map(row)}</ul></section>
       ); })}
+      <label className="mt-7 flex min-h-17 items-center gap-3 rounded-2xl bg-panel py-3 pr-3 pl-4"><span className="min-w-0 flex-1"><span className="block font-medium">Am Tag geschlafen?</span><span className="block text-sm text-soft">Senkt deinen Bedarf für die Nacht</span></span>
+        <select className="min-h-11 rounded-xl border border-field bg-ground px-3" value={napOf(tags)} onChange={(e) => { const min = Number(e.target.value); feel("auswahl"); void put((old) => withNap(old, min)); }}><option value={0}>Nein</option>{NAPS.map((m) => <option key={m} value={m}>{span(m)}</option>)}</select></label>
       {extra.length > 0 && <details className="mt-7 rounded-2xl border border-ink/15 px-4"><summary className="flex min-h-14 cursor-pointer items-center gap-3 py-3"><span className="min-w-0 flex-1"><span className="block font-medium">Noch {extra.length} aus Tagwaage</span><span className="block truncate text-sm text-soft">{extra.map((b) => b.name).join(", ")}</span></span><ChevronDown className="size-5 shrink-0" aria-hidden /></summary><ul className="space-y-2.5 pb-4">{extra.map(row)}</ul></details>}
       {!asked.length && <p className="mt-6 rounded-2xl bg-panel p-4 text-soft">Wähle oben rechts mit dem Stift aus, was du verfolgen willst.</p>}
       {open.length > 0 && tags && <button type="button" className="mt-4 min-h-11 w-full text-sm text-soft underline underline-offset-4" onClick={() => void put((old) => open.reduce((t, b) => withAnswer(t, b.id, false), old ?? ["!"]))}>{open.length === 1 ? "Offene Frage" : `Alle ${open.length} offenen`} mit Nein beantworten</button>}
@@ -68,7 +70,7 @@ export function JournalView({ from: first, today, days, data, tracked = FIRST, d
 
 /** Was die Einträge bisher zeigen, zuerst Eindeutiges. */
 function Found({ tags, days, journal, today, all }: { tags: string[]; days: Map<DayKey, Day>; journal: Journal; today: DayKey; all: () => void }) {
-  const list = useMemo(() => effects(days, journal, today), [days, journal, today]), sure = (e: Effect) => Object.values(e.sure).some(Boolean), found = list.filter(sure), ids = tags.map((t) => t.replace(/^!/, "")), waiting = ids.filter(Boolean).filter((id) => !list.find((e) => e.id === id)?.diff), tested = list.filter((e) => e.diff && !sure(e)).length;
+  const list = useMemo(() => effects(days, journal, today), [days, journal, today]), sure = (e: Effect) => Object.values(e.sure).some(Boolean), found = list.filter(sure), waiting = idsOf(tags).filter((id) => !list.find((e) => e.id === id)?.diff), tested = list.filter((e) => e.diff && !sure(e)).length;
   return (
     <div className="mt-2">
       {found.length ? <><p className="text-soft">Das hängt bei dir eindeutig zusammen, Tage mit gegen Tage ohne:</p><ul className="mt-4 space-y-3">{found.slice(0, 4).map((e) => <li key={e.id} className="rounded-2xl bg-panel p-4"><p className="font-medium">{e.name}</p><Shifts e={e} /></li>)}</ul></> : <p className="text-soft">Noch zeigt sich kein eindeutiger Zusammenhang mit Erholung, Schlaf oder Belastung.</p>}
@@ -86,7 +88,7 @@ function Choose({ tracked, close, choose }: { tracked: string[]; close: () => vo
   return (
     <Drawer title="Was willst du verfolgen?" close={close}
       top={<><label className="mt-2 flex min-h-12 items-center gap-3 rounded-xl border border-line bg-ground/50 px-3.5"><Search className="size-5 shrink-0 text-soft" aria-hidden /><input type="search" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-soft" placeholder="Verhalten suchen" aria-label="Verhalten suchen" value={text} onChange={(e) => { setText(e.target.value); setGroup(""); }} /></label>
-        <div className="-mx-4 mt-2 flex gap-6 overflow-x-auto border-b border-line px-4 [scrollbar-width:none]">{["", ...(extra.length ? [OWN] : []), ...GROUPS].map((g) => <button key={g} type="button" aria-pressed={g === group} className={`min-h-11 shrink-0 border-b-2 text-xs caps whitespace-nowrap ${g === group ? "border-ink" : "border-transparent text-soft"}`} onClick={() => setGroup(g)}>{g || "Alle"}</button>)}</div></>}
+        <div className="-mx-4 mt-2 flex gap-6 overflow-x-auto border-b border-line px-4 [scrollbar-width:none]">{["", ...(extra.length ? [OWN] : []), ...GROUPS].map((g) => <button key={g} type="button" aria-pressed={g === group} className={`min-h-11 shrink-0 border-b-2 text-sm caps whitespace-nowrap ${g === group ? "border-ink" : "border-transparent text-soft"}`} onClick={() => setGroup(g)}>{g || "Alle"}</button>)}</div></>}
       foot={<button type="button" className={`${button} min-h-14 w-full rounded-full border border-ink bg-ground/40`} onClick={() => { choose(ids); feel("erfolg"); close(); }}>Auswahl speichern ({ids.length})</button>}>
       {adding === null ? <button type="button" className="mt-3 flex min-h-13 w-full items-center gap-3 rounded-xl bg-raised px-4 text-left font-medium" onClick={() => setAdding(text.trim())}><Plus className="size-5 shrink-0" aria-hidden /><span className="min-w-0 truncate">{text.trim() ? `„${text.trim()}“ selbst hinzufügen` : "Eigenes hinzufügen"}</span></button> : (
         <form className="mt-3 rounded-2xl bg-panel p-4" onSubmit={(e) => { e.preventDefault(); add(); }}>

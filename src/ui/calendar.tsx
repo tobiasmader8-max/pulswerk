@@ -22,7 +22,7 @@ export function Calendar({ day, first, today, days, pick }: { day: DayKey; first
           const key = shiftDay(month, i), score = days.get(key)?.recovery?.score ?? null, on = key === day;
           return (
             <button key={key} type="button" disabled={key < first || key > today} aria-current={on ? "date" : undefined} aria-label={`${long(key, { weekday: "long", day: "numeric", month: "long" })}${score === null ? "" : `, Erholung ${score} Prozent`}`} onClick={() => pick(key)}
-              className={`figure flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl text-lg leading-none disabled:opacity-30 ${on ? "bg-ink text-ground" : key === today ? "bg-raised" : ""}`} style={i ? undefined : { gridColumnStart: blank + 1 }}>
+              className={`figure flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl text-base leading-none disabled:opacity-30 ${on ? "bg-ink text-ground" : key === today ? "bg-raised" : ""}`} style={i ? undefined : { gridColumnStart: blank + 1 }}>
               {i + 1}<span className="size-1.5 rounded-full" style={{ background: score === null ? "transparent" : on ? "currentColor" : BAND_COLOR[bandOf(score)] }} />
             </button>
           );

@@ -7,7 +7,9 @@ import { forgetChats, loadCoachKey } from "./lib/coach";
 import { deleteWorkout, getMeta, loadData, saveJournal, saveWeight, saveWorkout, setMeta } from "./lib/db";
 import { demoData } from "./lib/demo";
 import { clock, dateShort, dayName, timer } from "./lib/format";
-import { buildDays, restingOf, zoneBounds, type Day } from "./lib/metrics";
+import { keepStorage, remindersOf } from "./lib/care";
+import { Boundary } from "./ui/boundary";
+import { buildDays, keepPast, restingOf, zoneBounds, type Day } from "./lib/metrics";
 import { dayKey, DEFAULT_PROFILE, emptyData, type Data, type DayKey, type Journal } from "./lib/model";
 import { calm, go, goBack, replace, SHEET, useRoute, withoutMotion } from "./lib/nav";
 import { exclusive, loadCloud, syncCloud, type Applied } from "./lib/cloud";
@@ -37,7 +39,7 @@ import { useNativeBar } from "./ui/native-bar";
 import { NoticeOffer } from "./views/app-settings";
 import { AgeView } from "./views/age";
 import { AgeTrend } from "./views/agetrend";
-import { FIRST } from "./lib/behaviors";
+import { FIRST, napOf } from "./lib/behaviors";
 import { fetchMeals, loadMeals, tagsOf, type Meals } from "./lib/meals";
 import { CoachView } from "./views/coach";
 import { OutlookView } from "./views/outlook";
@@ -115,7 +117,7 @@ export function App() {
     const n = await import("./native");
     if (!settings.notify) return n.deliver([]);
     const { expires } = await n.appInfo();
-    const { list, seen } = notices({ days: buildDays(stored.current, known.current), profile: known.current, now: Date.now() / 1000, stand: loadStand(), expires, battery: charge.current, hidden: document.visibilityState === "hidden", kinds: settings.kinds, seen: loadSeen() });
+    const { list, seen } = notices({ days: buildDays(stored.current, known.current), profile: known.current, now: Date.now() / 1000, stand: loadStand(), expires, battery: charge.current, nap: napOf(stored.current.journal[dayKey(Date.now() / 1000)]), hidden: document.visibilityState === "hidden", kinds: settings.kinds, seen: loadSeen() });
     saveSeen(seen);
     await n.deliver(list);
   }, []);
@@ -187,12 +189,13 @@ export function App() {
   const invented = useMemo(() => (demo ? demoData() : null), [demo]), real = data?.workouts;
   const workouts = useMemo(() => (invented ? [...(real ?? []), ...invented.workouts].sort((a, b) => b.start - a.start) : real ?? []), [invented, real]);
   const source = invented ?? data, minutes = source?.minutes, nights = source?.nights, samples = source?.samples;
-  // Ohne Tagebuch, damit ein Tipp darin nicht alle Tage neu rechnet.
-  const loadedOnce = !!data, measured = useMemo(() => (loadedOnce && minutes && nights && samples ? { minutes, nights, samples, workouts, journal: {}, weights: {} } : null), [loadedOnce, minutes, nights, samples, workouts]);
+  // Ohne Tagebuch, damit ein Tipp darin nicht alle Tage neu rechnet. Nur Schlaf am Tag geht in die Rechnung ein.
+  const napText = JSON.stringify(Object.entries({ ...(invented ?? data)?.journal, ...(invented ? notes : {}) }).filter(([, tags]) => napOf(tags ?? undefined)));
+  const loadedOnce = !!data, measured = useMemo(() => (loadedOnce && minutes && nights && samples ? { minutes, nights, samples, workouts, journal: Object.fromEntries(JSON.parse(napText)) as Journal, weights: {} } : null), [loadedOnce, minutes, nights, samples, workouts, napText]);
   // `today` gehört dazu: Um Mitternacht beginnt ein neuer Tag.
   // Nur was in die Auswertung eingeht: Neue Wochenziele oder Tagebuchfragen rechnen nichts neu.
-  const { age, weight, sex, maxHr, zones, sleepGoal } = profile;
-  const body = useMemo(() => ({ ...DEFAULT_PROFILE, age, weight, sex, maxHr, zones, sleepGoal }), [age, weight, sex, maxHr, zones, sleepGoal]);
+  const { age, weight, sex, maxHr, zones, sleepGoal, sleepFixed, past } = profile;
+  const body = useMemo(() => ({ ...DEFAULT_PROFILE, age, weight, sex, maxHr, zones, sleepGoal, sleepFixed, past }), [age, weight, sex, maxHr, zones, sleepGoal, sleepFixed, past]);
   const days = useMemo(() => (measured && today ? buildDays(measured, body) : new Map<DayKey, Day>()), [measured, body, today]);
   const tracked = profile.habits, eaten = useMemo(() => (demo || !meals ? undefined : tagsOf(meals, days, tracked ?? FIRST)), [demo, meals, days, tracked]);
   const shown = useMemo<Data | null>(() => {
@@ -221,7 +224,10 @@ export function App() {
     cloudDue.current = Date.now() + CLOUD_EVERY;
     void syncCloud(applied).then(() => setCloudFailed(""), (e) => { write(`Online-Abgleich: ${String(e)}`); setCloudFailed(cloudText(e)); });
   }, [applied, write]);
-  const readable = !!data && !dbError && !demo;
+  const readable = !!data && !dbError && !demo, nightCount = data?.nights.length ?? 0;
+  // Sobald es etwas zu verlieren gibt.
+  useEffect(() => { if (readable && nightCount) void keepStorage(true); }, [readable, nightCount]);
+  const reminders = readable ? remindersOf({ now: Date.now() / 1000, stand, backup: app.backup, cloud: !!loadCloud(), nights: nightCount }) : [];
   useEffect(() => {
     if (!readable) return;
     let waiting = true;
@@ -242,7 +248,7 @@ export function App() {
     return () => { clearTimeout(t); document.removeEventListener("visibilitychange", leave); };
   }, [days, demo, data, dbError, write]);
   const empty = !!shown && !shown.nights.length && !shown.workouts.length && !shown.minutes.chunks.size;
-  const changeProfile = (p: typeof profile) => { setProfile(p); saveProfile(p); };
+  const changeProfile = (p: typeof profile) => { const next = keepPast(profile, p, today); setProfile(next); saveProfile(next); };
   const setDemo = (v: boolean) => { forgetChats(); switchReadings(v); setNotes({}); setDemoState(v); setDay(today); try { localStorage.setItem(DEMO, v ? "1" : "0"); } catch { /* gilt nur jetzt */ } };
 
   const keep = async (w: Parameters<typeof saveWorkout>[0]) => {
@@ -276,7 +282,7 @@ export function App() {
     try { await saveJournal(key, tags); } catch (e) { await reload(); throw e; }
   };
 
-  /** Mit dem jüngsten Gewicht rechnen auch Kalorien und Muskelbelastung. */
+  /** Mit dem jüngsten Gewicht rechnen auch die Kalorien. */
   const writeWeight = async (key: DayKey, kg: number | null) => {
     const latest = latestWeight(await saveWeight(key, kg))?.kg;
     if (latest !== undefined && latest !== profile.weight) changeProfile({ ...profile, weight: latest });
@@ -342,7 +348,7 @@ export function App() {
     <>
       <header className="mx-auto grid max-w-lg grid-cols-[1fr_auto_1fr] items-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
         {diary ? <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label="Tagebuch schließen" onClick={back("")}><X className="size-7" aria-hidden /></button> : item ? <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label="Zurück" onClick={back("aktivitaeten")}><ChevronLeft className="size-7" aria-hidden /></button> : inside ? <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label={["schlaf", "erholung", "belastung", "gesundheit", "profil"].includes(name) ? "Zurück zur Übersicht" : "Zurück"} onClick={back(parent)}><ChevronLeft className="size-7" aria-hidden /></button> : <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label="Mein Profil" onClick={() => go("profil")}><Avatar className="size-9" icon="size-5.5" /></button>}
-        <div>{dayView ? <DayNav day={current.key} first={days.keys().next().value!} onChange={setDay} pick={() => setPicking(path)} /> : item ? <div className="flex items-center gap-2.5" aria-hidden><SportIcon sport={item.workout.sport} className="size-7 shrink-0" /><div className="min-w-0"><p className="max-w-44 truncate text-sm leading-tight caps">{nameOf(item.workout)}</p><p className="text-xs text-soft tabular-nums">{dayName(dayKey(item.workout.start))}, {clock(item.workout.start)} bis {clock(item.workout.end)}</p></div></div> : diary ? <p className="text-sm caps" aria-hidden>Tagebuch</p> : name === "profil" ? <p className="text-sm caps" aria-hidden>Mein Profil</p> : !inside && <p className="font-medium">Pulswerk</p>}</div>
+        <div>{dayView ? <DayNav day={current.key} first={days.keys().next().value!} onChange={setDay} pick={() => setPicking(path)} /> : item ? <div className="flex items-center gap-2.5" aria-hidden><SportIcon sport={item.workout.sport} className="size-7 shrink-0" /><div className="min-w-0"><p className="max-w-44 truncate text-sm leading-tight caps">{nameOf(item.workout)}</p><p className="text-sm text-soft tabular-nums">{dayName(dayKey(item.workout.start))}, {clock(item.workout.start)} bis {clock(item.workout.end)}</p></div></div> : diary ? <p className="text-sm caps" aria-hidden>Tagebuch</p> : name === "profil" ? <p className="text-sm caps" aria-hidden>Mein Profil</p> : !inside && <p className="font-medium">Pulswerk</p>}</div>
         {diary ? <button type="button" className="glass -mr-1 grid size-11 place-items-center justify-self-end rounded-full" aria-label="Auswählen, was das Tagebuch fragt" onClick={() => setChoosing(true)}><Pencil className="size-5" aria-hidden /></button> : item ? <div className="-mr-1 flex justify-self-end">{!id.startsWith("demo-") && <button type="button" className="glass grid size-11 place-items-center rounded-full" aria-label="Aktivität bearbeiten" onClick={() => { const el = document.getElementById("verwalten"); el?.scrollIntoView({ block: "center" }); el?.focus({ preventScroll: true }); }}><Ellipsis className="size-6" aria-hidden /></button>}</div> : <button type="button" className="glass flex min-h-11 min-w-11 items-center justify-end gap-1.5 justify-self-end rounded-full" onClick={() => go("mehr")} aria-label={`Strap ${phase === "on" ? `verbunden${battery ? `, Akku ${battery}` : ""}` : phase === "off" ? `nicht verbunden${battery ? `, Akku zuletzt ${battery}` : ""}` : "wird verbunden"}, Einstellungen öffnen`}>
           {battery && <span className={`figure ${power! <= 15 ? "text-warm" : phase === "on" ? "text-ink" : "text-soft"}`}>{battery}</span>}
           <span className="relative"><svg viewBox="0 0 24 28" className="h-7 w-6" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden><rect x="5" y="2" width="14" height="24" rx="6" /><rect x="9" y="9" width="6" height="10" rx="1.5" /></svg><span className={`absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-[#2b373e] ${phase === "on" ? "bg-gut" : "bg-field"}`} /></span>
@@ -362,10 +368,11 @@ export function App() {
             <div className="mt-3 flex flex-wrap gap-2"><button type="button" className={primary} onClick={() => { recorder.continue(draft); setDraft(null); go("aufnahme"); }}>Fortsetzen</button><button type="button" className={secondary} onClick={() => { setDraft(null); void keep(toWorkout(draft, draft.pausedSince ?? draft.saved)); }}>Speichern</button><Confirm className={secondary} label="Verwerfen" question="Diese Aktivität endgültig verwerfen?" yes="Verwerfen" run={() => { setDraft(null); void clearDraft(); }} /></div>
           </div>
         )}
+        <Boundary place={path} page>
         {[...DAY_VIEWS, "tagebuch", "plan", "schlafplaner", "ausblick", "coach", "einfluss"].includes(name) && empty && <Welcome demo={() => setDemo(true)} />}
         {dayView && (
           <>
-            {name === "" && <Home day={current} days={days} data={shown!} profile={profile} today={current.key === today} demo={demo} hidden={app.hidden} recording={!!rec} go={go} board={<Board day={current} days={days} data={shown!} profile={profile} today={current.key === today} chosen={app.board} change={(board) => changeApp({ ...app, board })} go={go} />} />}
+            {name === "" && <Home reminders={reminders} day={current} days={days} data={shown!} profile={profile} today={current.key === today} demo={demo} hidden={app.hidden} recording={!!rec} go={go} board={<Board day={current} days={days} data={shown!} profile={profile} today={current.key === today} chosen={app.board} change={(board) => changeApp({ ...app, board })} go={go} />} />}
             {name === "schlaf" && <SleepView ask={() => setAsking(path)} profile={profile} day={current} days={days} data={shown!} today={current.key === today} go={go} />}
             {name === "erholung" && <RecoveryView ask={() => setAsking(path)} day={current} days={days} data={shown!} today={current.key === today} go={go} />}
             {name === "belastung" && <StrainView ask={() => setAsking(path)} day={current} days={days} data={shown!} profile={profile} go={go} today={current.key === today} />}
@@ -381,7 +388,7 @@ export function App() {
         {name === "tagebuch" && !empty && current && <JournalView from={current.key} today={today} days={days} data={shown!} tracked={profile.habits} demo={demo} choosing={choosing} close={() => setChoosing(false)} choose={(habits) => changeProfile({ ...profile, habits })} save={writeJournal} go={go} />}
         {name === "einfluss" && !empty && shown && <InfluenceView days={days} data={shown} until={today} go={go} />}
         {name === "plan" && !empty && current && <PlanView day={current.key} days={days} profile={profile} setProfile={changeProfile} />}
-        {name === "schlafplaner" && !empty && <PlannerView days={days} today={today} profile={profile} setProfile={changeProfile} />}
+        {name === "schlafplaner" && !empty && <PlannerView journal={shown?.journal ?? {}} go={go} days={days} today={today} profile={profile} setProfile={changeProfile} />}
         {name === "ausblick" && !empty && shown && days.get(today) && <OutlookView key={String(demo)} day={days.get(today)!} days={days} data={shown} profile={profile} demo={demo} go={go} />}
         {name === "coach" && !empty && shown && <CoachView key={String(demo)} days={days} data={shown} profile={profile} today={today} demo={demo} back={back("coach")} go={go} setup={id === "einrichten"} />}
         {name === "nachtragen" && <AddPast recent={recentSports(days, 1)} save={async (w) => { await store(w); setDay(dayKey(w.start)); replace(`training/${w.id}`); }} />}
@@ -391,6 +398,7 @@ export function App() {
         {!shown && <Loading />}
         {!VIEWS.includes(name) && (name === "bereit" && rec ? <Missing title="Es läuft schon eine Aktivität" text="Beende sie zuerst, dann kannst du die nächste starten." to="aufnahme" label="Zur laufenden Aktivität" back={back("")} /> : <Missing title="Seite nicht gefunden" text="Diese Seite gibt es nicht." to="" label="Zur Übersicht" back={back("")} />)}
         {dayView && name === "wert" && !(id in MARKS) && <Missing title="Seite nicht gefunden" text="Diesen Wert gibt es nicht." to="" label="Zur Übersicht" back={back("")} />}
+        </Boundary>
       </main>
       {fitDrawer}
       {place.path === SHEET && !rec && <Drawer title="Was machst du?" close={back("")}><Start recent={recentSports(days, 4)} begin={(sport) => replace(`bereit/${sport}`)} /></Drawer>}
@@ -401,7 +409,7 @@ export function App() {
           {rec && <RecordingBar rec={rec} />}
           {glass ? <div className="h-14" /> : <div className="flex gap-2">
             <nav className="grid min-w-0 flex-1 grid-cols-3 rounded-3xl bg-[#323c43] px-1" aria-label="Bereiche">
-              {TABS.map(([to, label, Icon]) => <a key={to} href={`#/${to}`} aria-current={tab === to ? "page" : undefined} onClick={() => pressed(to)} className={`flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 text-[min(0.75rem,12px)] font-medium max-[350px]:text-[0.6875rem] max-[350px]:tracking-tight ${tab === to ? "text-ink" : "text-soft"}`}><Icon className="size-6" strokeWidth={tab === to ? 2.4 : 1.8} aria-hidden />{label}</a>)}
+              {TABS.map(([to, label, Icon]) => <a key={to} href={`#/${to}`} aria-current={tab === to ? "page" : undefined} onClick={() => pressed(to)} className={`flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 text-sm font-medium max-[350px]:text-sm max-[350px]:tracking-tight ${tab === to ? "text-ink" : "text-soft"}`}><Icon className="size-6" strokeWidth={tab === to ? 2.4 : 1.8} aria-hidden />{label}</a>)}
             </nav>
             <button type="button" className="grid size-[64px] shrink-0 place-items-center rounded-3xl bg-[#323c43]" aria-label={rec ? "Zur laufenden Aktivität" : "Coach fragen"} onClick={() => (rec ? go("aufnahme") : talk())}><span className="grid size-[40px] place-items-center rounded-full border-2 border-strain">{rec ? <Square className="size-4 fill-current" /> : <Sparkles className="size-5" />}</span></button>
           </div>}
@@ -413,7 +421,7 @@ export function App() {
 
 function RecordingBar({ rec }: { rec: Recording }) {
   const now = useClock();
-  return <button type="button" className="mb-2 flex min-h-12 w-full items-center justify-between rounded-2xl bg-strain px-5 text-ground" onClick={() => go("aufnahme")}><span className="font-medium">{sportOf(rec.draft.sport).name}{rec.draft.pausedSince !== null && ", Pause"}</span><span className="figure text-lg">{timer(activeSeconds(rec.draft, now))}</span></button>;
+  return <button type="button" className="mb-2 flex min-h-12 w-full items-center justify-between rounded-2xl bg-strain px-5 text-ground" onClick={() => go("aufnahme")}><span className="font-medium">{sportOf(rec.draft.sport).name}{rec.draft.pausedSince !== null && ", Pause"}</span><span className="figure text-base">{timer(activeSeconds(rec.draft, now))}</span></button>;
 }
 
 function Missing({ title, text, to, label, back }: { title: string; text: string; to: string; label: string; back: () => void }) {
@@ -431,7 +439,7 @@ function Welcome({ demo }: { demo: () => void }) {
   return (
     <div className="mt-10">
       <h1 className="text-3xl font-medium">Schlaf, Erholung und Belastung aus deinem Helio Strap</h1>
-      <p className="mt-3 text-lg text-soft">{can ? "Verbinde den Strap, dann holt Pulswerk deine Werte per Bluetooth. Nach sieben Nächten kennt es dein Übliches und zeigt die Erholung." : "Dieser Browser kann kein Bluetooth. Für deinen Strap öffne diese Seite auf dem iPhone in Bluefy oder nutze die Pulswerk-App. Hier kannst du dir alles mit Beispieldaten ansehen und Aktivitäten mit GPS aufzeichnen."}</p>
+      <p className="mt-3 text-base text-soft">{can ? "Verbinde den Strap, dann holt Pulswerk deine Werte per Bluetooth. Nach sieben Nächten kennt es dein Übliches und zeigt die Erholung." : "Dieser Browser kann kein Bluetooth. Für deinen Strap öffne diese Seite auf dem iPhone in Bluefy oder nutze die Pulswerk-App. Hier kannst du dir alles mit Beispieldaten ansehen und Aktivitäten mit GPS aufzeichnen."}</p>
       <div className="mt-6 grid gap-3">{can && <button type="button" className={primary} onClick={() => go("mehr/strap")}>Strap verbinden</button>}<button type="button" className={can ? secondary : primary} onClick={demo}>Mit Beispieldaten ansehen</button><button type="button" className={secondary} onClick={() => go("start")}>Aktivität aufzeichnen</button>{!can && <a className={`${button} text-soft`} href={BLUEFY}>Bluefy laden</a>}</div>
     </div>
   );

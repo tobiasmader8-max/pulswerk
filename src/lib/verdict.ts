@@ -1,12 +1,10 @@
 import { fine, num, span } from "./format";
-import type { Contributor, Day, Factor, Recovery, Vital } from "./metrics";
+import { NORMAL, type Contributor, type Day, type Factor, type Recovery, type Vital } from "./metrics";
 
 const WORD: Record<Factor, { name: string; say: (v: number) => string }> = {
-  hrv: { name: "Deine HRV", say: (v) => `${fine(v)} ms` }, rhr: { name: "Dein Ruhepuls", say: (v) => `${fine(v)} bpm` }, sleep: { name: "Dein Schlafwert", say: (v) => num(v) }, balance: { name: "Dein Schlafmangel", say: (v) => span(v) },
+  hrv: { name: "Deine HRV", say: (v) => `${num(v)} ms` }, rhr: { name: "Dein Ruhepuls", say: (v) => `${num(v)} bpm` }, sleep: { name: "Dein Schlafwert", say: (v) => num(v) },
   temperature: { name: "Deine Hauttemperatur", say: (v) => `${num(v, 2)} °C` }, breath: { name: "Deine Atemfrequenz", say: (v) => `${num(v, 1)} pro Minute` }, load: { name: "Deine Belastung am Vortag", say: (v) => num(v, 1) }, spo2: { name: "Dein Blutsauerstoff", say: (v) => `${fine(v)} %` },
 };
-/** Eine ganz normale Nacht ergibt rund 80 Punkte. */
-const NORMAL = 80;
 /** Der Wert, der die Erholung heute am stärksten von einer normalen Nacht wegzieht. */
 export const mover = (r: Recovery): Contributor | null => r.contributors.reduce<Contributor | null>((best, c) => (!best || Math.abs(c.score - NORMAL) * c.weight > Math.abs(best.score - NORMAL) * best.weight ? c : best), null);
 

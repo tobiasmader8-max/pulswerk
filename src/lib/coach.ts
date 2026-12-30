@@ -7,7 +7,7 @@ import { fallText } from "./cooldown";
 import { clock, hours, num } from "./format";
 import { behavior, yesOf } from "./behaviors";
 import { effects, influences } from "./habits";
-import { maxHr, tonight, zoneBounds, type Day } from "./metrics";
+import { maxHr, sleepPlan, zoneBounds, type Day } from "./metrics";
 import { shiftDay, type Data, type DayKey, type Profile } from "./model";
 import { nameOf } from "./sports";
 
@@ -27,16 +27,16 @@ const WEEKDAY = new Intl.DateTimeFormat("de-DE", { weekday: "long" });
 /** Alles, was der Coach über dich erfährt. Ohne Orte, Strecken, Geräteschlüssel und Kennungen. */
 export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: DayKey, now = Date.now() / 1000): string {
   const list = [...days.values()].filter((d) => d.key > shiftDay(today, -DAYS) && d.key <= today), current = days.get(today), score = current?.recovery?.score ?? null;
-  const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), p.sleepGoal, current?.strain ?? 0, p.wake), age = weekAge(days, today, p);
+  const night = sleepPlan(days, p, data.journal, today), age = weekAge(days, today, p);
   const diary = journalOf(data), known = effects(days, diary, today).filter((e) => e.diff);
   const month = [...days.values()].filter((d) => d.key > shiftDay(today, -30) && d.key < today), mean = (f: (d: Day) => number | null | undefined, digits = 0) => { const all = month.flatMap((d) => f(d) ?? []); return all.length ? v(all.reduce((a, b) => a + b, 0) / all.length, digits) : "-"; };
   const advice = current && adviceFor(current, days, now);
   return [
     `Stand: ${WEEKDAY.format(now * 1000)}, ${today}, ${clock(now)} Uhr. ${dayOver(now) ? "Der Tag ist vorbei, es geht nur noch ums Schlafen." : "Der heutige Tag läuft noch, seine Belastung und Schritte sind unvollständig."}`,
     current?.workouts.length ? `Heute schon trainiert: ${current.workouts.map(({ workout: w }) => `${nameOf(w)} von ${clock(w.start)} bis ${clock(w.end)} Uhr`).join(", ")}.` : "Heute noch keine Aktivität aufgezeichnet.",
-    `Profil: Alter ${v(p.age)}, Geschlecht ${p.sex ?? "-"}, Gewicht ${v(p.weight)} kg, Höchstpuls ${maxHr(p)}, Untergrenzen der Pulszonen 1 bis 5: ${zoneBounds(p).join(", ")}, Schlafziel ${hours(p.sleepGoal)} h.`,
+    `Profil: Alter ${v(p.age)}, Geschlecht ${p.sex ?? "-"}, Gewicht ${v(p.weight)} kg, Höchstpuls ${maxHr(p)}, Untergrenzen der Pulszonen 1 bis 5: ${zoneBounds(p).join(", ")}, Schlafziel ${hours(p.sleepGoal)} h, Schlafbedarf ohne Zuschläge ${hours(current?.needs.goal ?? p.sleepGoal)} h.`,
     score === null ? "Für heute gibt es keinen Erholungswert und darum kein Belastungsziel." : `Belastungsziel heute: ${advice!.target!.join(" bis ")}, bisher ${v(current?.strain, 1)}.${dayOver(now) ? " Das wird heute nicht mehr nachgeholt." : ""}`,
-    night ? `Schlafplan heute Nacht: ins Bett um ${minuteClock(night.bed)}, aufstehen um ${minuteClock(night.wake)}. Bedarf ${hours(night.need.total)} h = Ziel ${hours(night.need.goal)} + Schlafmangel ${night.need.debt} min + Belastung ${night.need.strain} min.` : "Für einen Schlafplan fehlen Nächte.",
+    night ? `Schlafplan heute Nacht: ins Bett um ${minuteClock(night.bed)}, aufstehen um ${minuteClock(night.wake)}. Bedarf ${hours(night.need.total)} h = Grundbedarf ${hours(night.need.goal)} + Schlafmangel ${night.need.debt} min + Belastung ${night.need.strain} min${night.need.nap ? ` - Schlaf am Tag ${night.need.nap} min` : ""}.${night.later ? ` Die Bettzeit rückt je Abend höchstens 30 min vor, ${night.later} min fehlen darum noch.` : ""}` : "Für einen Schlafplan fehlen Nächte.",
     ...(advice?.wait ? [`Nächste harte Einheit nach Schätzung der App: ${advice.wait}. Bis dahin locker.`] : []),
     ...((w) => (w === null ? [] : [`Gewicht im Trend der letzten vier Wochen: ${v(w, 1)} kg je Woche.`]))(weightTrend(data.weights, today)),
     age.age === null ? "Körperalter: noch zu wenig Daten." : `Körperalter ${v(age.age, 1)} Jahre, Alterungsfaktor ${v(age.pace, 1)}. Einfluss in Jahren (minus ist günstig): ${age.factors.filter((f) => f.years !== null).map((f) => `${{ sleep: "Schlafdauer", rhythm: "Schlafkonstanz", steps: "Schritte", easy: "Zone 1-3", hard: "Zone 4-5", strength: "Krafttraining", rhr: "Ruhepuls", vo2max: "VO2max" }[f.id]} ${v(f.years, 1)}`).join(", ")}.`,

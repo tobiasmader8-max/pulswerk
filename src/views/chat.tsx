@@ -24,12 +24,12 @@ function Answer({ text }: { text: string }) {
   blocks.forEach((b, i) => { if (i === 0 && "text" in b) return; if ("facts" in b || "head" in b || !parts.length || parts.at(-1)!.rest.some((x) => "facts" in x)) parts.push({ head: "head" in b ? b.head : null, rest: "head" in b ? [] : [b] }); else if ("text" in b && parts.at(-1)!.head !== null && i === blocks.length - 1) parts.push({ head: null, rest: [b] }); else parts.at(-1)!.rest.push(b); });
   const first = blocks[0];
   // Im Gespräch kommen nur Sätze. Dann hebt sich keiner davon als Ergebnis ab.
-  if (blocks.length && blocks.every((b) => "text" in b)) return <>{blocks.map((b, i) => "text" in b && <p key={i} className="text-lg leading-snug text-pretty"><Rich text={b.text} /></p>)}</>;
+  if (blocks.length && blocks.every((b) => "text" in b)) return <>{blocks.map((b, i) => "text" in b && <p key={i} className="text-base leading-snug text-pretty"><Rich text={b.text} /></p>)}</>;
   return (
     <>
       {first && "text" in first && <p className="text-xl leading-snug font-semibold text-pretty"><Rich text={first.text} /></p>}
       {parts.map((p, i) => { const facts = p.rest.find((b) => "facts" in b); return facts && "facts" in facts
-        ? <dl key={i} className="grid auto-cols-fr grid-flow-col divide-x divide-line rounded-2xl bg-panel py-3 text-center">{facts.facts.map((f) => <div key={f.name} className="min-w-0 px-2"><dt className="text-xs text-soft hyphens-auto">{f.name}</dt><dd><span className="figure block text-xl leading-tight">{f.value}</span>{f.note && <span className="block text-xs text-soft">{f.note}</span>}</dd></div>)}</dl>
+        ? <dl key={i} className="grid auto-cols-fr grid-flow-col divide-x divide-line rounded-2xl bg-panel py-3 text-center">{facts.facts.map((f) => <div key={f.name} className="min-w-0 px-2"><dt className="text-sm text-soft hyphens-auto">{f.name}</dt><dd><span className="figure block text-xl leading-tight">{f.value}</span>{f.note && <span className="block text-sm text-soft">{f.note}</span>}</dd></div>)}</dl>
         : <div key={i} className={p.head ? "rounded-2xl bg-panel p-4" : "space-y-3"}>{p.head && <h3 className="text-sm caps">{p.head}</h3>}{p.rest.map((b, n) => ("list" in b ? <ul key={n} className={`space-y-3 ${p.head ? "mt-3" : ""}`}>{b.list.map((x, m) => <Item key={m} text={x} />)}</ul> : "text" in b ? <p key={n} className={`leading-snug text-pretty ${p.head ? "mt-3" : ""}`}><Rich text={b.text} /></p> : null))}</div>; })}
     </>
   );
@@ -82,7 +82,7 @@ export function CoachSheet({ path, day, days, data, profile, today, demo, go, cl
     <Drawer title="Coach" close={close}>
       <div className="flex min-h-11 items-center justify-between gap-3"><p className="min-w-0 truncate text-soft">{focus.title}</p>{turns.length > 1 && !busy && <button type="button" className={`${quiet} shrink-0`} onClick={() => { newChat(); start(); }}>Neu beginnen</button>}</div>
       {on ? <div ref={list} onWheel={free} onTouchMove={free}><Turns facts={facts} send={send} renew={setup} /><Composer key={about} about={about} busy={busy} send={send} /><p className="mt-3 text-sm text-soft">Antworten können falsch sein und ersetzen keine ärztliche Beratung.</p></div>
-        : <><p className="mt-2 text-lg text-pretty">Der Coach ordnet dir ein, was du gerade siehst, und beantwortet Fragen dazu. Dafür braucht er eine KI, die du einmal einschaltest.</p><button type="button" className={`${primary} mt-5 w-full`} onClick={setup}>Coach einschalten</button></>}
+        : <><p className="mt-2 text-base text-pretty">Der Coach ordnet dir ein, was du gerade siehst, und beantwortet Fragen dazu. Dafür braucht er eine KI, die du einmal einschaltest.</p><button type="button" className={`${primary} mt-5 w-full`} onClick={setup}>Coach einschalten</button></>}
     </Drawer>
   );
 }

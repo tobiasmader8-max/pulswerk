@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { clock, dayName, num, span } from "../lib/format";
 import { influences } from "../lib/habits";
-import { goalsOf, type Day } from "../lib/metrics";
+import { type Day } from "../lib/metrics";
 import { shiftDay, type Data, type DayKey, type Profile } from "../lib/model";
 import { recoveryBySteps, stepDay, stepsUntil } from "../lib/steps";
 import { BarChart } from "../ui/charts";
@@ -17,7 +17,7 @@ const weekday = (d: Day) => (new Date(d.start * 1000).getDay() + 6) % 7;
 const top = (values: number[], least: number) => Math.max(least, Math.ceil(Math.max(0, ...values) / 1000) * 1000);
 
 export function StepsView({ day, days, data, profile, today }: { day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean }) {
-  const v = day.steps, goal = goalsOf(profile).steps;
+  const v = day.steps, goal = profile.plan.steps;
   const now = today ? Math.floor((Date.now() / 1000 - day.start) / 600) * 600 : null;
   const f = useMemo(() => {
     // Nur Tage, an denen der Strap überwiegend getragen wurde.
@@ -42,19 +42,19 @@ export function StepsView({ day, days, data, profile, today }: { day: Day; days:
   return (
     <>
       <h2 className="mt-10 text-center caps">Schritte am Tag</h2>
-      <p className="figure mt-2 text-center text-7xl max-[350px]:text-6xl">{v === null ? "–" : num(v)}</p>
+      <p className="figure mt-2 text-center text-6xl max-[350px]:text-6xl">{v === null ? "–" : num(v)}</p>
       <p className="text-center text-soft">{dayName(day.key)}, {v === null ? "keine Messung" : `${Math.round((v / goal) * 100)} % von ${num(goal)}`}</p>
       {v !== null && (
         <div className="mt-5 rounded-2xl bg-panel p-4">
           <Track share={v / most} range={range && [range[0] / most, range[1] / most]} mark={goal / most} color={BLUE} />
           <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-soft">{range ? <RangeKey>Üblich {num(range[0])} bis {num(range[1])}</RangeKey> : <span>Dein üblicher Bereich erscheint ab sieben Tagen.</span>}<span className="flex items-center gap-2"><span className="h-5 w-1 rounded-full bg-ink" aria-hidden />Ziel {num(goal)}</span></div>
-          {word && <p className="mt-3 text-lg font-medium">{today && ahead !== null ? (Math.abs(ahead) < 300 ? "So viel wie sonst um diese Zeit" : `${num(Math.abs(ahead))} ${ahead > 0 ? "mehr" : "weniger"} als sonst um diese Zeit`) : word}</p>}
+          {word && <p className="mt-3 text-base font-medium">{today && ahead !== null ? (Math.abs(ahead) < 300 ? "So viel wie sonst um diese Zeit" : `${num(Math.abs(ahead))} ${ahead > 0 ? "mehr" : "weniger"} als sonst um diese Zeit`) : word}</p>}
         </div>
       )}
       {v !== null && f.own.hours.some(Boolean) && (
         <Card className="mt-3" title="Über den Tag">
           <BarChart label="Schritte je Stunde" height={150} max={top(f.own.hours, 1000)} ticks={[0, top(f.own.hours, 1000) / 2, top(f.own.hours, 1000)]} format={(x) => num(x)} idle="Schritte je Stunde" bars={f.own.hours.map((y, i) => ({ key: String(i), tick: String(i), label: `${i} bis ${i + 1} Uhr`, y, color: BLUE }))} />
-          <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-4 border-t border-line pt-4">{facts.map(([k, x, note]) => <div key={k}><dt className="text-xs text-soft caps">{k}</dt><dd className="figure mt-0.5 text-2xl"><Value text={x} /></dd><dd className="text-sm text-soft">{note}</dd></div>)}</dl>
+          <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-4 border-t border-line pt-4">{facts.map(([k, x, note]) => <div key={k}><dt className="text-sm text-soft caps">{k}</dt><dd className="figure mt-0.5 text-xl"><Value text={x} /></dd><dd className="text-sm text-soft">{note}</dd></div>)}</dl>
         </Card>
       )}
 
@@ -71,7 +71,7 @@ export function StepsView({ day, days, data, profile, today }: { day: Day; days:
 
       {f.past.length >= 7 && (
         <Card className="mt-3" title="Deine letzten 30 Tage">
-          <dl className="grid grid-cols-2 gap-x-3 gap-y-4">{([["Schnitt", num(usual!), ""], ["Ziel erreicht", `${reached}`, `von ${f.past.length} Tagen`], ["Letzte 7 Tage", week === null ? "–" : num(week), week === null || earlier === null ? "" : `davor ${num(earlier)}`], ["Dein Rekord", f.best ? num(f.best.steps!) : "–", f.best ? dayName(f.best.key) : ""]] as const).map(([k, x, note]) => <div key={k}><dt className="text-xs text-soft caps">{k}</dt><dd className="figure mt-0.5 text-2xl">{x}</dd><dd className="text-sm text-soft">{note}</dd></div>)}</dl>
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-4">{([["Schnitt", num(usual!), ""], ["Ziel erreicht", `${reached}`, `von ${f.past.length} Tagen`], ["Letzte 7 Tage", week === null ? "–" : num(week), week === null || earlier === null ? "" : `davor ${num(earlier)}`], ["Dein Rekord", f.best ? num(f.best.steps!) : "–", f.best ? dayName(f.best.key) : ""]] as const).map(([k, x, note]) => <div key={k}><dt className="text-sm text-soft caps">{k}</dt><dd className="figure mt-0.5 text-xl">{x}</dd><dd className="text-sm text-soft">{note}</dd></div>)}</dl>
           <div className="mt-5 border-t border-line pt-3"><BarChart label="Schritte je Wochentag im Schnitt" height={140} max={top(weekdays.map((x) => x ?? 0), 10000)} ticks={[0, top(weekdays.map((x) => x ?? 0), 10000)]} format={(x) => num(x)} idle="Im Schnitt je Wochentag" bars={weekdays.map((y, i) => ({ key: WEEKDAYS[i], tick: WEEKDAYS[i], label: WEEKDAYS[i], y, color: BLUE }))} /></div>
         </Card>
       )}

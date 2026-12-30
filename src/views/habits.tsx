@@ -19,7 +19,7 @@ export const EffectRow = ({ e, more }: { e: Effect; more: boolean }) => (
 /** Wirkung auf Erholung, Schlaf und Belastung, eindeutige farbig. Mehr Belastung ist weder gut noch schlecht. */
 export function Shifts({ e }: { e: Effect }) {
   return <ul className="mt-3 grid grid-cols-3 gap-2">{TARGETS.map(([k, name]) => { const v = e.diff![k], sure = e.sure[k]; return (
-    <li key={k} className="rounded-xl bg-raised px-2.5 py-2 max-[350px]:px-1.5"><span className="block truncate text-xs text-soft caps max-[350px]:tracking-normal">{name}</span><span className="figure text-lg" style={{ color: !sure || v === null ? "var(--color-soft)" : k === "strain" ? "color-mix(in oklab, var(--color-strain) 65%, white)" : v > 0 ? "var(--color-gut)" : "var(--color-warm)" }}>{v === null ? "–" : sign(v, (x) => num(x, k === "strain" ? 1 : 0))}</span>{v !== null && !sure && <span className="sr-only">nicht eindeutig</span>}</li>
+    <li key={k} className="rounded-xl bg-raised px-2.5 py-2 max-[350px]:px-1.5"><span className="block truncate text-sm text-soft caps max-[350px]:tracking-normal">{name}</span><span className="figure text-base" style={{ color: !sure || v === null ? "var(--color-soft)" : k === "strain" ? "color-mix(in oklab, var(--color-strain) 65%, white)" : v > 0 ? "var(--color-gut)" : "var(--color-warm)" }}>{v === null ? "–" : sign(v, (x) => num(x, k === "strain" ? 1 : 0))}</span>{v !== null && !sure && <span className="sr-only">nicht eindeutig</span>}</li>
   ); })}</ul>;
 }
 /** Kurzfassung bei der Erholung, nur mit eindeutigen Unterschieden. */
@@ -28,16 +28,14 @@ export function InfluenceCard({ days, data, until, go }: { days: Map<DayKey, Day
   return <Card className="mt-3" title="Was deine Erholung bewegt" onClick={() => go("einfluss")}>{list.length ? <><ul className="space-y-5">{list.slice(0, 3).map((e) => <EffectRow key={e.id} e={e} more={false} />)}</ul><p className="mt-4 text-sm text-soft">Unterschied am Morgen danach, verglichen mit Tagen ohne.</p></> : <p className="text-soft">Noch kein eindeutiger Zusammenhang. Sieh dir an, was Pulswerk schon vergleicht.</p>}</Card>;
 }
 
-/** Was allgemein als günstig oder ungünstig für die Nacht gilt, solange eigene Vergleiche fehlen. */
-const COMMON: Record<string, 1 | -1> = { alkohol: -1, koffein: -1, essen: -1, bildschirm: -1, krank: -1, stress: -1, kurz: -1, bett: -1, spaet: -1, hart: -1, belastung: -1, ruhetag: 1, gedehnt: 1, lesen: 1 };
-/** Was gestern zutraf und in welche Richtung es wirkt. Eine Zahl gibt es nur, wo der Einfluss bei dieser Person deutlich ist. */
+/** Was gestern zutraf und in welche Richtung es wirkt. Farbe und Zahl gibt es nur, wo der Einfluss bei dieser Person eindeutig ist. */
 export function YesterdayCard({ days, data, until, go }: { days: Map<DayKey, Day>; data: Data; until: DayKey; go: (to: string) => void }) {
   const list = useMemo(() => allEffects(days, data, until).filter((e) => e.applied).slice(0, 6), [days, data, until]);
   return (
     <Card className="mt-3" title="Einblicke in dein Verhalten" onClick={() => go("einfluss")}>
-      <p className="text-soft text-pretty">{!list.length ? "Vom Tag davor ist noch nichts bekannt. Ein Eintrag im Tagebuch hilft." : `Das kann deine Erholung heute beeinflusst haben.${list.some((e) => e.clear) ? " Mit Zahl ist es bei dir klar gemessen." : ""}`}</p>
-      {list.length > 0 && <ul className="mt-3 flex flex-wrap gap-2">{list.map((e) => { const own = e.diff?.recovery ?? null, way = own === null ? COMMON[e.id] ?? 0 : Math.abs(own) >= 1 ? Math.sign(own) : 0; return (
-        <li key={e.id} className={`flex min-h-9 items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium ${way > 0 ? "bg-gut/20 text-gut" : way < 0 ? "bg-warm/20 text-warm" : "bg-raised"}`}>{way ? <><span className="text-[0.7em]" aria-hidden>{way > 0 ? "▲" : "▼"}</span><span className="sr-only">{way > 0 ? "eher günstig:" : "eher ungünstig:"}</span></> : <span className="size-2 shrink-0 rounded-full bg-ink" aria-hidden />}{e.name.replace(/ \(.*\)$/, "")}{e.clear && <span className="tabular-nums">{way > 0 ? "+" : "−"}{Math.abs(Math.round(e.diff!.recovery!))}</span>}</li>
+      <p className="text-soft text-pretty">{!list.length ? "Vom Tag davor ist noch nichts bekannt. Ein Eintrag im Tagebuch hilft." : `Das kann deine Erholung heute beeinflusst haben.${list.some((e) => e.clear) ? " Farbig ist, was bei dir eindeutig gemessen ist." : ""}`}</p>
+      {list.length > 0 && <ul className="mt-3 flex flex-wrap gap-2">{list.map((e) => { const way = e.clear ? Math.sign(e.diff!.recovery!) : 0; return (
+        <li key={e.id} className={`flex min-h-9 items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium ${way > 0 ? "bg-gut/20 text-gut" : way < 0 ? "bg-warm/20 text-warm" : "bg-raised"}`}>{way ? <><span className="text-[0.7em]" aria-hidden>{way > 0 ? "▲" : "▼"}</span><span className="sr-only">{way > 0 ? "günstig:" : "ungünstig:"}</span></> : <span className="size-2 shrink-0 rounded-full bg-ink" aria-hidden />}{e.name.replace(/ \(.*\)$/, "")}{e.clear && <span className="tabular-nums">{way > 0 ? "+" : "−"}{Math.abs(Math.round(e.diff!.recovery!))}</span>}</li>
       ); })}</ul>}
     </Card>
   );
@@ -50,12 +48,12 @@ export function InfluenceView({ days, data, until, go }: { days: Map<DayKey, Day
   return (
     <>
       <h1 className="mt-4 text-3xl font-medium">Einblicke ins Verhalten</h1>
-      <p className="mt-1 text-soft">Verglichen werden Tage mit und ohne: Erholung und Schlaf am Morgen danach, Belastung am Tag selbst. Farbige Zahlen sind eindeutig.</p>
+      <p className="mt-1 text-soft">Verglichen werden Tage mit und ohne: Erholung und Schlaf am Morgen danach, Belastung am Tag selbst. Ob sich deine Erholung wirklich bewegt, entscheiden HRV und Ruhepuls. Farbige Zahlen sind eindeutig.</p>
       {!ready.length && <div className="mt-5"><Empty>Dafür braucht es von jeder Sache {HABIT_DAYS} Tage mit und {HABIT_DAYS} ohne, jeweils mit einer Erholung am nächsten Morgen.</Empty></div>}
       {groups.map(([title, list]) => list.length > 0 && <Section key={title} title={title}><ul className="space-y-6 rounded-2xl bg-panel p-4">{list.map((e) => <EffectRow key={e.id} e={e} more />)}</ul></Section>)}
       {waiting.length > 0 && <Section title="Noch zu wenige Tage"><ul className="divide-y divide-line rounded-2xl bg-panel px-4">{waiting.map((e) => <li key={e.id} className="flex min-h-12 items-center justify-between gap-3 py-2"><span>{e.name}</span><span className="shrink-0 text-sm text-soft tabular-nums">{e.yes} mit, {e.no} ohne</span></li>)}</ul></Section>}
       <button type="button" className={`${secondary} mt-6 w-full`} onClick={() => go("tagebuch")}>Tagebuch ausfüllen</button>
-      <p className="mt-4 text-sm text-soft">Verglichen werden die letzten 90 Tage. Ein Zusammenhang ist kein Beweis: Oft kommt an einem Tag vieles zusammen. Schlafdauer und Belastung fließen außerdem selbst ein wenig in die Erholung ein.</p>
+      <p className="mt-4 text-sm text-soft">Verglichen werden die letzten 90 Tage. Ein Zusammenhang ist kein Beweis: Oft kommt an einem Tag vieles zusammen. Je mehr Dinge verglichen werden, desto deutlicher muss ein Unterschied sein, damit er als eindeutig gilt.</p>
     </>
   );
 }

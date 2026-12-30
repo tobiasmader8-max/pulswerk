@@ -1,6 +1,6 @@
 import { Activity, BedDouble, ChevronDown, ChevronLeft, ChevronRight, ClipboardCheck, Clock3, Dumbbell, Gauge, Heart, HeartPulse, Hourglass, Info, MoonStar, Plus, Repeat, Sparkles, Star, Timer, Zap, type LucideIcon, Flame } from "lucide-react";
 import { useState } from "react";
-import { clock, dateShort, dayName, exact, hours, num, shortDay } from "../lib/format";
+import { clock, dateShort, dayName, exact, fine, hours, num, shortDay } from "../lib/format";
 import { nameOf } from "../lib/sports";
 import { bedSpan, weekOf, type Day, type StressBand } from "../lib/metrics";
 import { dayKey, shiftDay, type Data, type DayKey } from "../lib/model";
@@ -23,8 +23,8 @@ type Mark = {
 };
 const NO_NIGHT = "Dafür fehlt die Nacht.";
 const inBed = (d: Day) => (d.sleep ? (d.sleep.night.end - d.sleep.night.start) / 60 : null);
-/** Nachtwerte des Körpers stammen aus derselben Liste wie im Gesundheitsmonitor. */
-const vital = (id: "hrv" | "rhr" | "breath" | "temperature" | "spo2", about: string): Mark => { const m = METRICS[id]; return { name: m.name, icon: m.icon, good: m.good, pick: m.pick, about, missing: "Dafür fehlt eine Nacht mit genug Messwerten.", color: "#63a8e6", own: { format: (v) => `${m.format(v)} ${id === "breath" ? "/min" : m.unit}`, short: m.format, digits: id === "temperature" ? 2 : 1 } }; };
+/** Nachtwerte des Körpers stammen aus derselben Liste wie im Health Monitor. */
+const vital = (id: "hrv" | "rhr" | "breath" | "temperature" | "spo2", about: string): Mark => { const m = METRICS[id], exactly = id === "hrv" || id === "rhr" ? fine : m.format; return { name: m.name, icon: m.icon, good: m.good, pick: m.pick, about, missing: "Dafür fehlt eine Nacht mit genug Messwerten.", color: "#63a8e6", own: { format: (v) => `${exactly(v)} ${id === "breath" ? "/min" : m.unit}`, short: exactly, digits: id === "temperature" ? 2 : 1 } }; };
 /** Minuten je Art der Krafteinheit, die längste zuerst. */
 function strengthOf(list: Day[]) {
   const sums = new Map<string, number>();
@@ -41,14 +41,14 @@ const zoneMark = (name: string, icon: LucideIcon, zones: number[], about: string
 export const MARKS: Record<MarkId, Mark> = {
   schlafwert: { name: "Schlafwert", icon: Star, good: 1, steps: [60, 80], pick: (d) => d.sleepScore, about: "Fasst die Nacht in einer Zahl zusammen. Liefert der Strap einen eigenen Wert, gilt dieser, sonst zählen Dauer und Unterbrechungen.", missing: NO_NIGHT },
   dauer: { name: "Schlaf vs. Bedarf", long: "Schlaf vs. Bedarf (Stunden)", icon: BedDouble, good: 1, pick: (d) => d.sleep?.asleep ?? null, meanName: "Ø geschlafen", about: "Wie lange du geschlafen hast, neben dem, was du in dieser Nacht gebraucht hättest.", missing: NO_NIGHT },
-  bedarf: { name: "Schlaf vs. Bedarf", long: "Schlaf vs. Bedarf (%)", icon: Clock3, good: 1, steps: [70, 85], pick: (d) => (d.covered === null ? null : Math.min(100, d.covered)), about: "Wie viel deines Schlafbedarfs du in der Nacht erreicht hast. Der Bedarf steigt mit Schlafmangel und Belastung.", missing: NO_NIGHT },
+  bedarf: { name: "Schlaf vs. Bedarf", long: "Schlaf vs. Bedarf (%)", icon: Clock3, good: 1, steps: [70, 85], pick: (d) => (d.covered === null ? null : Math.min(100, d.covered)), about: "Wie viel deines Schlafbedarfs du in der Nacht erreicht hast. Der Bedarf steigt mit Schlafmangel und Belastung und sinkt, wenn du am Tag geschlafen hast.", missing: NO_NIGHT },
   erholsam: { name: "Erholsamer Schlaf", icon: Sparkles, good: 1, pick: (d) => (d.sleep ? d.sleep.night.minutes.tief + (d.sleep.night.minutes.rem ?? 0) : null), about: "Tiefschlaf und REM-Schlaf zusammen. In diesen Phasen erholen sich Körper und Kopf am meisten.", missing: NO_NIGHT },
   konstanz: { name: "Schlafkonstanz", icon: Repeat, good: 1, steps: [70, 80], pick: (d) => d.rhythm, about: "Wie ähnlich du zu den vier Nächten davor ins Bett gehst und aufstehst. Immer dieselben Zeiten ergeben 100 %.", missing: "Dafür braucht es drei der vier Nächte davor." },
   bett: { name: "Zeit im Bett", icon: Timer, good: 0, pick: inBed, about: "Wann deine Nacht begann und endete, Wachphasen eingerechnet.", missing: NO_NIGHT },
   effizienz: { name: "Schlafeffizienz", icon: MoonStar, good: 1, steps: [80, 90], pick: (d) => d.sleep?.efficiency ?? null, about: "Der Anteil der Zeit im Bett, in der du wirklich geschlafen hast.", missing: NO_NIGHT },
   nachtstress: { name: "Hoher Schlafstress", icon: Gauge, good: -1, steps: [20, 10], pick: (d) => d.nightStress && Math.round(d.nightStress.hoch), mean: (d) => d.nightStress && (d.nightStress.hoch / 100) * (inBed(d) ?? 0), meanName: "Ø hoher Stress", about: "Der Anteil der Nacht mit für dich hohem Stress. Maßstab sind deine letzten 30 Nächte: Im Schnitt liegen rund 15 % der Zeit bei mittel und 5 % bei hoch. Eine Nacht mit mehr war unruhiger als sonst, etwa nach Alkohol, spätem Essen oder hartem Training.", missing: "Für diese Nacht hat der Strap keine Stresswerte geliefert." },
   mangel: { name: "Schlafmangel", icon: Hourglass, good: -1, pick: (d) => d.shortfall, about: "Wie viel dir pro Nacht im Schnitt zum Schlafziel fehlt, aus den letzten zwei Wochen. Jüngere Nächte zählen mehr.", missing: "Dafür braucht es sieben Nächte aus zwei Wochen." },
-  erholung: { name: "Erholung", icon: Activity, good: 1, steps: [34, 67], levels: [["Niedrig", BAND_COLOR.niedrig], ["Mittel", BAND_COLOR.mittel], ["Gut", BAND_COLOR.gut]], pick: (d) => d.recovery?.score ?? null, about: "Wie bereit dein Körper für Belastung ist, verglichen mit dir selbst. Am meisten zählen HRV, Ruhepuls und Schlaf.", missing: "Dafür braucht es sieben Nächte mit HRV und Puls." },
+  erholung: { name: "Erholung", icon: Activity, good: 1, steps: [34, 67], levels: [["Niedrig", BAND_COLOR.niedrig], ["Mittel", BAND_COLOR.mittel], ["Gut", BAND_COLOR.gut]], pick: (d) => d.recovery?.score ?? null, about: "Wie bereit dein Körper für Belastung ist, verglichen mit dir selbst. Rund 60 ist deine normale Nacht. Am meisten zählen HRV, Ruhepuls und Schlaf.", missing: "Dafür braucht es sieben Nächte mit HRV und Puls." },
   hrv: vital("hrv", "Die Herzfrequenzvariabilität misst, wie stark der Abstand zwischen deinen Herzschlägen schwankt. Hohe Werte sprechen für Erholung, Alkohol, Stress, harte Einheiten und Infekte drücken sie. Vergleiche nur mit dir selbst, zwischen Menschen sind die Unterschiede groß."),
   rhr: vital("rhr", "Dein niedrigster ruhiger Puls in der Nacht. Mit besserer Ausdauer sinkt er über Wochen, nach Alkohol, spätem Essen, hartem Training oder bei einem Infekt liegt er höher."),
   breath: vital("breath", "So oft atmest du im Schlaf pro Minute. Der Wert ist von Nacht zu Nacht sehr stabil, ein deutlicher Anstieg passt oft zu einem Infekt oder starker Belastung."),
@@ -69,7 +69,8 @@ export const GROUPS = { schlaf: ["schlafwert", "dauer", "bedarf", "erholsam", "k
 export type Group = keyof typeof GROUPS;
 export const groupOf = (id: MarkId) => (Object.keys(GROUPS) as Group[]).find((g) => (GROUPS[g] as MarkId[]).includes(id))!;
 export const formatOf = (m: Mark) => m.own?.format ?? (m.steps ? percent : (v: number) => `${hours(v)} h`), shortOf = (m: Mark) => m.own?.short ?? (m.steps ? (v: number) => `${num(v)}%` : hours);
-const GLANCE: MarkId[] = ["bedarf", "konstanz", "effizienz", "nachtstress"];
+/** Der Bedarf fehlt hier, er hat auf der Schlafseite seine eigene Karte. */
+const GLANCE: MarkId[] = ["konstanz", "effizienz", "nachtstress"];
 const LEVELS: [string, string][] = [["Schlecht", "var(--color-warm)"], ["Ausreichend", "var(--color-soft)"], ["Optimal", "var(--color-gut)"]];
 /** 0 schlecht, 1 ausreichend, 2 optimal. */
 const levelOf = ([ok, best]: [number, number], v: number) => (best > ok ? (v >= best ? 2 : v >= ok ? 1 : 0) : v <= best ? 2 : v <= ok ? 1 : 0);
@@ -80,13 +81,13 @@ const percent = (v: number) => `${num(v)} %`;
 
 const Dashes = ({ level }: { level: number | null }) => <span className="flex shrink-0 gap-1" aria-hidden>{LEVELS.map(([, color], i) => <span key={i} className="h-1.5 w-4 rounded-xs max-[350px]:w-3" style={{ background: i === level ? color : "var(--color-line)" }} />)}</span>;
 
-/** Vier Werte der Nacht auf einen Blick. Antippen öffnet den Verlauf. */
+/** Drei Werte der Nacht auf einen Blick. Antippen öffnet den Verlauf. */
 export function SleepMarks({ day, go }: { day: Day; go: (to: string) => void }) {
   return (
     <section className="mt-4 rounded-2xl bg-panel px-4 pb-4" aria-label="Schlaf auf einen Blick">
       <ul className="divide-y divide-line">{GLANCE.map((id) => {
         const { name, icon: Icon, pick, steps } = MARKS[id], v = pick(day), level = v === null ? null : levelOf(steps!, v);
-        return <li key={id}><button type="button" className="flex min-h-16 w-full items-center gap-2.5 text-left active:opacity-80" onClick={() => go(`wert/${id}`)}><Icon className="size-5 shrink-0 text-soft max-[350px]:hidden" aria-hidden /><span className="min-w-0 flex-1 text-sm caps max-[350px]:text-xs max-[350px]:tracking-normal">{name}</span><Dashes level={level} /><span className="figure min-w-13 text-right text-2xl">{v === null ? "–" : <Value text={percent(v)} />}</span>{level !== null && <span className="sr-only">{LEVELS[level][0]}</span>}<ChevronRight className="-ml-1 size-5 shrink-0 text-soft" aria-hidden /></button></li>;
+        return <li key={id}><button type="button" className="flex min-h-16 w-full items-center gap-2.5 text-left active:opacity-80" onClick={() => go(`wert/${id}`)}><Icon className="size-5 shrink-0 text-soft max-[350px]:hidden" aria-hidden /><span className="min-w-0 flex-1 text-sm caps max-[350px]:text-sm max-[350px]:tracking-normal">{name}</span><Dashes level={level} /><span className="figure min-w-13 text-right text-xl">{v === null ? "–" : <Value text={percent(v)} />}</span>{level !== null && <span className="sr-only">{LEVELS[level][0]}</span>}<ChevronRight className="-ml-1 size-5 shrink-0 text-soft" aria-hidden /></button></li>;
       })}</ul>
       <p className="flex flex-wrap gap-x-5 gap-y-1 border-t border-line pt-3 text-sm text-soft" aria-hidden>{LEVELS.map(([text, color]) => <span key={text} className="flex items-center gap-2"><span className="h-1.5 w-4 rounded-xs" style={{ background: color }} />{text}</span>)}</p>
     </section>
@@ -96,14 +97,16 @@ export function SleepMarks({ day, go }: { day: Day; go: (to: string) => void }) 
 const Title = ({ id, day, usual, go }: { id: MarkId; day: Day; usual: number | null; go: (to: string) => void }) => {
   const m = MARKS[id], v = m.pick(day);
   return <button type="button" className="block w-full text-left active:opacity-80" onClick={() => go(`wert/${id}`)}><span className="flex min-h-7 items-center justify-between text-sm caps">{m.name}<ChevronRight className="size-5 text-soft" aria-hidden /></span>
-    <span className="figure mt-1 flex items-center gap-3 text-4xl leading-none">{v === null ? "–" : <Value text={percent(v)} />}{v !== null && usual !== null && <Arrow value={v} usual={usual} good={m.good} least={1} />}</span>
+    <span className="figure mt-1 flex items-center gap-3 text-3xl leading-none">{v === null ? "–" : <Value text={percent(v)} />}{v !== null && usual !== null && <Arrow value={v} usual={usual} good={m.good} least={1} />}</span>
     {usual !== null && <span className="mt-1.5 block text-sm text-soft">Ø {percent(usual)}</span>}</button>;
 };
 
+/** Woher der Grundbedarf kommt. */
+export const goalName = (own: boolean) => (own ? "Dein Bedarf" : "Schlafziel");
 /** Geschlafen gegen gebraucht, der Bedarf aufgeteilt nach seinen Gründen. */
 export function NeedCard({ day, past, go }: { day: Day; past: Day[]; go: (to: string) => void }) {
   const s = day.sleep!, n = day.needs, whole = Math.max(s.asleep, n.total), color = { goal: "var(--color-field)", strain: "var(--color-strain)", debt: "var(--color-wach)" };
-  const parts = [["goal", "Schlafziel", n.goal, hours(n.goal)], ["strain", "Belastung am Vortag", n.strain, `+${hours(n.strain)}`], ["debt", "Schlafmangel", n.debt, `+${hours(n.debt)}`]] as const;
+  const parts = [["goal", goalName(!!n.own), n.goal, hours(n.goal)], ["strain", "Belastung am Vortag", n.strain, `+${hours(n.strain)}`], ["debt", "Schlafmangel", n.debt, `+${hours(n.debt)}`]] as const;
   const row = "flex items-baseline justify-between text-sm caps";
   return (
     <section className="mt-3 rounded-2xl bg-panel p-4">
@@ -112,7 +115,8 @@ export function NeedCard({ day, past, go }: { day: Day; past: Day[]; go: (to: st
       <span className="mt-1.5 block h-6 rounded-md bg-linear-to-r from-sleep/5 to-sleep to-60%" style={{ width: `${(s.asleep / whole) * 100}%` }} aria-hidden />
       <span className="mt-3 flex h-6 gap-0.5 overflow-hidden rounded-md" style={{ width: `${(n.total / whole) * 100}%` }} aria-hidden>{parts.map(([k, , min]) => min > 0 && <span key={k} className={k === "goal" ? "bg-linear-to-r from-field/5 to-field to-70%" : ""} style={{ flexGrow: min, background: k === "goal" ? undefined : color[k] }} />)}</span>
       <p className={`${row} mt-1.5`}>Gebraucht<span className="figure text-xl"><Value text={`${hours(n.total)} h`} /></span></p>
-      <ul className="mt-3 rounded-xl bg-ground/60 px-4 py-2">{parts.map(([k, name, , text]) => <li key={k} className="flex min-h-9 items-center gap-3"><span className="size-3.5 rounded-xs" style={{ background: color[k] }} aria-hidden /><span className="flex-1">{name}</span><span className="figure">{text}</span></li>)}</ul>
+      <ul className="mt-3 rounded-xl bg-ground/60 px-4 py-2">{parts.map(([k, name, , text]) => <li key={k} className="flex min-h-9 items-center gap-3"><span className="size-3.5 rounded-xs" style={{ background: color[k] }} aria-hidden /><span className="flex-1">{name}</span><span className="figure">{text}</span></li>)}{n.nap > 0 && <li className="flex min-h-9 items-center gap-3"><span className="size-3.5 rounded-xs border border-field" aria-hidden /><span className="flex-1">Am Tag geschlafen</span><span className="figure">−{hours(n.nap)}</span></li>}</ul>
+      {n.own && <p className="mt-3 text-sm text-soft">Dein Bedarf folgt aus deinen letzten 60 Nächten.</p>}
     </section>
   );
 }
@@ -128,7 +132,7 @@ export function EfficiencyCard({ day, past, go }: { day: Day; past: Day[]; go: (
       <p className={`${row} mt-5`}>Geschlafen<span className="figure text-xl"><Value text={`${hours(asleep)} h`} /></span></p>
       {night.stages.length > 0 && <><span className="relative mt-1.5 block h-6 overflow-hidden rounded-md" aria-hidden>{bits(false)}</span><span className="relative mt-4 block h-6 overflow-hidden rounded-md hatch" aria-hidden>{bits(true)}</span></>}
       <p className={`${row} mt-1.5`}>Wach<span className="figure text-xl"><Value text={`${hours(awake)} h`} /></span></p>
-      {night.stages.length > 0 && <p className="mt-4 flex items-center gap-3 border-t border-line pt-4 text-sm caps"><span className="size-3.5 rounded-xs bg-wach" aria-hidden /><span className="flex-1">Wachphasen</span>{usual !== null && <Arrow value={waking(day)} usual={usual} good={-1} least={1} />}<span className="figure text-2xl">{waking(day)}</span>{usual !== null && <span className="text-soft normal-case">Ø {num(usual)}</span>}</p>}
+      {night.stages.length > 0 && <p className="mt-4 flex items-center gap-3 border-t border-line pt-4 text-sm caps"><span className="size-3.5 rounded-xs bg-wach" aria-hidden /><span className="flex-1">Wachphasen</span>{usual !== null && <Arrow value={waking(day)} usual={usual} good={-1} least={1} />}<span className="figure text-xl">{waking(day)}</span>{usual !== null && <span className="text-soft normal-case">Ø {num(usual)}</span>}</p>}
     </section>
   );
 }
@@ -160,12 +164,12 @@ export function RhythmCard({ day, days, past, go }: { day: Day; days: Map<DayKey
   return (
     <section className="mt-3 rounded-2xl bg-panel p-4">
       <Title id="konstanz" day={day} usual={average(past.map(MARKS.konstanz.pick))} go={go} />
-      <p className="mt-4 mb-1 flex items-center justify-end gap-2 text-xs caps text-soft"><span className="w-7 border-t-2 border-dashed border-ink/70" aria-hidden />Übliche Zeiten</p>
+      <p className="mt-4 mb-1 flex items-center justify-end gap-2 text-sm caps text-soft"><span className="w-7 border-t-2 border-dashed border-ink/70" aria-hidden />Übliche Zeiten</p>
       <div ref={ref}>{width > 0 && <svg width={width} height={height} role="img" aria-label={`Schlafzeiten. ${list.map((l) => `${dayName(l.key)}: ${l.own ? `${clockOf(l.own[0])} bis ${clockOf(l.own[1])}` : "keine Messung"}`).join(". ")}`}>
-        {Array.from({ length: Math.floor((hi - lo) / step) + 1 }, (_, i) => lo + i * step).map((v) => <g key={v}><line x1={left} x2={width} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={0} y={y(v) + 4} className="fill-soft text-xs tabular-nums">{clockOf(v)}</text></g>)}
+        {Array.from({ length: Math.floor((hi - lo) / step) + 1 }, (_, i) => lo + i * step).map((v) => <g key={v}><line x1={left} x2={width} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={0} y={y(v) + 4} className="fill-soft text-sm tabular-nums">{clockOf(v)}</text></g>)}
         {list.map((l, i) => { const now = l.key === day.key, w = Math.min(18, slot * 0.38); return <g key={l.key}>
           {l.own && <rect x={x(i) - w / 2} width={w} y={y(l.own[0])} height={Math.max(4, y(l.own[1]) - y(l.own[0]))} rx={2} fill={now ? "var(--color-sleep)" : "#fff"} opacity={now ? 1 : 0.28} />}
-          <text x={x(i)} y={height - 5} textAnchor="middle" className={`text-xs ${now ? "fill-ink font-semibold" : "fill-soft"}`}>{shortDay(l.key)}</text></g>; })}
+          <text x={x(i)} y={height - 5} textAnchor="middle" className={`text-sm ${now ? "fill-ink font-semibold" : "fill-soft"}`}>{shortDay(l.key)}</text></g>; })}
         {([0, 1] as const).map((k) => <path key={k} d={line(k)} fill="none" stroke="var(--color-ink)" opacity={0.75} strokeWidth={1.5} strokeDasharray="5 4" />)}
         {list.map((l, i) => l.key === day.key && l.own && ([0, 1] as const).map((k) => <text key={k} x={x(i)} y={y(l.own![k]) + (k ? 16 : -7)} textAnchor="middle" className="fill-sleep text-sm font-semibold tabular-nums" stroke="#1b2227" strokeWidth={4} paintOrder="stroke">{clockOf(l.own![k])}</text>))}
       </svg>}</div>
@@ -286,10 +290,10 @@ export function KeyRows({ ids, day, days, past, today, go }: { ids: MarkId[]; da
   return (
     <section className="rounded-2xl bg-panel px-4 pb-4" aria-label="Kernwerte">
       <ul className="divide-y divide-line">{ids.map((id) => {
-        const m = MARKS[id], v = m.pick(day), usual = average(past.map(m.pick)), show = (x: number) => <Value text={formatOf(m)(x)} />, least = m.own ? (isVital(id) ? METRICS[id as "hrv"].least : m.own.digits ? 0.5 : 300) : m.steps ? 2 : 5;
+        const m = MARKS[id], v = m.pick(day), usual = average(past.map(m.pick)), brief = (x: number) => (id === "hrv" || id === "rhr" ? `${METRICS[id].format(x)} ${METRICS[id].unit}` : formatOf(m)(x)), show = (x: number) => <Value text={brief(x)} />, least = m.own ? (isVital(id) ? METRICS[id as "hrv"].least : m.own.digits ? 0.5 : 300) : m.steps ? 2 : 5;
         return <li key={id}><button type="button" className="flex min-h-18 w-full items-center gap-3 py-2 text-left active:opacity-80" onClick={() => go(`wert/${id}`)}><m.icon className="size-5 shrink-0 text-soft" aria-hidden /><span className="min-w-0 flex-1 text-sm caps">{m.name}</span>
           {v !== null && usual !== null && <Arrow value={v} usual={usual} good={m.good} least={least} tone={isVital(id) ? vitalTone(id as "hrv", day, days) : undefined} />}
-          <span className="figure text-right"><span className="block text-2xl leading-tight">{v === null ? "–" : show(v)}</span>{usual !== null && <span className="block text-sm text-soft">Ø {formatOf(m)(usual)}</span>}</span><ChevronRight className="-ml-1 size-5 shrink-0 text-soft" aria-hidden /></button></li>;
+          <span className="figure text-right"><span className="block text-xl leading-tight">{v === null ? "–" : show(v)}</span>{usual !== null && <span className="block text-sm text-soft">Ø {brief(usual)}</span>}</span><ChevronRight className="-ml-1 size-5 shrink-0 text-soft" aria-hidden /></button></li>;
       })}</ul>
       <p className="border-t border-line pt-3 text-sm text-soft"><span className="text-ink">{today ? "Heute" : dayName(day.key)}</span> und die 30 Tage davor</p>
     </section>
@@ -308,8 +312,8 @@ export function TrendCard({ id, title = MARKS[id].long ?? MARKS[id].name, day, d
 /** Die letzten sieben Tage in jedem Wert der Seite. Antippen öffnet den langen Verlauf. */
 export function WeekTrends({ group, day, days, go }: { group: Group; day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
   return (
-    <section className="mt-9"><h2 className="text-2xl font-medium">Wochentrends</h2>
-      {(GROUPS[group] as MarkId[]).filter((id) => id !== "training").map((id) => (
+    <section className="mt-9"><h2 className="text-xl font-medium">Wochentrends</h2>
+      {(GROUPS[group] as MarkId[]).filter((id) => !["training", "dauer", "bedarf"].includes(id)).map((id) => (
         <div key={id} className="mt-3"><TrendCard id={id} day={day} days={days} go={go} /></div>
       ))}
     </section>
@@ -328,14 +332,14 @@ const Note = ({ children }: { children: string }) => <p className="mt-3 flex ite
 const Breakdown = ({ title, time, parts, note }: { title: string; time: (v: number) => string; parts: { name: string; color: string; value: number }[]; note: string }) => (
   <section className="mt-6"><h2 className="flex items-baseline gap-2 text-sm caps">Aufteilung {title}<span className="font-normal tracking-normal text-soft normal-case">{note}</span></h2>
     <div className="mt-3 flex h-4 gap-0.5 overflow-hidden rounded-xs bg-panel" aria-hidden>{parts.filter((p) => p.value > 0).map((p) => <span key={p.name} style={{ flexGrow: p.value, background: p.color }} />)}</div>
-    <ul className="mt-3">{parts.map((p) => <li key={p.name} className="flex min-h-9 items-center gap-3 text-lg"><span className="size-3 rounded-xs" style={{ background: p.color }} aria-hidden /><b className="figure min-w-12">{time(p.value)}</b><span className="text-soft">{p.name}</span></li>)}</ul></section>
+    <ul className="mt-3">{parts.map((p) => <li key={p.name} className="flex min-h-9 items-center gap-3 text-base"><span className="size-3 rounded-xs" style={{ background: p.color }} aria-hidden /><b className="figure min-w-12">{time(p.value)}</b><span className="text-soft">{p.name}</span></li>)}</ul></section>
 );
 
 /** Kopf der Trendansichten: Schnitt, Vergleich zum Zeitraum davor, Zeitraum wählen und blättern. */
 export function SpanHead({ name, value, pill, tabs, pick, choose, from, end, first, page, turn }: { name: string; value: string | null; pill: { way: number; tone?: string; text: string } | null; tabs: (readonly [short: string, name: string])[]; pick: number; choose: (i: number) => void; from: DayKey; end: DayKey; /** Ältester Tag mit Daten. */ first: DayKey; page: number; turn: (page: number) => void }) {
   return (
     <div className="mt-6 flex flex-wrap items-start justify-between gap-x-2 gap-y-4">
-      <div><p className="text-sm text-soft caps">{name}</p><p className="figure mt-1 text-5xl leading-none">{value === null ? "–" : <Value text={value} />}</p>
+      <div><p className="text-sm text-soft caps">{name}</p><p className="figure mt-1 text-6xl leading-none">{value === null ? "–" : <Value text={value} />}</p>
         {pill && <p className="mt-3 flex w-fit items-center gap-1.5 rounded-md px-2 py-1 text-sm font-semibold" style={{ color: pill.tone ?? "var(--color-ink)", background: `color-mix(in srgb, ${pill.tone ?? "var(--color-soft)"} 24%, transparent)` }}><span aria-hidden className={pill.way ? "text-[0.65em]" : ""}>{pill.way > 0 ? "▲" : pill.way < 0 ? "▼" : "●"}</span><span className="sr-only">{pill.way > 0 ? "gestiegen um" : pill.way < 0 ? "gesunken um" : ""}</span>{pill.text}</p>}</div>
       <div className="ml-auto"><div className="ml-auto flex w-fit rounded-xl bg-panel p-1">{tabs.map(([short, full], i) => <button key={short} type="button" aria-label={full} aria-pressed={pick === i} onClick={() => choose(i)} className={`min-h-11 min-w-12 rounded-lg px-3 text-sm ${pick === i ? "bg-raised font-semibold" : "text-soft"}`}>{short}</button>)}</div>
         <div className="mt-2 flex items-center justify-end">
@@ -364,7 +368,7 @@ export function MarkView({ id, day, days, go, open }: { id: MarkId; day: Day; da
         <select className="absolute inset-0 size-full cursor-pointer text-base opacity-0" aria-label="Wert wählen" value={id} onChange={(e) => go(`wert/${e.target.value}`)}>{(GROUPS[groupOf(id)] as MarkId[]).map((x) => <option key={x} value={x}>{MARKS[x].long ?? MARKS[x].name}</option>)}</select></label>
       <SpanHead name={sum ? (pick === 0 ? "Summe der Woche" : "Ø pro Woche") : m.meanName ?? "Schnitt"} value={mean === null ? null : show(mean)} pill={diff === null ? null : { way: Math.sign(diff), tone, text: `${share} ${span.pill}` }}
         tabs={SPANS.map((s) => [s.tab, s.name])} pick={pick} choose={(i) => { setPick(i); setPage(0); }} from={from} end={end} first={first} page={page} turn={setPage} />
-      <p className="mt-5 text-lg leading-snug text-pretty">{sum && mean !== null ? sumText(pick === 2 ? { is: weekMean(weeks.slice(-4)) ?? mean, was: mean, after: "dein Wochenschnitt im halben Jahr", when: page ? "In den letzten 4 dieser Wochen" : "In den letzten 4 Wochen", mean: true } : pick === 0 ? { is: mean, was, after: "in den 7 Tagen davor", when: "In diesen 7 Tagen" } : { is: weeks.at(-1)!.sum, was: mean, after: "dein Wochenschnitt aus vier Wochen", when: page ? "In der letzten dieser Wochen" : "In den letzten 7 Tagen" }, show) : id === "last" && pick === 0 && !page && weekSoFar(days, day.key) ? weekSoFar(days, day.key) : mean === null ? `In diesem Zeitraum gibt es keine Werte. ${m.missing}` : diff === null ? "Für einen Vergleich fehlen noch Werte aus dem Zeitraum davor."
+      <p className="mt-5 text-base leading-snug text-pretty">{sum && mean !== null ? sumText(pick === 2 ? { is: weekMean(weeks.slice(-4)) ?? mean, was: mean, after: "dein Wochenschnitt im halben Jahr", when: page ? "In den letzten 4 dieser Wochen" : "In den letzten 4 Wochen", mean: true } : pick === 0 ? { is: mean, was, after: "in den 7 Tagen davor", when: "In diesen 7 Tagen" } : { is: weeks.at(-1)!.sum, was: mean, after: "dein Wochenschnitt aus vier Wochen", when: page ? "In der letzten dieser Wochen" : "In den letzten 7 Tagen" }, show) : id === "last" && pick === 0 && !page && weekSoFar(days, day.key) ? weekSoFar(days, day.key) : mean === null ? `In diesem Zeitraum gibt es keine Werte. ${m.missing}` : diff === null ? "Für einen Vergleich fehlen noch Werte aus dem Zeitraum davor."
         : diff === 0 ? `Dein Schnitt (${show(mean)}) ist gleich geblieben wie ${span.before}.` : `Dein Schnitt (${show(mean)}) liegt ${diff > 0 ? "über" : "unter"} dem Wert ${span.before} (${show(was!)}).`}</p>
       {mean !== null && <div className="mt-6">{sum && pick === 2 ? <HalfYearWeeks key={`${id}${end}`} id={id} weeks={weeks} /> : pick === 2 ? <HalfYear key={`${id}${end}`} id={id} slots={slots} /> : sum && pick === 1 ? <WeekChart key={`${id}${end}`} id={id} weeks={weeks} mean={mean} /> : <MarkChart key={`${id}${end}${pick}`} id={id} slots={slots} band={!!range} />}</div>}
       {sum && mean !== null && <>
@@ -376,12 +380,12 @@ export function MarkView({ id, day, days, go, open }: { id: MarkId; day: Day; da
       {id === "last" && values.length > 0 && <>
         <section className="mt-6"><h2 className="flex items-baseline gap-2 text-sm caps">Aufteilung Belastung<span className="font-normal tracking-normal text-soft normal-case">{values.length} {values.length === 1 ? "Tag" : "Tage"}</span></h2>
           <div className="mt-3 flex h-4 gap-0.5 overflow-hidden rounded-xs bg-panel" aria-hidden>{EFFORT.map((e) => ({ ...e, n: values.filter((v) => effortOf(v) === e).length })).filter((e) => e.n).map((e) => <span key={e.name} style={{ flexGrow: e.n, background: e.color }} />)}</div>
-          <ul className="mt-3">{EFFORT.map((e) => <li key={e.name} className="flex min-h-9 items-center gap-3 text-lg"><span className="size-3 rounded-xs" style={{ background: e.color }} aria-hidden /><b className="figure min-w-9">{values.filter((v) => effortOf(v) === e).length}×</b><span>{e.name}</span><span className="text-soft">{e.range}</span></li>)}</ul></section>
+          <ul className="mt-3">{EFFORT.map((e) => <li key={e.name} className="flex min-h-9 items-center gap-3 text-base"><span className="size-3 rounded-xs" style={{ background: e.color }} aria-hidden /><b className="figure min-w-9">{values.filter((v) => effortOf(v) === e).length}×</b><span>{e.name}</span><span className="text-soft">{e.range}</span></li>)}</ul></section>
       </>}
       {id === "steps" && mean !== null && <Note>Der Strap zählt am Arm. Beim Radfahren oder mit ruhigen Armen zählt er weniger, als du dich bewegst.</Note>}
       {values.length > 0 && counts.length > 0 && <section className="mt-6"><h2 className="flex items-baseline gap-2 text-sm caps">Aufteilung<span className="font-normal text-soft normal-case tracking-normal">{values.length} {values.length === 1 ? id === "erholung" ? "Tag" : "Nacht" : id === "erholung" ? "Tage" : "Nächte"}</span></h2>
         <div className="mt-3 flex h-4 gap-0.5 overflow-hidden rounded-md" aria-hidden>{counts.filter((c) => c.n).map((c) => <span key={c.l} style={{ flexGrow: c.n, background: levels[c.l][1] }} />)}</div>
-        <ul className="mt-3">{counts.map((c) => <li key={c.l} className="flex min-h-10 items-center gap-3 text-lg"><span className="size-3 rounded-xs" style={{ background: levels[c.l][1] }} aria-hidden /><b className="figure min-w-9">{c.n}×</b><span>{levels[c.l][0]}</span><span className="text-soft">{rangeText(m.steps!, c.l)}</span></li>)}</ul></section>}
+        <ul className="mt-3">{counts.map((c) => <li key={c.l} className="flex min-h-10 items-center gap-3 text-base"><span className="size-3 rounded-xs" style={{ background: levels[c.l][1] }} aria-hidden /><b className="figure min-w-9">{c.n}×</b><span>{levels[c.l][0]}</span><span className="text-soft">{rangeText(m.steps!, c.l)}</span></li>)}</ul></section>}
       {range?.range && <p className="mt-6">Deine normale Spanne: {m.own!.short(range.range[0])} bis {m.own!.format(range.range[1])}. <span className="font-medium" style={{ color: vitalLook(range)[1] }}>{dayName(day.key)}: {vitalLook(range)[0]}</span></p>}
       {id === "spo2" && day.oxygen && <p className="mt-6 rounded-2xl bg-panel p-4">Zuletzt gemessen: <strong className="font-semibold">{day.oxygen.value} %</strong> um {clock(day.oxygen.time)} Uhr</p>}
       {m.about && <p className="mt-6 text-pretty text-soft">{m.about}</p>}

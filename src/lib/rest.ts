@@ -72,7 +72,7 @@ export type Advice = { target: readonly [number, number] | null; /** Die Pause r
 /** Was heute passt. Erholung und Pause werden hier zusammengeführt, das vorsichtigere gilt. So raten alle Seiten dasselbe. */
 export function adviceFor(day: Day, days: Map<DayKey, Day>, now: number): Advice {
   const rest = restAfter(days), open = rest && rest.ready > now ? rest.ready : null, wait = open === null ? null : readyText(open, now), easy = open !== null && dayKey(open) > dayKey(now);
-  const score = day.recovery?.score ?? null, v = day.strain ?? 0, target = easy ? EASY : score === null ? null : strainTarget(score);
+  const score = day.recovery?.score ?? null, v = day.strain ?? 0, target = easy ? EASY : score === null ? null : strainTarget(score, day.key, days, open !== null);
   const say = (title: string, text: string): Advice => ({ target, easy, wait, title, text });
   if (dayOver(now)) {
     const next = wait ? `Hart wieder ${wait}.` : "Was als Nächstes passt, zeigt deine Erholung am Morgen.";

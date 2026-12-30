@@ -102,18 +102,18 @@ function Factor({ f, profile, vo2, go }: { f: AgeFactor; profile: Profile; vo2: 
             <span className="absolute bottom-0.5 -translate-x-1/2 border-x-7 border-t-9 border-x-transparent border-t-ink" style={{ left: `${ready ? at(f.long!) : 50}%` }} /></div>
           <div className="relative"><div className="flex gap-0.5">{cells.map((y, i) => <span key={i} className="flex-1"><span className="block h-1" style={look(y)} /><span className="block h-6" style={{ background: Math.abs(y) < 0.1 ? "var(--color-soft)" : y < 0 ? "var(--color-gut)" : "var(--color-warm)", opacity: 0.18 }} /></span>)}</div>
             <p className="figure absolute inset-x-1.5 bottom-0.5 flex justify-between text-sm"><span style={{ color: toneOf(cells[0]) }}>{first}</span><span style={{ color: toneOf(cells[9]) }}>{last}</span></p></div>
-          <div className={`relative ${open && f.short !== null && ready ? "h-15" : "h-3.5"}`}>{f.short !== null && ready && <><span className="absolute top-1 -translate-x-1/2 border-x-6 border-b-8 border-x-transparent border-b-soft" style={{ left: `${at(f.short)}%` }} />{open && <p className="absolute top-4 -translate-x-1/2 text-center leading-tight whitespace-nowrap" style={near(f.short)}><b className="figure text-lg">{m.format(f.short)}</b>{m.unit && <span className="text-sm text-soft"> {m.unit}</span>}<span className="block text-sm">Ø 30 Tage</span></p>}</>}</div>
+          <div className={`relative ${open && f.short !== null && ready ? "h-15" : "h-3.5"}`}>{f.short !== null && ready && <><span className="absolute top-1 -translate-x-1/2 border-x-6 border-b-8 border-x-transparent border-b-soft" style={{ left: `${at(f.short)}%` }} />{open && <p className="absolute top-4 -translate-x-1/2 text-center leading-tight whitespace-nowrap" style={near(f.short)}><b className="figure text-base">{m.format(f.short)}</b>{m.unit && <span className="text-sm text-soft"> {m.unit}</span>}<span className="block text-sm">Ø 30 Tage</span></p>}</>}</div>
         </div>
         <p className="w-12 shrink-0 text-center leading-tight"><b className="figure block text-xl" style={{ color: ready ? toneOf(f.years!) : "var(--color-soft)" }}>{ready ? signed(f.years!) : "–"}</b><span className="text-sm text-soft">Jahre</span></p>
       </div>
-      <div id={id} hidden={!open}><p className="mt-3 text-lg font-medium">{state ?? "Noch kein Wert"}</p>
+      <div id={id} hidden={!open}><p className="mt-3 text-base font-medium">{state ?? "Noch kein Wert"}</p>
         <p className="mt-1 text-pretty text-soft">{ready ? `Ideal ist ${goalText(f.id, profile)}. ${f.short === null ? "" : Math.abs(shift) < 0.05 ? "Die letzten 30 Tage liegen gleichauf." : shift < 0 ? "Die letzten 30 Tage waren günstiger als dein Schnitt." : "Die letzten 30 Tage waren ungünstiger als dein Schnitt."}${f.id === "vo2max" ? vo2Note(vo2) : ""}` : `${m.missing}.`}</p>
         <button type="button" className="mt-1 -mb-2 flex min-h-11 items-center gap-2 text-sm text-curve caps" onClick={() => go(trend)}>{f.id === "vo2max" ? "Im Profil ändern" : "Trend ansehen"}<MoveRight className="size-5" aria-hidden /></button></div>
     </li>
   );
 }
 
-const LegendRow = () => <p className="flex items-center gap-3 text-sm leading-tight whitespace-nowrap text-soft max-[359px]:gap-2 max-[359px]:text-xs"><span className="flex items-center gap-1.5"><span className="border-x-6 border-t-8 border-x-transparent border-t-ink" aria-hidden />Ø 6 Monate</span><span className="h-4 border-l border-line" aria-hidden /><span className="flex items-center gap-1.5"><span className="border-x-6 border-b-8 border-x-transparent border-b-soft" aria-hidden />Ø 30 Tage</span></p>;
+const LegendRow = () => <p className="flex items-center gap-3 text-sm leading-tight whitespace-nowrap text-soft max-[359px]:gap-2 max-[359px]:text-sm"><span className="flex items-center gap-1.5"><span className="border-x-6 border-t-8 border-x-transparent border-t-ink" aria-hidden />Ø 6 Monate</span><span className="h-4 border-l border-line" aria-hidden /><span className="flex items-center gap-1.5"><span className="border-x-6 border-b-8 border-x-transparent border-b-soft" aria-hidden />Ø 30 Tage</span></p>;
 
 /** Die Kugel mit dem Körperalter. Beim Scrollen schrumpft sie und bleibt oben stehen, daneben erscheinen der Unterschied und der Faktor. */
 function AgeOrb({ age, mood, label }: { age: BodyAge; mood: Mood; label: string }) {
@@ -128,10 +128,10 @@ function AgeOrb({ age, mood, label }: { age: BodyAge; mood: Mood; label: string 
         <p className="dock-age figure absolute inset-x-0 top-[calc(var(--big)/2-3.75rem)] text-6xl leading-none">{age.age === null ? "–" : num(age.age, 1)}</p>
         <p className="dock-out absolute inset-x-0 top-[calc(var(--big)/2+0.5rem)] text-sm leading-5 caps">{label}</p>
         {!fixed && <>
-          <p className="dock-out absolute inset-x-0 top-[calc(var(--big)/2+2rem)] text-lg leading-tight font-medium" style={{ color: tone }}>{difference(age.delta!)}</p>
+          <p className="dock-out absolute inset-x-0 top-[calc(var(--big)/2+2rem)] text-base leading-tight font-medium" style={{ color: tone }}>{difference(age.delta!)}</p>
           <div className="dock-in absolute inset-x-0 top-0 grid h-19 grid-cols-[1fr_5rem_1fr] items-center gap-1 px-2" aria-hidden>
-            <p className="leading-tight"><b className="figure block text-xl" style={{ color: tone }}>{years}</b><span className="mt-0.5 block text-[0.6875rem] leading-[1.15] text-soft caps">{word}</span></p>
-            <p className="col-start-3 leading-tight"><b className="figure block text-xl">{age.pace === null ? "–" : factor(age.pace)}</b><span className="mt-0.5 block text-[0.6875rem] leading-[1.15] text-soft caps">Alterungs&shy;faktor</span></p>
+            <p className="leading-tight"><b className="figure block text-xl" style={{ color: tone }}>{years}</b><span className="mt-0.5 block text-sm leading-[1.15] text-soft caps">{word}</span></p>
+            <p className="col-start-3 leading-tight"><b className="figure block text-xl">{age.pace === null ? "–" : factor(age.pace)}</b><span className="mt-0.5 block text-sm leading-[1.15] text-soft caps">Alterungs&shy;faktor</span></p>
           </div>
         </>}
       </div>

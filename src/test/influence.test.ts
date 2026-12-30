@@ -3,12 +3,12 @@ import { demoData } from "../lib/demo";
 import { daysCsv } from "../lib/export";
 import { influences } from "../lib/habits";
 import { buildDays, type Day } from "../lib/metrics";
-import { dayKey, DEFAULT_PROFILE, emptyData, shiftDay } from "../lib/model";
+import { dayKey, dayStart, DEFAULT_PROFILE, emptyData, shiftDay } from "../lib/model";
 import { recoveryBySteps, stepDay, stepsUntil } from "../lib/steps";
 import { LOOKS, pagesOf, tilesFor, tilesOf } from "../lib/tiles";
 
 const T = new Date(2026, 5, 15).getTime() / 1000, KEY = dayKey(T);
-const fake = (key: string, steps: number, score: number | null): [string, Day] => [key, { key, start: 0, end: 0, steps, seen: 900, strain: 5, zones: [0, 0, 0, 0, 0, 0], workouts: [], sleep: null, recovery: score === null ? null : { score, contributors: [], nights: 20 } } as unknown as Day];
+const fake = (key: string, steps: number, score: number | null): [string, Day] => [key, { key, start: 0, end: 0, steps, seen: 900, strain: 5, zones: [0, 0, 0, 0, 0, 0], workouts: [], sleep: score === null ? null : { hrv: score, rhr: 50, night: { start: dayStart(key) - 3600, end: dayStart(key) + 25200 }, asleep: 450 }, recovery: score === null ? null : { score, contributors: [], nights: 20 } } as unknown as Day];
 
 describe("Einfluss auf die Erholung", () => {
   // Nach jedem Tag mit vielen Schritten ist die Erholung am nächsten Morgen zehn Punkte niedriger.

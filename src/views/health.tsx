@@ -1,5 +1,6 @@
 import { clock, num, span } from "../lib/format";
 import { goalsOf, NIGHTS_NEEDED, planProgress, stressBand, stressOf, type Day, type StressBand } from "../lib/metrics";
+import { signsOf, signText } from "../lib/signs";
 import { type Data, type DayKey, type Profile } from "../lib/model";
 import { LineChart } from "../ui/charts";
 import { Card, Empty, Insight, Value, STRESS_COLOR } from "../ui/parts";
@@ -7,17 +8,18 @@ import { NORMAL, RangeKey, Track, typical, vitalLook, vitalShare } from "../ui/s
 import { before, METRICS, PlanList, vitalsOf } from "./home";
 
 export function Health({ day, days, go }: { day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
-  const list = vitalsOf(day, days), known = list.filter((v) => v.state), odd = known.filter((v) => v.state === "auffällig");
+  const list = vitalsOf(day, days), known = list.filter((v) => v.state), odd = known.filter((v) => v.state === "auffällig"), signs = signsOf(day, days);
   return (
     <>
       <h1 className="mt-6 text-center text-xl caps">Health Monitor</h1>
       <p className="mt-1 text-center text-soft">{known.length ? `${known.length - odd.length} von ${known.length} Werten in deiner normalen Spanne` : `Braucht ${NIGHTS_NEEDED} Nächte zum Vergleich`}</p>
+      {signs.length > 0 && <div className="mt-6"><Insight title="Mehrere Werte weichen ab">{signText(signs)}</Insight></div>}
       <div className="mt-6 space-y-2">
         {list.map((v) => {
           const m = METRICS[v.id], Icon = m.icon, [word, color] = vitalLook(v);
           return (
             <button key={v.id} type="button" className="block w-full rounded-2xl bg-panel p-4 text-left active:opacity-80" onClick={() => go(`wert/${v.id}`)}>
-              <span className="flex flex-wrap items-center gap-x-3"><Icon className="size-5 text-soft" aria-hidden /><span className="flex-[1_0_auto] max-w-[80%] text-sm caps">{m.name}</span><span className="figure text-2xl">{v.value === null ? "–" : m.format(v.value)}<span className="ml-1 text-sm text-soft">{m.unit}</span></span></span>
+              <span className="flex flex-wrap items-center gap-x-3"><Icon className="size-5 text-soft" aria-hidden /><span className="flex-[1_0_auto] max-w-[80%] text-sm caps">{m.name}</span><span className="figure text-xl">{v.value === null ? "–" : m.format(v.value)}<span className="ml-1 text-sm text-soft">{m.unit}</span></span></span>
               {v.range && <Track className="mt-3" share={vitalShare(v)} range={NORMAL} color={color} />}
               <span className="mt-2 flex justify-between text-sm text-soft"><span style={{ color }}>{word}</span>{v.range && <span className="tabular-nums">normal {m.format(v.range[0])} bis {m.format(v.range[1])}</span>}</span>
               {v.id === "spo2" && day.oxygen && <span className="mt-1 block text-sm text-soft">Zuletzt gemessen: {day.oxygen.value} % um {clock(day.oxygen.time)} Uhr</span>}
@@ -72,17 +74,17 @@ export function StressView({ day, days, data, today }: { day: Day; days: Map<Day
 
 const range = (from: number, to: number, step: number) => Array.from({ length: (to - from) / step + 1 }, (_, i) => from + i * step);
 export function PlanView({ day, days, profile, setProfile }: { day: DayKey; days: Map<DayKey, Day>; profile: Profile; setProfile: (p: Profile) => void }) {
-  const goals = profile.plan, plan = planProgress(days, day, goalsOf(profile));
-  const field = (id: keyof Profile["plan"], name: string, values: number[], text: (v: number) => string) => <label key={id} className="flex min-h-14 items-center justify-between gap-3"><span className="min-w-0 hyphens-auto">{name}</span><select className="min-h-11 max-w-[55%] rounded-lg border border-field bg-ground px-3" value={goals[id] ?? ""} onChange={(e) => setProfile({ ...profile, plan: { ...goals, [id]: e.target.value ? Number(e.target.value) : null } })}>{id === "sleep" && <option value="">Schlafziel, {span(profile.sleepGoal)}</option>}{values.map((v) => <option key={v} value={v}>{text(v)}</option>)}</select></label>;
+  const goals = profile.plan, plan = planProgress(days, day, goalsOf(profile, days));
+  const field = (id: keyof Profile["plan"], name: string, values: number[], text: (v: number) => string) => <label key={id} className="flex min-h-14 items-center justify-between gap-3"><span className="min-w-0 hyphens-auto">{name}</span><select className="min-h-11 max-w-[55%] rounded-lg border border-field bg-ground px-3" value={goals[id] ?? ""} onChange={(e) => setProfile({ ...profile, plan: { ...goals, [id]: e.target.value ? Number(e.target.value) : null } })}>{id === "sleep" && <option value="">Schlafbedarf, {span(goalsOf({ ...profile, plan: { ...goals, sleep: null } }, days).sleep)}</option>}{values.map((v) => <option key={v} value={v}>{text(v)}</option>)}</select></label>;
   return (
     <>
       <h1 className="mt-4 text-3xl font-medium">Mein Plan</h1>
       <p className="mt-1 text-soft">Montag bis Sonntag, {Math.round(plan.share * 100)} % geschafft.</p>
-      <Card title="Diese Woche" className="mt-5"><PlanList plan={plan.parts} goals={goalsOf(profile)} /></Card>
+      <Card title="Diese Woche" className="mt-5"><PlanList plan={plan.parts} goals={goalsOf(profile, days)} /></Card>
       <Card title="Ziele ändern" className="mt-3"><div className="divide-y divide-line">
         {field("steps", "Schritte am Tag", range(3000, 15000, 1000), (v) => num(v))}
         {field("sleep", "Schlaf pro Nacht", range(360, 540, 30), span)}
-        {field("zone", "Zone 1 bis 3 pro Woche", range(30, 300, 30), span)}
+        {field("zone", "Zone 2 und 3 pro Woche", range(30, 300, 30), span)}
         {field("strength", "Krafttraining pro Woche", range(1, 6, 1), (v) => `${v}-mal`)}
       </div></Card>
     </>

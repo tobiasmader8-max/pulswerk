@@ -113,9 +113,9 @@ export function LineChart({ points, color, height = 170, label, format, axis = s
             <defs><Fade id={`${id}-f`} from={y(highest)} to={TOP + h} />{scale && <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={y(min)} y2={y(max)}>{scale.map(([v, c], i) => <stop key={i} offset={(v - min) / (max - min)} stopColor={c} />)}</linearGradient>}</defs>
             {band && <rect x={0} width={plot} y={y(Math.min(max, band[1]))} height={Math.max(0, y(Math.max(min, band[0])) - y(Math.min(max, band[1])))} fill="var(--color-raised)" />}
             {marks.map((m) => <rect key={m.from} x={m.from * slot} width={Math.max(2, (m.to - m.from) * slot)} y={TOP} height={h} fill="var(--color-raised)" rx={3} />)}
-            {niceTicks(min, max).map((v) => <g key={v}><line x1={0} x2={plot} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={width} y={y(v) + 4} textAnchor="end" className="fill-soft text-xs tabular-nums">{axis(v)}</text></g>)}
+            {niceTicks(min, max).map((v) => <g key={v}><line x1={0} x2={plot} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={width} y={y(v) + 4} textAnchor="end" className="fill-soft text-sm tabular-nums">{axis(v)}</text></g>)}
             {usual !== undefined && <line x1={0} x2={plot} y1={y(usual)} y2={y(usual)} stroke="var(--color-soft)" strokeWidth={1.5} strokeDasharray="6 4" />}
-            {ticks.map((t) => <text key={t.at} x={x(t.at) < 20 ? 0 : Math.min(plot, x(t.at))} y={height - 4} textAnchor={x(t.at) < 20 ? "start" : x(t.at) > plot - 20 ? "end" : "middle"} className="fill-soft text-xs tabular-nums">{t.text}</text>)}
+            {ticks.map((t) => <text key={t.at} x={x(t.at) < 20 ? 0 : Math.min(plot, x(t.at))} y={height - 4} textAnchor={x(t.at) < 20 ? "start" : x(t.at) > plot - 20 ? "end" : "middle"} className="fill-soft text-sm tabular-nums">{t.text}</text>)}
             <path d={area} fill={`url(#${id}-f)`} />
             {holes && <path d={holes} fill="none" stroke={scale ? `url(#${id})` : color} strokeWidth={1.5} strokeDasharray="3 5" opacity={0.6} />}
             <path d={d} fill="none" stroke={scale ? `url(#${id})` : color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
@@ -141,13 +141,13 @@ export function BarChart({ bars, max, height = 170, label, format, axis = short(
       <div ref={ref}>
         {width > 0 && (
           <svg width={width} height={height} role="img" aria-label={summary(label, bars.flatMap((b) => b.y ?? []), format)} {...touch}>
-            {ticks.map((v) => <g key={v}><line x1={0} x2={plot} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={width} y={y(v) + 4} textAnchor="end" className="fill-soft text-xs tabular-nums">{axis(v)}</text></g>)}
+            {ticks.map((v) => <g key={v}><line x1={0} x2={plot} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={width} y={y(v) + 4} textAnchor="end" className="fill-soft text-sm tabular-nums">{axis(v)}</text></g>)}
             {bars.map((b, i) => {
               const left = i * slot + (slot - w) / 2, r = Math.min(4, w / 2), top = b.y === null ? 0 : Math.min(y(b.y), TOP + h - r);
               return (
                 <g key={b.key}>
                   {b.y !== null && b.y > 0 && <path d={`M${left} ${TOP + h}V${top + r}a${r} ${r} 0 0 1 ${r} ${-r}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}V${TOP + h}Z`} fill={b.color} opacity={at === null || at === i ? 1 : 0.5} />}
-                  {(bars.length - 1 - i) % every === 0 && <text x={i * slot + slot / 2} y={height - 4} textAnchor="middle" className="fill-soft text-xs">{b.tick}</text>}
+                  {(bars.length - 1 - i) % every === 0 && <text x={i * slot + slot / 2} y={height - 4} textAnchor="middle" className="fill-soft text-sm">{b.tick}</text>}
                 </g>
               );
             })}
@@ -174,9 +174,9 @@ export function LiveChart({ points, from, to, color, steps, label, unit, least }
       {width > 0 && height > 40 && (list.length < 2 ? <p className="absolute inset-0 grid place-content-center text-center text-sm text-soft">Der Verlauf erscheint nach ein paar Messungen.</p> : (
         <svg className="absolute inset-0" width={width} height={height} role="img" aria-label={`${label}, von ${Math.round(lowest)} bis ${Math.round(highest)} ${unit}`}>
           {steps && <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={y(min)} y2={y(max)}>{steps.map(([v, c], i) => <stop key={i} offset={Math.max(0, Math.min(1, (v - min) / (max - min)))} stopColor={c} />)}</linearGradient></defs>}
-          {[min, max].map((v) => <g key={v}><line x1={0} x2={plot} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={width} y={y(v) + 4} textAnchor="end" className="fill-soft text-xs tabular-nums">{Math.round(v)}</text></g>)}
+          {[min, max].map((v) => <g key={v}><line x1={0} x2={plot} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={width} y={y(v) + 4} textAnchor="end" className="fill-soft text-sm tabular-nums">{Math.round(v)}</text></g>)}
           <path d={d} fill="none" stroke={steps ? `url(#${id})` : color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
-          <text x={0} y={height - 4} className="fill-soft text-xs">Start</text><text x={plot} y={height - 4} textAnchor="end" className="fill-soft text-xs">Jetzt</text>
+          <text x={0} y={height - 4} className="fill-soft text-sm">Start</text><text x={plot} y={height - 4} textAnchor="end" className="fill-soft text-sm">Jetzt</text>
         </svg>
       ))}
     </div>

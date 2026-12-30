@@ -44,14 +44,14 @@ describe("Pause bis zur nächsten harten Einheit", () => {
     expect([30, 3600, 3601, 14 * 3600 - 5].map((t) => waitText(at(10, 9) + t, at(10, 9)))).toEqual(["1 Minute", "1 Stunde", "2 Stunden", "14 Stunden"]);
   });
   it("rät auf allen Seiten dasselbe: Läuft die Pause noch, gilt sie und nicht das Ziel der Erholung", () => {
-    const today = (strain: number, score: number | null) => ({ strain, recovery: score === null ? null : { score }, workouts: [] }) as unknown as Day, hard = days({ w: w(), s: s({ strain: 17 }) }), none = new Map<string, Day>();
+    const today = (strain: number, score: number | null) => ({ key: "2026-10-11", strain, recovery: score === null ? null : { score }, workouts: [] }) as unknown as Day, hard = days({ w: w(), s: s({ strain: 17 }) }), none = new Map<string, Day>();
     const wait = adviceFor(today(2, 90), hard, at(11, 9));
     expect([wait.easy, wait.target, wait.title]).toEqual([true, [0, 8], "Heute locker"]);
     expect(wait.text).toContain(`hart wieder ${wait.wait}`);
     expect(adviceFor(today(15, 90), hard, at(10, 19)).title).toBe("Genug für heute");
     expect(adviceFor(today(2, null), hard, at(11, 9)).target).toEqual([0, 8]);
     const later = adviceFor(today(2, 90), days({ w: w({ start: at(11, 6), end: at(11, 7) }), s: s({ strain: 8, hard: 0.5 }) }), at(11, 9));
-    expect([later.easy, later.target, later.title]).toEqual([false, [14, 18], "Erst locker"]);
+    expect([later.easy, later.target, later.title]).toEqual([false, [10, 14], "Erst locker"]);
     expect([[2, 90], [15, 90], [20, 90], [2, 20]].map(([v, r]) => adviceFor(today(v, r), none, at(11, 9)).title)).toEqual(["Unter dem Ziel", "Im Zielbereich", "Über dem Ziel", "Unter dem Ziel"]);
     // Abends und nachts kein Training mehr für heute.
     for (const h of [21, 22, 23, 25]) for (const list of [none, hard]) for (const v of [0, 2, 15]) { const a = adviceFor(today(v, 90), list, at(11, h)); expect(`${a.title} ${a.text}`).not.toMatch(/fehlen noch|passt heute|Lockeres/); }

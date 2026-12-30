@@ -62,7 +62,7 @@ export function Ready({ sport: id, bpm, connected, connecting, day, days, last, 
       {advice && target && (
         <Card className="mt-3" title="Passt das heute?">
           <p className="font-medium">{advice.title}</p>
-          <p className="mt-1 text-soft">{score !== null && <><b className="figure text-lg" style={{ color: BAND_COLOR[bandOf(score)] }}>{score}%</b> Erholung. </>}{advice.text}</p>
+          <p className="mt-1 text-soft">{score !== null && <><b className="figure text-base" style={{ color: BAND_COLOR[bandOf(score)] }}>{score}%</b> Erholung. </>}{advice.text}</p>
           <Track className="mt-3" share={strain / 21} range={[target[0] / 21, target[1] / 21]} color="var(--color-strain)" />
         </Card>
       )}
@@ -70,7 +70,7 @@ export function Ready({ sport: id, bpm, connected, connecting, day, days, last, 
       {w && (
         <Card className="mt-3" title="Beim letzten Mal">
           <p className="-mt-2 text-sm text-soft">{nameOf(w)}, {dayName(last!.day)}</p>
-          <dl className="mt-3 grid grid-cols-3 gap-x-3 gap-y-4">{facts.map(([k, v]) => <div key={k}><dt className="text-xs text-soft caps">{k}</dt><dd className="figure mt-0.5 text-xl whitespace-nowrap max-[350px]:text-lg"><Value text={v} /></dd></div>)}</dl>
+          <dl className="mt-3 grid grid-cols-3 gap-x-3 gap-y-4">{facts.map(([k, v]) => <div key={k}><dt className="text-sm text-soft caps">{k}</dt><dd className="figure mt-0.5 text-xl whitespace-nowrap max-[350px]:text-base"><Value text={v} /></dd></div>)}</dl>
         </Card>
       )}
 

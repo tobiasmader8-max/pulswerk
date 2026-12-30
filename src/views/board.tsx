@@ -30,7 +30,7 @@ const EXTRAS: Record<string, Extra> = {
     const a = today ? adviceFor(day, days, Date.now() / 1000) : null;
     if (!a) return null;
     return <Panel title="Tagesziel Belastung" open={() => go("belastung")}>{!a.target ? <None>{a.text}</None> : <>
-      <p className="flex items-baseline justify-between"><span className="figure text-4xl">{a.target[0] ? `${a.target[0]} bis ${a.target[1]}` : `Bis ${a.target[1]}`}</span><span className="text-soft">bisher <b className="figure text-xl text-ink">{num(day.strain ?? 0, 1)}</b></span></p>
+      <p className="flex items-baseline justify-between"><span className="figure text-3xl">{a.target[0] ? `${a.target[0]} bis ${a.target[1]}` : `Bis ${a.target[1]}`}</span><span className="text-soft">bisher <b className="figure text-xl text-ink">{num(day.strain ?? 0, 1)}</b></span></p>
       <Track className="mt-3" share={(day.strain ?? 0) / 21} range={[a.target[0] / 21, a.target[1] / 21]} color="var(--color-strain)" /><p className="mt-2 text-soft">{a.text}</p></>}</Panel>;
   } },
   tagpuls: { name: "Puls über den Tag", group: "belastung", node: ({ day, data, profile, go }) => { const hr = data.minutes.pulse(day.start, day.end); return (
@@ -68,7 +68,7 @@ export function Board({ chosen, change, ...s }: Source & { /** Fehlt, solange ni
   const [open, setOpen] = useState(false), ids = (chosen ?? FIRST).filter(known), past = before(s.days, s.day.key, 30), all = { ...s, past };
   return (
     <section className="mt-9">
-      <div className="mb-3 flex items-center justify-between gap-3"><h2 className="text-2xl font-medium">Mein Dashboard</h2><button type="button" className="-mr-1 flex min-h-11 items-center gap-2 px-1 text-xs caps" aria-label="Dashboard anpassen" onClick={() => setOpen(true)}>Anpassen<Pencil className="size-4.5" aria-hidden /></button></div>
+      <div className="mb-3 flex items-center justify-between gap-3"><h2 className="text-xl font-medium">Mein Dashboard</h2><button type="button" className="-mr-1 flex min-h-11 items-center gap-2 px-1 text-sm caps" aria-label="Dashboard anpassen" onClick={() => setOpen(true)}>Anpassen<Pencil className="size-4.5" aria-hidden /></button></div>
       <div className="space-y-3">{ids.map((id) => { const key = id.slice(2); return <div key={id} className="empty:hidden">{id[0] === "k" ? EXTRAS[key].node(all) : id[0] === "g" ? <TrendCard id={key as MarkId} day={s.day} days={s.days} go={s.go} /> : <ValueRow id={key as MarkId} {...all} />}</div>; })}</div>
       {ids.some((id) => id[0] === "w") && <p className="mt-3 text-sm text-soft">Ø ist dein Schnitt der letzten 30 Tage.</p>}
       {!ids.length && <p className="rounded-2xl bg-panel p-4 text-soft">Dein Dashboard ist leer. Tippe auf „Anpassen“ und such dir Werte und Graphen aus.</p>}
@@ -82,7 +82,7 @@ function Customize({ ids, close, save }: { ids: string[]; close: () => void; sav
   const chip = (id: string, text: string) => { const on = list.includes(id); return <button type="button" aria-pressed={on} aria-label={`${titleOf(id)}: ${text}`} className={`min-h-11 rounded-xl px-3.5 text-sm font-medium ${on ? "bg-ink text-ground" : "bg-raised"}`} onClick={() => flip(id)}>{text}</button>; };
   return (
     <Drawer title="Dashboard anpassen" close={close}
-      top={<div className="-mx-4 mt-1 flex gap-6 overflow-x-auto border-b border-line px-4 [scrollbar-width:none]">{([...GROUP_NAMES, ["auswahl", `Reihenfolge (${list.length})`]] as [typeof tab, string][]).map(([id, name]) => <button key={id} type="button" aria-pressed={id === tab} className={`min-h-11 shrink-0 border-b-2 text-xs caps whitespace-nowrap ${id === tab ? "border-ink" : "border-transparent text-soft"}`} onClick={() => setTab(id)}>{name}</button>)}</div>}
+      top={<div className="-mx-4 mt-1 flex gap-6 overflow-x-auto border-b border-line px-4 [scrollbar-width:none]">{([...GROUP_NAMES, ["auswahl", `Reihenfolge (${list.length})`]] as [typeof tab, string][]).map(([id, name]) => <button key={id} type="button" aria-pressed={id === tab} className={`min-h-11 shrink-0 border-b-2 text-sm caps whitespace-nowrap ${id === tab ? "border-ink" : "border-transparent text-soft"}`} onClick={() => setTab(id)}>{name}</button>)}</div>}
       foot={<button type="button" className={`${button} min-h-14 w-full rounded-full border border-ink bg-ground/40`} onClick={() => { save(list); feel("erfolg"); close(); }}>Dashboard speichern</button>}>
       {tab === "auswahl" ? list.length ? <><p className="pt-3 pb-1 text-sm text-soft">Zeile gedrückt halten und an die richtige Stelle ziehen.</p>
         <Reorder ids={list} name={titleOf} change={setList}>{(id) => <><span className="min-w-0 flex-1 py-2"><span className="block leading-snug font-medium">{titleOf(id)}</span><span className="text-sm text-soft">{{ w: "Wert", g: "Graph", k: "Karte" }[id[0]]}</span></span>

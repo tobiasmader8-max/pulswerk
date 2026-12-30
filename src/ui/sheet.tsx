@@ -10,7 +10,7 @@ export function Hero({ title, name, value, unit, share, color, target, usual }: 
     <div className="mt-6 mb-6">
       <h1 className="sr-only">{title}</h1>
       <Ring share={share} color={color} size={232} width={15} target={target} label={`${name} ${value === null ? "ohne Wert" : `${value}${unit ?? ""}`}`}>
-        <span className="figure block text-7xl leading-none">{value ?? "–"}{value !== null && unit && <span className="text-4xl">{unit}</span>}</span><span className="mt-2 block text-sm caps">{name}</span>{usual !== null && <span className="mt-0.5 block text-sm text-soft">Ø {usual}</span>}
+        <span className="figure block text-6xl leading-none">{value ?? "–"}{value !== null && unit && <span className="text-3xl">{unit}</span>}</span><span className="mt-2 block text-sm caps">{name}</span>{usual !== null && <span className="mt-0.5 block text-sm text-soft">Ø {usual}</span>}
       </Ring>
     </div>
   );
@@ -21,7 +21,7 @@ export function Sheet({ title, value, usual, format, good, least, info, children
   return (
     <section className="mt-4 rounded-2xl bg-panel p-4">
       <div className="flex items-center justify-between"><h2 className="text-sm caps">{title}</h2><button type="button" className="-m-2.5 grid size-11 place-items-center text-soft" aria-label={`${title} erklärt`} aria-expanded={open} onClick={() => setOpen(!open)}><Info className="size-6" /></button></div>
-      {value !== undefined && <p className="figure mt-1 flex items-center gap-3 text-5xl leading-none">{value === null ? "–" : <Value text={format(value)} />}{value !== null && usual !== null && <Arrow value={value} usual={usual} good={good} least={least} />}</p>}
+      {value !== undefined && <p className="figure mt-1 flex items-center gap-3 text-6xl leading-none">{value === null ? "–" : <Value text={format(value)} />}{value !== null && usual !== null && <Arrow value={value} usual={usual} good={good} least={least} />}</p>}
       {value !== undefined && usual !== null && <p className="mt-1.5 text-sm text-soft">Ø 30 Tage <span className="figure text-base">{format(usual)}</span></p>}
       {open && <p className="mt-3 text-soft">{info}</p>}
       {children}
@@ -91,7 +91,7 @@ export function Line({ name, mark, day, past, pick, format, good, least, onClick
     <>
       <span className="size-4 shrink-0 rounded-xs" style={{ background: mark }} aria-hidden /><span className="min-w-0 flex-1 text-sm caps">{name}</span>
       {v !== null && usual !== null && <Arrow value={v} usual={usual} good={good} least={least} />}
-      <span className="figure text-right"><span className="block text-2xl leading-tight">{v === null ? "–" : <Value text={format(v)} />}</span>{usual !== null && <span className="block text-sm text-soft">Ø {format(usual)}</span>}</span>
+      <span className="figure text-right"><span className="block text-xl leading-tight">{v === null ? "–" : <Value text={format(v)} />}</span>{usual !== null && <span className="block text-sm text-soft">Ø {format(usual)}</span>}</span>
     </>
   );
   return <li>{onClick ? <button type="button" className={`${row} active:opacity-80`} onClick={onClick}>{inner}<ChevronRight className="-ml-1 size-5 shrink-0 text-soft" aria-hidden /></button> : <div className={row}>{inner}</div>}</li>;

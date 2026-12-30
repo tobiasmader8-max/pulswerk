@@ -30,12 +30,12 @@ export function WeightView({ weights, today, known, demo, save }: { weights: Wei
   return (
     <>
       <h1 className="mt-6 text-center text-xl caps">Gewicht</h1>
-      <p className="figure mt-2 text-center text-7xl">{last ? num(last.kg, 1) : "–"}<span className="ml-1 text-2xl text-soft">{last && "kg"}</span></p>
+      <p className="figure mt-2 text-center text-6xl">{last ? num(last.kg, 1) : "–"}<span className="ml-1 text-xl text-soft">{last && "kg"}</span></p>
       <p className="text-center text-soft">{last ? dayName(last.key) : "Noch nichts eingetragen"}</p>
 
       {last && <div className="mt-5 rounded-2xl bg-panel p-4">
         {trend === null ? <p className="text-soft">Ein Trend erscheint ab drei Einträgen über mindestens eine Woche.</p> : (
-          <><p className="flex items-center justify-between gap-3"><span className="flex items-center gap-2 text-lg font-medium"><WayIcon perWeek={trend} className="size-5 text-gut" />{WORD[wayOf(trend)]}</span><span className="figure text-2xl"><Value text={`${signed(trend)} kg`} /></span></p>
+          <><p className="flex items-center justify-between gap-3"><span className="flex items-center gap-2 text-base font-medium"><WayIcon perWeek={trend} className="size-5 text-gut" />{WORD[wayOf(trend)]}</span><span className="figure text-xl"><Value text={`${signed(trend)} kg`} /></span></p>
             <p className="mt-1 flex justify-between gap-3 text-sm text-soft"><span>Aus den letzten vier Wochen</span><span>pro Woche</span></p></>
         )}
       </div>}
@@ -61,7 +61,7 @@ export function WeightView({ weights, today, known, demo, save }: { weights: Wei
         {list.slice(-shown).reverse().map((x) => <li key={x.key} className="flex min-h-14 flex-wrap items-center justify-between gap-x-3"><span>{dayName(x.key)}</span><span className="figure ml-auto text-xl"><Value text={`${num(x.kg, 1)} kg`} /></span>
           {!demo && <Confirm label="Löschen" question={`${num(x.kg, 1)} kg vom ${dateShort(x.key)} löschen?`} yes="Löschen" run={() => void put(x.key, null, "Gelöscht.")} />}</li>)}
       </ul>{list.length > shown && <button type="button" className={`${secondary} mt-3 w-full`} onClick={() => setShown(shown + 30)}>Ältere zeigen</button>}</Section>}
-      <p className="mt-4 text-sm text-soft">Mit dem letzten Eintrag rechnet Pulswerk auch Kalorien und Muskelbelastung. Ist Tagwaage verbunden, erscheint er dort von selbst.</p>
+      <p className="mt-4 text-sm text-soft">Mit dem letzten Eintrag rechnet Pulswerk auch die Kalorien. Ist Tagwaage verbunden, erscheint er dort von selbst.</p>
     </>
   );
 }

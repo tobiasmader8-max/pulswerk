@@ -68,8 +68,8 @@ function Badges({ list, today, go }: { list: SportRecords; today: DayKey; go: (t
         {list.best.map((b) => { const [value, unit] = shown(b, list.sport); return (
           <li key={b.kind}><button type="button" className="flex size-full flex-col items-center px-1 text-center active:opacity-80" onClick={() => go(`training/${b.id}`)} aria-label={`${SHAPES[b.kind].name} ${value} ${unit}, ${dayName(b.day)}`}>
             <Medal kind={b.kind} sport={list.sport} />
-            <span className="figure mt-2.5 text-xl leading-none max-[350px]:text-lg">{value}</span><span className="mt-0.5 text-xs text-soft">{unit}</span>
-            <span className="mt-1.5 text-xs leading-tight text-pretty hyphens-auto">{SHAPES[b.kind].name}</span><span className="mt-auto pt-1 text-xs text-soft tabular-nums">{dated(b.day, today)}</span>
+            <span className="figure mt-2.5 text-xl leading-none max-[350px]:text-base">{value}</span><span className="mt-0.5 text-sm text-soft">{unit}</span>
+            <span className="mt-1.5 text-sm leading-tight text-pretty hyphens-auto">{SHAPES[b.kind].name}</span><span className="mt-auto pt-1 text-sm text-soft tabular-nums">{dated(b.day, today)}</span>
           </button></li>); })}
       </ul>
     </section>
@@ -98,17 +98,17 @@ export function ProfileView({ days, profile: p, weights, today, demo, go, openDa
       <div className="mt-2 flex flex-wrap gap-x-5 text-sm">{photo && <button type="button" className={quiet} onClick={dropPhoto}>Bild entfernen</button>}<button type="button" className={`${quiet} inline-flex items-center gap-1.5`} onClick={() => go("mehr/profil")}><Pencil className="size-3.5" aria-hidden />Angaben ändern</button></div>
 
       <section className="mt-3 rounded-2xl bg-panel p-4" aria-label="Herzfrequenz">
-        <dl className="grid grid-cols-3 text-center">{heart.map(([k, v, note]) => <div key={k}><dt className="text-xs text-soft caps">{k}</dt><dd><span className="figure block text-3xl leading-tight">{v}</span><span className="text-xs text-soft">{note}</span></dd></div>)}</dl>
+        <dl className="grid grid-cols-3 text-center">{heart.map(([k, v, note]) => <div key={k}><dt className="text-sm text-soft caps">{k}</dt><dd><span className="figure block text-3xl leading-tight">{v}</span><span className="text-sm text-soft">{note}</span></dd></div>)}</dl>
         <button type="button" className="mt-4 block w-full border-t border-line pt-4 text-left active:opacity-80" onClick={() => go("mehr/zonen")}>
           <span className="flex items-center justify-between text-sm caps">Pulszonen<ChevronRight className="size-5 text-soft" aria-hidden /></span>
-          <span className="mt-3 grid grid-cols-5 gap-1 text-center">{[1, 2, 3, 4, 5].map((z) => { const [a, b] = zoneRange(z, p); return <span key={z}><span className="block h-2 rounded-full" style={{ background: `var(--color-zone${z})` }} /><span className="mt-1.5 block text-xs text-soft">Zone {z}</span><span className="figure block text-sm max-[350px]:text-xs">{a}–{b}</span></span>; })}</span>
+          <span className="mt-3 grid grid-cols-5 gap-1 text-center">{[1, 2, 3, 4, 5].map((z) => { const [a, b] = zoneRange(z, p); return <span key={z}><span className="block h-2 rounded-full" style={{ background: `var(--color-zone${z})` }} /><span className="mt-1.5 block text-sm text-soft">Zone {z}</span><span className="figure block text-sm max-[350px]:text-sm">{a}–{b}</span></span>; })}</span>
         </button>
         {peak && <button type="button" className="mt-4 flex min-h-11 w-full items-center justify-between gap-3 border-t border-line pt-3 text-left active:opacity-80" onClick={() => go(`training/${peak.id}`)}><span>Höchster Puls in einer Aktivität</span><span className="figure shrink-0 text-xl">{peak.v}<span className="ml-1 text-sm font-medium text-soft">bpm</span></span></button>}
       </section>
 
       <Section title="Abzeichen">
         {top && <button type="button" className="flex w-full items-center gap-5 rounded-2xl bg-panel p-4 text-left active:opacity-80" onClick={() => openDay(top.day)}>
-          <span className="shrink-0"><Ring share={top.value / 21} color="var(--color-strain)" size={124} width={11} label={`Höchste Belastung ${num(top.value, 1)} von 21`}><span className="figure text-4xl leading-none">{num(top.value, 1)}</span><span className="mt-1 text-xs text-soft">von 21</span></Ring></span>
+          <span className="shrink-0"><Ring share={top.value / 21} color="var(--color-strain)" size={124} width={11} label={`Höchste Belastung ${num(top.value, 1)} von 21`}><span className="figure text-3xl leading-none">{num(top.value, 1)}</span><span className="mt-1 text-sm text-soft">von 21</span></Ring></span>
           <span className="min-w-0 flex-1"><span className="block text-sm caps">Höchste Belastung</span><span className="block text-sm text-soft">{dayName(top.day)}</span>
             <span className="mt-2.5 block"><span className="figure text-3xl leading-none">{top.times}×</span> <span className="text-soft">{top.level}{top.level < 21 && " oder mehr"} erreicht, in {num(top.of)} Tagen</span></span></span>
         </button>}

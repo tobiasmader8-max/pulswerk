@@ -74,7 +74,7 @@ function Menu({ go, app, strap, syncing, sync, charge, stand, profile: p, demo, 
       <section className="mt-4 rounded-2xl bg-panel p-4" aria-label="Strap">
         <div className="flex items-center gap-4">
           <span className={`grid size-12 shrink-0 place-items-center rounded-full bg-raised ${on ? "text-gut" : "text-soft"}`}><Watch className="size-6" aria-hidden /></span>
-          <div className="min-w-0 flex-1"><p className="text-lg font-medium">Helio Strap</p><p className="text-soft" role="status">{on ? (syncing ? `Hole ${syncing} …` : strap.bpm ? `Verbunden, Puls ${strap.bpm}` : "Verbunden") : strap.phase === "off" ? "Nicht verbunden" : "Verbindet …"}</p></div>
+          <div className="min-w-0 flex-1"><p className="text-base font-medium">Helio Strap</p><p className="text-soft" role="status">{on ? (syncing ? `Hole ${syncing} …` : strap.bpm ? `Verbunden, Puls ${strap.bpm}` : "Verbunden") : strap.phase === "off" ? "Nicht verbunden" : "Verbindet …"}</p></div>
           {charge !== null && <p className="text-right"><span className="figure block text-3xl leading-none">{charge}%</span><span className="text-sm text-soft">{on ? "Akku" : "Akku zuletzt"}</span></p>}
         </div>
         {charge !== null && <span className="mt-4 block h-2 overflow-hidden rounded-full bg-raised" aria-hidden><span className="block h-full rounded-full" style={{ width: `${charge}%`, background: charge <= 15 ? "var(--color-niedrig)" : charge <= 30 ? "var(--color-warm)" : "var(--color-gut)" }} /></span>}
@@ -204,7 +204,7 @@ function HelpPage({ days, strap }: Props) {
         {log ? <>
           <p className="mb-3 text-sm text-soft">Enthält weder Schlüssel noch Seriennummer oder Messwerte. Klappt etwas nicht, hilft es bei der Fehlersuche.</p>
           <CopyButton text={log} label="Protokoll kopieren" />
-          <pre className="mt-3 max-h-72 overflow-auto rounded-xl bg-panel p-3 text-xs break-words whitespace-pre-wrap select-text">{log}</pre>
+          <pre className="mt-3 max-h-72 overflow-auto rounded-xl bg-panel p-3 text-sm break-words whitespace-pre-wrap select-text">{log}</pre>
         </> : <p className="text-soft">Sobald sich der Strap oder dein Rad verbindet, steht hier, was dabei passiert.</p>}
       </Section>
     </>
@@ -244,7 +244,7 @@ function ProfileForm({ profile: p, setProfile, weights, go }: { weights: Weights
         {latestWeight(weights) ? <div><span className="mb-1.5 block font-medium">Gewicht in kg</span><button type="button" className={`${input} text-left`} onClick={() => go("gewicht")}>{num(latestWeight(weights)!.kg, 1)}</button></div>
           : <NumberField label="Gewicht in kg" value={p.weight} min={30} max={250} onChange={(weight) => setProfile({ ...p, weight })} />}
         <Field label="Geschlecht"><select className={input} value={p.sex ?? ""} onChange={(e) => setProfile({ ...p, sex: (e.target.value || null) as Profile["sex"] })}><option value="">Keine Angabe</option><option value="w">Weiblich</option><option value="m">Männlich</option></select></Field>
-        <Field label="Schlafziel"><select className={input} value={p.sleepGoal} onChange={(e) => setProfile({ ...p, sleepGoal: Number(e.target.value) })}>{[420, 450, 480, 510, 540].map((m) => <option key={m} value={m}>{span(m)}</option>)}</select></Field>
+        <Field label="Schlafbedarf"><select className={input} value={p.sleepFixed ? p.sleepGoal : "eigen"} onChange={(e) => setProfile(e.target.value === "eigen" ? { ...p, sleepFixed: false } : { ...p, sleepFixed: true, sleepGoal: Number(e.target.value) })}><option value="eigen">Aus meinen Nächten</option>{[420, 450, 480, 510, 540].map((m) => <option key={m} value={m}>{span(m)}</option>)}</select></Field>
         <div className="col-span-2"><NumberField label="Höchster Puls" value={p.maxHr} min={120} max={230} note={p.maxHr ? "Gemessener Wert" : `Leer lassen, wenn du ihn nicht kennst. Dann gilt ${maxHr({ ...p, maxHr: null })}.`} onChange={(v) => setProfile({ ...p, maxHr: v })} /></div>
         <div className="col-span-2"><NumberField label="VO₂max" value={p.vo2max ?? null} min={20} max={90} note="Leer lassen, dann nimmt Pulswerk den Wert vom Strap oder berechnet ihn aus deinen Läufen und Radfahrten. Ein Eintrag hier geht immer vor." onChange={(v) => setProfile({ ...p, vo2max: v })} /></div>
       </div>
@@ -274,7 +274,7 @@ function DataTools({ applied, cloudFailed, app, setApp, demo, weights, days, rel
   };
   return (
     <>
-      <dl className="mt-4 grid grid-cols-3 gap-3 rounded-2xl bg-panel p-4">{([["Nächte", num(list.filter((d) => d.sleep).length)], ["Aktivitäten", num(list.reduce((n, d) => n + d.workouts.length, 0))], ["Seit", first ? dateShort(first.key) : "–"]] as const).map(([k, v]) => <div key={k}><dt className="text-xs text-soft caps">{k}</dt><dd className="figure mt-0.5 text-2xl">{v}</dd></div>)}</dl>
+      <dl className="mt-4 grid grid-cols-3 gap-3 rounded-2xl bg-panel p-4">{([["Nächte", num(list.filter((d) => d.sleep).length)], ["Aktivitäten", num(list.reduce((n, d) => n + d.workouts.length, 0))], ["Seit", first ? dateShort(first.key) : "–"]] as const).map(([k, v]) => <div key={k}><dt className="text-sm text-soft caps">{k}</dt><dd className="figure mt-0.5 text-xl">{v}</dd></div>)}</dl>
       <CloudSection turned={setOnline} applied={applied} demo={demo} failed={cloudFailed} />
       <Section title="Sicherung als Datei">
       <p className="text-soft">{online ? "Eine zusätzliche Kopie zum Aufheben, unabhängig vom Online-Abgleich." : <>Deine Werte liegen nur {IN_APP ? "in dieser App" : "in diesem Browser"}. {IN_APP ? "Löschst du die App" : "Löschst du die Browserdaten"}, sind sie weg. Sichere sie darum online oder ab und zu als Datei.</>}</p>

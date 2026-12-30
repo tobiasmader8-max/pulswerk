@@ -1,7 +1,7 @@
 import { journalOf } from "./meals";
 import { clock, dayName, fine, hours, num } from "./format";
 import { effects, influences } from "./habits";
-import { bandOf, tonight, type Day } from "./metrics";
+import { bandOf, sleepPlan, type Day } from "./metrics";
 import { dayStart, shiftDay, type Data, type DayKey, type Profile } from "./model";
 import { adviceFor, dayOver } from "./rest";
 import { nameOf } from "./sports";
@@ -34,7 +34,7 @@ export function shiftsOf(days: Map<DayKey, Day>, today: DayKey): (Shift & { ask:
 export function briefing(days: Map<DayKey, Day>, data: Data, p: Profile, today: DayKey, now = Date.now() / 1000): Briefing {
   const day = days.get(today), steps: Step[] = [], questions: string[] = [], advice = day && adviceFor(day, days, now), score = day?.recovery?.score ?? null;
   if (advice) steps.push({ id: "training", title: advice.title, text: advice.text, to: "belastung" });
-  const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), p.sleepGoal, day?.strain ?? 0, p.wake);
+  const night = sleepPlan(days, p, data.journal, today);
   const at = new Date(now * 1000), clockNow = at.getHours() * 60 + at.getMinutes(), late = night !== null && dayOver(now) && (clockNow - night.bed + 1440) % 1440 < 720;
   if (night && late) steps.push({ id: "schlaf", title: "Jetzt ins Bett", text: `Deine empfohlene Bettzeit war ${minutes(night.bed)} Uhr. Bis ${minutes(night.wake)} Uhr sind es noch ${hours((night.wake - clockNow + 1440) % 1440)} Stunden.`, to: "schlafplaner" });
   else if (night) steps.push({ id: "schlaf", title: `Um ${minutes(night.bed)} Uhr ins Bett`, text: `So kommst du bis ${minutes(night.wake)} Uhr auf etwa ${hours(night.asleep)} Stunden Schlaf. Dein Bedarf heute Nacht liegt bei ${hours(night.need.total)}.`, to: "schlafplaner" });

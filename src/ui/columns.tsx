@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { calm, curve } from "../lib/curve";
+import { calm, straight } from "../lib/curve";
 import { Fade, Readout, Table, usePick, useWidth } from "./charts";
 
 export type Column = {
@@ -16,14 +16,14 @@ export const halo = { paintOrder: "stroke", stroke: "#1c2327", strokeWidth: 4, s
 /** Tiefpunkt der Linie: Darüber läge die Zahl auf den beiden Strichen. */
 const dips = (values: (number | null)[], i: number) => { const near = [values[i - 1], values[i + 1]].flatMap((v) => v ?? []); return near.length > 0 && near.every((v) => v > values[i]!); };
 
-export const Legend = ({ items, right = false }: { items: Item[]; right?: boolean }) => <span className={`flex flex-wrap gap-x-5 gap-y-1 text-xs caps text-ink ${right ? "justify-end" : ""}`}>{items.map((s) => <span key={s.name} className="flex items-center gap-2"><span className={s.ring ? "size-2.5 rounded-full border-2" : "size-2.5"} style={s.ring ? { borderColor: s.color } : { background: s.color }} aria-hidden />{s.name}</span>)}</span>;
+export const Legend = ({ items, right = false }: { items: Item[]; right?: boolean }) => <span className={`flex flex-wrap gap-x-5 gap-y-1 text-sm caps text-ink ${right ? "justify-end" : ""}`}>{items.map((s) => <span key={s.name} className="flex items-center gap-2"><span className={s.ring ? "size-2.5 rounded-full border-2" : "size-2.5"} style={s.ring ? { borderColor: s.color } : { background: s.color }} aria-hidden />{s.name}</span>)}</span>;
 
-/** Säulen und Linien über gleich breiten Zeitabschnitten: gestapelt, schwebend oder mit Verlauf darüber. `plain` ist die Karte im Wochentrend, ohne Achse und ohne Antippen. */
+/** Säulen und Linien über gleich breiten Zeitabschnitten: gestapelt, schwebend oder mit Verlauf darüber. `plain` ist die Karte im Wochentrend, ohne Antippen. */
 export function ColumnChart({ columns, tracks = [], min, max, ticks, axis, down = false, lit, band, avg, legend, label, plain = false, flat = false }: Axis & { columns: Column[]; tracks?: Track[]; /** Hervorgehobener Tag. */ lit?: string; /** Schmales Band um den Schnitt. */ band?: readonly [number, number] | null; /** Schnitt als gestrichelte Linie mit Schild an der Achse. */ avg?: number | null; legend?: Item[]; label: string; plain?: boolean; /** Flacher, für Werte, die fast die ganze Höhe füllen. */ flat?: boolean }) {
-  const id = useId(), n = columns.length, left = plain ? 0 : LEFT, height = plain ? (flat ? 240 : 300) : flat ? 330 : 420, top = 24, bottom = 42, [ref, width] = useWidth(), plot = Math.max(1, width - left - (n > 7 ? 9 : 0)), [at, touch] = usePick(n, left, plot);
+  const id = useId(), n = columns.length, left = LEFT, height = plain ? (flat ? 240 : 300) : flat ? 330 : 420, top = 24, bottom = 42, [ref, width] = useWidth(), plot = Math.max(1, width - left - (n > 7 ? 9 : 0)), [at, touch] = usePick(n, left, plot);
   const h = height - top - bottom, slot = plot / n, w = n <= 4 ? slot * 0.72 : n <= 7 ? Math.min(18, slot * 0.38) : Math.max(1.5, slot - 1.6), x = (i: number) => left + (i + 0.5) * slot, share = (v: number) => (Math.max(min, Math.min(max, v)) - min) / (max - min), y = (v: number) => top + (down ? share(v) : 1 - share(v)) * h, chosen = at === null ? null : columns[at];
-  const long = n > 7, path = (values: (number | null)[]) => { const p = (long ? calm(values) : values).flatMap((v, i): [number, number][] => (v === null ? [] : [[x(i), y(v)]])); return p.length ? curve(p) : ""; };
-  const said = `${label}. ${columns.map((c) => `${c.label}: ${c.text ?? "keine Messung"}`).join(". ")}`, size = slot < 42 ? "text-xs" : "text-sm";
+  const long = n > 7, path = (values: (number | null)[]) => { const p = (long ? calm(values) : values).flatMap((v, i): [number, number][] => (v === null ? [] : [[x(i), y(v)]])); return straight(p); };
+  const said = `${label}. ${columns.map((c) => `${c.label}: ${c.text ?? "keine Messung"}`).join(". ")}`, size = slot < 42 ? "text-sm" : "text-sm";
   return (
     <div>
       {plain ? legend && <p className="mb-1"><Legend items={legend} right /></p> : <Readout>{chosen ? <><b className="font-semibold text-ink">{chosen.text ?? "keine Messung"}</b> {chosen.label}</> : <span className="flex justify-between gap-3">{legend && <Legend items={legend} />}{long && tracks.length === 1 && <span className="ml-auto text-right">Geglättet, tippe für den Tag</span>}</span>}</Readout>}
@@ -31,7 +31,7 @@ export function ColumnChart({ columns, tracks = [], min, max, ticks, axis, down 
         <defs>{tracks.length === 1 && <Fade id={id} from={Math.min(top + h, ...tracks[0].values.flatMap((v) => (v === null ? [] : [y(v)])))} to={top + h} />}</defs>
         {columns.map((c, i) => c.key === lit && <rect key={c.key} x={x(i) - Math.min(slot, 24) / 2} width={Math.min(slot, 24)} y={top - 4} height={height - top + 3} rx={4} fill="#fff" opacity={0.04} />)}
         {band && <rect x={left} width={plot} y={y(band[1])} height={Math.max(0, y(band[0]) - y(band[1]))} fill="#fff" opacity={0.1} />}
-        {ticks.map((v) => <g key={v}><line x1={left} x2={width} y1={y(v)} y2={y(v)} stroke="var(--color-line)" />{!plain && <text x={0} y={y(v) + 4} className="fill-soft text-xs font-medium tabular-nums">{axis(v)}</text>}</g>)}
+        {ticks.map((v) => <g key={v}><line x1={left} x2={width} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={0} y={y(v) + 4} className="fill-soft text-sm font-medium tabular-nums">{axis(v)}</text></g>)}
         {columns.map((c, i) => {
           const parts = c.parts?.filter((p) => p.to > p.from) ?? [], edges = c.parts?.length ? c.parts.flatMap((p) => [y(p.from), y(p.to)]) : null, ink = c.white || parts.length > 1 ? "var(--color-ink)" : c.parts?.[0].color;
           return (
@@ -39,7 +39,7 @@ export function ColumnChart({ columns, tracks = [], min, max, ticks, axis, down 
               <g opacity={at === null || at === i ? 1 : 0.5}>{parts.map((p, k) => { const a = Math.min(y(p.from), y(p.to)), cut = k < parts.length - 1 ? 1.5 : 0; return <rect key={k} x={x(i) - w / 2} width={w} y={a + cut} height={Math.max(1, Math.abs(y(p.from) - y(p.to)) - cut)} rx={parts.length === 1 ? 2 : 0} fill={p.color} />; })}</g>
               {edges && c.above && <text x={x(i)} y={Math.min(...edges) - 7} textAnchor="middle" fill={ink} className={`${size} font-semibold tabular-nums`}>{c.above}</text>}
               {edges && c.below && <text x={x(i)} y={Math.max(...edges) + 16} textAnchor="middle" fill={ink} className={`${size} font-semibold tabular-nums`}>{c.below}</text>}
-              {[c.tick, c.sub].map((t, k) => t && <text key={k} x={x(i)} y={height - (k ? 7 : 23)} textAnchor="middle" className={`text-xs tabular-nums ${c.key === lit ? "fill-ink font-semibold" : "fill-soft"}`}>{t}</text>)}
+              {[c.tick, c.sub].map((t, k) => t && <text key={k} x={x(i)} y={height - (k ? 7 : 23)} textAnchor="middle" className={`text-sm tabular-nums ${c.key === lit ? "fill-ink font-semibold" : "fill-soft"}`}>{t}</text>)}
             </g>
           );
         })}
@@ -55,7 +55,7 @@ export function ColumnChart({ columns, tracks = [], min, max, ticks, axis, down 
           const under = others.length && !free(low) && free(!low) && others.every((o) => Math.abs(y(o!) - y(v)) > 48) && (low || y(v) + 21 < top + h) ? !low : low, meets = (o: number | null | undefined) => hits(o, under), l = meets(t.values[i - 1]), r = meets(t.values[i + 1]), aside = l === r ? 0 : (r ? -1 : 1) * Math.max(0, Math.min(12, (slot - 28) / 2)), at7 = Math.max(left + 14, Math.min(x(i) + aside, width - 14));
           return <g key={`${t.name}${i}`}><circle cx={x(i)} cy={y(v)} r={4.5} fill="#1c2327" stroke={t.color} strokeWidth={2.25} />{t.format && <text x={n > 7 ? Math.min(x(i), width - 18) : at7} y={y(v) + (under ? 21 : -11)} textAnchor="middle" className={`${n > 7 ? "text-sm" : size} font-semibold tabular-nums`} fill={t.color} style={halo}>{t.format(v)}</text>}</g>;
         }))}
-        {avg != null && <g><rect x={0} y={y(avg) - 11} width={LEFT + 6} height={22} rx={4} fill="var(--color-ink)" /><text x={(LEFT + 6) / 2} y={y(avg) + 4} textAnchor="middle" fontSize={11} fontWeight={700} fill="var(--color-ground)">Schnitt</text></g>}
+        {avg != null && <g><rect x={0} y={y(avg) - 11} width={LEFT + 6} height={22} rx={4} fill="var(--color-ink)" /><text x={(LEFT + 6) / 2} y={y(avg) + 4} textAnchor="middle" fontSize={13} fontWeight={700} fill="var(--color-ground)">Schnitt</text></g>}
         {at !== null && tracks.length > 0 && <line x1={x(at)} x2={x(at)} y1={top} y2={top + h} stroke="var(--color-soft)" />}
       </svg>}</div>
       {!plain && <Table rows={[...columns].reverse().map((c) => ({ key: c.key, label: c.label, text: c.text ?? "–" }))} />}

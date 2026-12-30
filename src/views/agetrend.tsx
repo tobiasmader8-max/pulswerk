@@ -34,11 +34,11 @@ export function AgeChart({ points, real, kind = "alter", plain = false }: { poin
   const said = (p: Point) => (p.y === null ? "kein Wert" : kind === "alter" ? `${show(p.y)} Jahre` : show(p.y));
   return (
     <div>
-      <p className={`mb-2 flex flex-wrap gap-x-5 gap-y-1 text-xs caps ${plain ? "" : "justify-end"}`}><Swatch mixed name={kind === "alter" ? "Dein Körperalter" : "Alterungsfaktor"} /><Swatch name={kind === "alter" ? "Echtes Alter" : "Takt der Zeit"} /></p>
+      <p className={`mb-2 flex flex-wrap gap-x-5 gap-y-1 text-sm caps ${plain ? "" : "justify-end"}`}><Swatch mixed name={kind === "alter" ? "Dein Körperalter" : "Alterungsfaktor"} /><Swatch name={kind === "alter" ? "Echtes Alter" : "Takt der Zeit"} /></p>
       {!plain && <Readout>{chosen && <><b className="font-semibold text-ink">{said(chosen)}</b> {dateShort(chosen.key)}</>}</Readout>}
       <div ref={ref}>{width > 0 && <svg width={width} height={height} role="img" aria-label={`${NAMES[kind]} vom ${dateShort(points[0].key)} bis ${dateShort(points[n - 1].key)}, zuletzt ${last < 0 ? "ohne Wert" : said(points[last])}. ${kind === "alter" ? `Echtes Alter ${num(real)}` : "1,0x ist der Takt der Zeit"}.`} {...(plain ? {} : touch)}>
-        {ticks.map((v) => <g key={v}><line x1={LEFT} x2={width} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={0} y={y(v) + 4} className="fill-soft text-xs font-medium tabular-nums">{show(v)}</text></g>)}
-        {marks.map((m) => <text key={m.text} x={m.at} y={height - 7} textAnchor="middle" className="fill-soft text-xs">{m.text}</text>)}
+        {ticks.map((v) => <g key={v}><line x1={LEFT} x2={width} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={0} y={y(v) + 4} className="fill-soft text-sm font-medium tabular-nums">{show(v)}</text></g>)}
+        {marks.map((m) => <text key={m.text} x={m.at} y={height - 7} textAnchor="middle" className="fill-soft text-sm">{m.text}</text>)}
         <line x1={x(0)} x2={x(n - 1)} y1={y(real)} y2={y(real)} stroke="var(--color-ink)" strokeWidth={2.5} strokeLinecap="round" />
         <path d={path} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
         {at !== null && <line x1={x(at)} x2={x(at)} y1={top} y2={top + h} stroke="var(--color-soft)" />}
@@ -65,7 +65,7 @@ export function AgeTrend({ day, days, profile }: { day: Day; days: Map<DayKey, D
         <select className="absolute inset-0 size-full cursor-pointer text-base opacity-0" aria-label="Wert wählen" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>{(Object.keys(NAMES) as Kind[]).map((k) => <option key={k} value={k}>{NAMES[k]}</option>)}</select></label>
       <SpanHead name="Schnitt" value={mean === null ? null : alter ? num(mean, 1) : factor(mean)} pill={diff === null ? null : { way: Math.sign(diff), tone: !diff ? undefined : diff < 0 ? "var(--color-gut)" : "var(--color-warm)", text: `${share} ${half ? "zum Halbjahr davor" : "zum Vormonat"}` }}
         tabs={[["M", "Monat"], ["6M", "Sechs Monate"]]} pick={half ? 1 : 0} choose={(i) => { setHalf(i === 1); setPage(0); }} from={from} end={end} first={first} page={page} turn={setPage} />
-      <p className="mt-5 text-lg leading-snug text-pretty">{text}</p>
+      <p className="mt-5 text-base leading-snug text-pretty">{text}</p>
       {known.length > 0 && <div className="mt-6"><AgeChart key={`${kind}${end}${half}`} points={points} real={alter ? profile.age! : 1} kind={kind} /></div>}
     </>
   );
