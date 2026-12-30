@@ -1,3 +1,4 @@
+import { journalOf } from "./meals";
 import { clock, dayName, fine, hours, num } from "./format";
 import { effects, influences } from "./habits";
 import { bandOf, tonight, type Day } from "./metrics";
@@ -38,7 +39,7 @@ export function briefing(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
   if (night && late) steps.push({ id: "schlaf", title: "Jetzt ins Bett", text: `Deine empfohlene Bettzeit war ${minutes(night.bed)} Uhr. Bis ${minutes(night.wake)} Uhr sind es noch ${hours((night.wake - clockNow + 1440) % 1440)} Stunden.`, to: "schlafplaner" });
   else if (night) steps.push({ id: "schlaf", title: `Um ${minutes(night.bed)} Uhr ins Bett`, text: `So kommst du bis ${minutes(night.wake)} Uhr auf etwa ${hours(night.asleep)} Stunden Schlaf. Dein Bedarf heute Nacht liegt bei ${hours(night.need.total)}.`, to: "schlafplaner" });
   // Nur was sich klar vom üblichen Auf und Ab abhebt, taugt als Rat.
-  const lever = [...effects(days, data.journal, today), ...influences(days, data, today)].filter((e) => e.clear && e.diff?.recovery != null).sort((a, b) => Math.abs(b.diff!.recovery!) - Math.abs(a.diff!.recovery!))[0];
+  const lever = [...effects(days, journalOf(data), today), ...influences(days, data, today)].filter((e) => e.clear && e.diff?.recovery != null).sort((a, b) => Math.abs(b.diff!.recovery!) - Math.abs(a.diff!.recovery!))[0];
   if (lever) { const d = lever.diff!.recovery!; steps.push({ id: "hebel", title: lever.name, text: `An den Morgen danach war deine Erholung im Schnitt ${num(Math.abs(d))} Punkte ${d > 0 ? "höher" : "niedriger"}. Das ist ein Zusammenhang, kein Beweis.`, to: "einfluss" }); }
 
   const shifts = shiftsOf(days, today);

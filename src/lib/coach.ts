@@ -1,3 +1,4 @@
+import { journalOf } from "./meals";
 import { adviceFor, dayOver } from "./rest";
 import { weightTrend } from "./weight";
 import { useSyncExternalStore } from "react";
@@ -27,7 +28,7 @@ const WEEKDAY = new Intl.DateTimeFormat("de-DE", { weekday: "long" });
 export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: DayKey, now = Date.now() / 1000): string {
   const list = [...days.values()].filter((d) => d.key > shiftDay(today, -DAYS) && d.key <= today), current = days.get(today), score = current?.recovery?.score ?? null;
   const night = tonight([...days.values()].flatMap((d) => d.sleep ?? []), p.sleepGoal, current?.strain ?? 0, p.wake), age = weekAge(days, today, p);
-  const known = effects(days, data.journal, today).filter((e) => e.diff);
+  const diary = journalOf(data), known = effects(days, diary, today).filter((e) => e.diff);
   const month = [...days.values()].filter((d) => d.key > shiftDay(today, -30) && d.key < today), mean = (f: (d: Day) => number | null | undefined, digits = 0) => { const all = month.flatMap((d) => f(d) ?? []); return all.length ? v(all.reduce((a, b) => a + b, 0) / all.length, digits) : "-"; };
   const advice = current && adviceFor(current, days, now);
   return [
@@ -45,7 +46,7 @@ export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
     "",
     `Die letzten ${DAYS} Tage. Erholung in %, HRV in ms, Ruhepuls und Puls in bpm, Schlaf in h:min, Belastung von 0 bis 21, "-" heißt nicht gemessen.`,
     "Tag | Erholung | HRV | Ruhepuls | Schlaf von-bis | geschlafen/Bedarf | Tief | REM | Schlafwert | Belastung | Schritte | Aktivitäten | Tagebuch",
-    ...list.map((d) => { const s = d.sleep, tags = data.journal[d.key]; return [d.key, v(d.recovery?.score), v(s?.hrv, 1), v(s?.rhr, 1), s ? `${clock(s.night.start)}-${clock(s.night.end)}` : "-", s ? `${hours(s.asleep)}/${hours(d.need)}` : "-", s ? hours(s.night.minutes.tief) : "-", s && s.night.minutes.rem !== null ? hours(s.night.minutes.rem) : "-", v(d.sleepScore), v(d.strain, 1), v(d.steps),
+    ...list.map((d) => { const s = d.sleep, tags = diary[d.key]; return [d.key, v(d.recovery?.score), v(s?.hrv, 1), v(s?.rhr, 1), s ? `${clock(s.night.start)}-${clock(s.night.end)}` : "-", s ? `${hours(s.asleep)}/${hours(d.need)}` : "-", s ? hours(s.night.minutes.tief) : "-", s && s.night.minutes.rem !== null ? hours(s.night.minutes.rem) : "-", v(d.sleepScore), v(d.strain, 1), v(d.steps),
       [...d.workouts].sort((a, b) => (b.stats.strain ?? 0) - (a.stats.strain ?? 0)).slice(0, 4).map(({ workout: w, stats: x }) => `${nameOf(w)} ${Math.round(x.active / 60)} min${w.distance ? ` ${num(w.distance / 1000, 1)} km` : ""}${x.ride?.average != null ? ` ${x.ride.average} Watt` : ""} Belastung ${v(x.strain, 1)} Puls ${v(x.average)}/${v(x.peak)}${x.cooldown ? ` Pulserholung ${fallText(x.cooldown.drop[0]!)} in 1 min` : ""}`).join("; ") || "-", tags ? yesOf(tags).map((t) => behavior(t).name).join(", ") || "nichts davon" : "nicht ausgefüllt"].join(" | "); }),
   ].join("\n");
 }

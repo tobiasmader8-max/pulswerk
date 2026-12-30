@@ -98,7 +98,7 @@ export type Journal = Record<DayKey, string[]>;
 /** Je Tag das Gewicht in Kilogramm. */
 export type Weights = Record<DayKey, number>;
 
-export type Data = { minutes: Minutes; nights: Night[]; samples: Sample[]; workouts: Workout[]; journal: Journal; weights: Weights };
+export type Data = { minutes: Minutes; nights: Night[]; samples: Sample[]; workouts: Workout[]; journal: Journal; /** Antworten zum Essen aus Tagwaage, in der Schreibweise des Tagebuchs. */ meals?: Journal; weights: Weights };
 export const emptyData = (): Data => ({ minutes: new Minutes(), nights: [], samples: [], workouts: [], journal: {}, weights: {} });
 
 /** Wochenziele: Schritte und Schlafminuten je Tag, Minuten in Zone 1 bis 3 und Krafteinheiten je Woche. */

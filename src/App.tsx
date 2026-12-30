@@ -35,6 +35,8 @@ import { useNativeBar } from "./ui/native-bar";
 import { NoticeOffer } from "./views/app-settings";
 import { AgeView } from "./views/age";
 import { AgeTrend } from "./views/agetrend";
+import { FIRST } from "./lib/behaviors";
+import { fetchMeals, loadMeals, tagsOf, type Meals } from "./lib/meals";
 import { CoachView } from "./views/coach";
 import { OutlookView } from "./views/outlook";
 import { CoachSheet } from "./views/chat";
@@ -83,6 +85,7 @@ export function App() {
   const [hint, setHint] = useState(() => { try { return matchMedia("(pointer: coarse)").matches && !localStorage.getItem(HINT); } catch { return false; } });
   const learned = () => { setHint(false); try { localStorage.setItem(HINT, "1"); } catch { /* erscheint dann noch einmal */ } };
   useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(""), 6000); return () => clearTimeout(t); }, [note]);
+  const [meals, setMeals] = useState<Meals | null>(() => loadMeals()?.meals ?? null);
   const page = useRef<HTMLElement>(null), sign = useRef<HTMLDivElement>(null);
   const rec = useRecording(), busy = useRef(false), stored = useRef<Data>(emptyData()), edits = useRef(0);
 
@@ -182,13 +185,23 @@ export function App() {
   const source = invented ?? data, minutes = source?.minutes, nights = source?.nights, samples = source?.samples;
   // Ohne Tagebuch, damit ein Tipp darin nicht alle Tage neu rechnet.
   const measured = useMemo(() => (data && minutes && nights && samples ? { minutes, nights, samples, workouts, journal: {}, weights: {} } : null), [data, minutes, nights, samples, workouts]);
+  // `today` gehört dazu: Um Mitternacht beginnt ein neuer Tag.
+  const days = useMemo(() => (measured && today ? buildDays(measured, profile) : new Map<DayKey, Day>()), [measured, profile, today]);
+  const tracked = profile.habits, eaten = useMemo(() => (demo || !meals ? undefined : tagsOf(meals, days, tracked ?? FIRST)), [demo, meals, days, tracked]);
   const shown = useMemo<Data | null>(() => {
     if (!measured) return null;
     const own = Object.entries({ ...invented?.journal, ...notes }).filter((e): e is [string, string[]] => !!e[1]);
-    return { ...measured, journal: invented ? (Object.fromEntries(own) as Journal) : data?.journal ?? {}, weights: (invented ?? data)?.weights ?? {} };
-  }, [measured, invented, notes, data]);
-  // `today` gehört dazu: Um Mitternacht beginnt ein neuer Tag.
-  const days = useMemo(() => (measured && today ? buildDays(measured, profile) : new Map<DayKey, Day>()), [measured, profile, today]);
+    return { ...measured, journal: invented ? (Object.fromEntries(own) as Journal) : data?.journal ?? {}, meals: eaten, weights: (invented ?? data)?.weights ?? {} };
+  }, [measured, invented, notes, data, eaten]);
+  // Beim Öffnen, bei jeder Rückkehr und im Tagebuch. Ohne Kopplung passiert nichts, ohne Netz gilt die letzte Fassung.
+  const diaryOpen = path.startsWith("tagebuch");
+  useEffect(() => {
+    if (demo) return;
+    const get = () => { if (document.visibilityState === "visible") void fetchMeals().then(setMeals).catch((e) => write(`Essen aus Tagwaage nicht geladen: ${String(e)}`)); };
+    get();
+    document.addEventListener("visibilitychange", get);
+    return () => document.removeEventListener("visibilitychange", get);
+  }, [demo, write, diaryOpen]);
   // Kurz gewartet, weil nach einem Abruf mehreres nacheinander neu rechnet. Ohne Kopplung passiert nichts.
   useEffect(() => {
     // Ohne lesbaren Speicher sähe es aus, als wäre alles gelöscht.

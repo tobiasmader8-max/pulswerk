@@ -1,3 +1,4 @@
+import { journalOf } from "./meals";
 import { answerOf, behavior, yesOf } from "./behaviors";
 import { clock, num, span } from "./format";
 import { median, stressOf, type Day } from "./metrics";
@@ -93,4 +94,4 @@ export function influences(days: Map<DayKey, Day>, data: Data, until: DayKey): E
   return list.sort(order);
 }
 /** Messwerte und Tagebuch zusammen, das Deutlichste zuerst. */
-export const allEffects = (days: Map<DayKey, Day>, data: Data, until: DayKey) => [...influences(days, data, until), ...effects(days, data.journal, until)].sort(order);
+export const allEffects = (days: Map<DayKey, Day>, data: Data, until: DayKey) => [...influences(days, data, until), ...effects(days, journalOf(data), until)].sort(order);
