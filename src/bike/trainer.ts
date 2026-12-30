@@ -19,6 +19,8 @@ export function reason(e: unknown): string {
   if (/verboten|denied/i.test(text)) return "Bluetooth ist nicht erlaubt. Erlaube es in den iPhone-Einstellungen.";
   // Das iPhone hat die Kopplung noch, das Rad nicht mehr. Lösen kann sie nur, wer das iPhone bedient.
   if (/removed pairing|pairing information/i.test(text)) return "Das Rad hat die alte Kopplung vergessen, dein iPhone nicht. Öffne in den iPhone-Einstellungen Bluetooth, tippe beim Rad auf das i und dann auf „Dieses Gerät ignorieren“. Danach verbinde es hier neu.";
+  // Bluefy meldet jede Absage des iPhones nur als „2“. Das Rad ist dann da, die alte Kopplung oder eine volle Verbindungsliste steht im Weg.
+  if (e instanceof BikeError && e.stage === "verbinden" && /^\d+$/.test(e.detail)) return "Das iPhone lehnt die Verbindung zum Rad ab, meist wegen einer alten Kopplung. Öffne in den iPhone-Einstellungen Bluetooth, tippe beim KICKR auf das i und auf „Dieses Gerät ignorieren“. Zieh dann den Stecker vom Rad für 30 Sekunden, beende andere Rad-Apps und verbinde hier neu.";
   if (e instanceof BikeError && e.stage === "suche") return "Kein Rad gefunden. Tritt ein paar Sekunden, damit es aufwacht, und schließ andere Apps und Geräte, die damit verbunden sind.";
   if (e instanceof BikeError && e.stage === "daten") return "Das Rad ist da, schickt aber keine Leistung. Zieh kurz seinen Stecker und versuche es noch einmal.";
   return "Das Rad ließ sich nicht verbinden. Tritt ein paar Sekunden, damit es aufwacht, und schließ andere Apps und Geräte, die damit verbunden sind.";

@@ -62,3 +62,5 @@ describe("Beide Dienste", () => {
     expect(got.map((r) => r.watt)).toEqual([150]);
   });
 });
+
+it("erklärt die bloße Zahl aus Bluefy", () => expect(reason(new BikeError("verbinden", 2))).toContain("30 Sekunden"));

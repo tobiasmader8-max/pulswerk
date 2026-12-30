@@ -99,7 +99,12 @@ main { timeline-scope: --dock; }
 .dock, .dock-way { --way: calc(var(--big) - var(--small) + var(--more, 0px)); }
 .dock-way { height: var(--way); margin-bottom: calc(-1 * var(--way)); view-timeline: --dock block; view-timeline-inset: env(safe-area-inset-top) 0px; pointer-events: none; }
 .dock { position: relative; z-index: 20; }
-.rings-bar { position: absolute; inset: calc(-1 * env(safe-area-inset-top)) 0 auto; height: calc(2.5rem + env(safe-area-inset-top)); background: #2b373e; box-shadow: 0 0 0 100vmax #2b373e; clip-path: inset(0 -100vmax); opacity: 0; }
+/* Schwebende Glaskapsel. Der Filter sitzt auf dem Element, das eingeblendet wird, sonst setzte er währenddessen aus. */
+.rings { --shift: 2.0625rem; }
+@media (max-width: 359px) { .rings { --shift: 1.125rem; } }
+.rings-bar { position: absolute; inset: 0.25rem -0.25rem auto; height: 3.25rem; border-radius: 999px; opacity: 0; background: linear-gradient(rgb(255 255 255 / 0.17), rgb(255 255 255 / 0.07) 45%, rgb(255 255 255 / 0.1)), rgb(28 36 41 / 0.42); -webkit-backdrop-filter: blur(14px) saturate(1.7); backdrop-filter: blur(14px) saturate(1.7); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.38), inset 0 0 0 1px rgb(255 255 255 / 0.13), inset 0 -8px 14px -10px rgb(255 255 255 / 0.25), 0 8px 24px rgb(0 0 0 / 0.35); }
+.rings-bar::before { content: ""; position: absolute; inset: calc(-0.25rem - env(safe-area-inset-top)) -1rem 100%; background: linear-gradient(var(--color-ground) 40%, transparent); }
+.dock-text { position: absolute; top: 0.25rem; left: calc(50% - var(--shift) + var(--small) / 2 + 0.4375rem); display: flex; height: 3.25rem; flex-direction: column; justify-content: center; text-align: left; }
 .age-bar { position: absolute; inset: calc(-1 * env(safe-area-inset-top)) -1rem auto; height: calc(9rem + env(safe-area-inset-top)); background: linear-gradient(var(--color-ground) 72%, transparent); opacity: 0; }
 .dock-in { opacity: 0; }
 .dock-ring { transform-origin: 50% 0; }
@@ -119,8 +124,8 @@ main { timeline-scope: --dock; }
   .dock .dock-hit { animation-name: dock-hit; animation-timing-function: step-end; }
 }
 @keyframes dock-ring { to { transform: scale(calc(var(--small) / var(--big))); } }
-/* Kleiner Ring links neben der Zahl, zusammen etwa mittig in der schmalen Leiste. */
-@keyframes dock-chip { to { transform: translate(-1.125rem, 2px) scale(calc(var(--small) / var(--big))); } }
+/* Kleiner Ring links neben Zahl und Name, zusammen mittig in der Kapsel. */
+@keyframes dock-chip { to { transform: translate(calc(-1 * var(--shift)), 7px) scale(calc(var(--small) / var(--big))); } }
 @keyframes dock-name { 40% { opacity: 0; } to { opacity: 0; transform: translateY(calc(-1 * var(--way))); } }
 @keyframes dock-age { to { transform: translateY(calc(5.125rem - var(--big) / 2)) scale(0.5); } }
 @keyframes dock-label { to { transform: translateY(calc(3.625rem - var(--big) / 2)) scale(0.8); } }
@@ -149,9 +154,9 @@ main { timeline-scope: --dock; }
 /* Nur in der App ab iOS 26: Bedienelemente aus dem Glas des iPhones, Karten bleiben ruhig. Der Wert gilt nur dort, wo die App ihn freischaltet. */
 html.glass-ui .bar { background: none; }
 /* Die Ringe schweben als eigene Kapsel unter der Uhrzeit. Verschobenes Glas zeichnet iOS an der falschen Stelle, darum steht sie fest und blendet nur ein. */
-html.glass-ui .rings-bar { inset: 0 -0.25rem auto; height: 2.5rem; background: none; box-shadow: none; clip-path: none; }
-html.glass-ui .rings-bar > div { border-radius: 999px; }
-html.glass-ui .rings > button { top: 0.375rem; }
+html.glass-ui .rings-bar { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.glass-ui .rings-bar::before { content: none; }
+.rings-bar > div { border-radius: 999px; }
 /* Damit die Uhrzeit lesbar bleibt, wenn Inhalte dahinter durchlaufen. Im Browser ist der Bereich null hoch. */
 body::after { content: ""; position: fixed; inset: 0 0 auto; z-index: 15; height: calc(env(safe-area-inset-top) * 1.25); pointer-events: none; background: linear-gradient(#101518 40%, transparent); opacity: 0; animation: veil linear both; animation-timeline: scroll(root); animation-range: 0 5rem; }
 @keyframes veil { to { opacity: 0.92; } }
