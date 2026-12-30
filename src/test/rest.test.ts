@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Day, WorkoutStats } from "../lib/metrics";
 import type { Workout } from "../lib/model";
-import { readyText, restAfter, restHours } from "../lib/rest";
+import { readyText, restAfter, restHours, waitText } from "../lib/rest";
 
 const at = (day: number, hour: number) => new Date(2026, 11, day, hour).getTime() / 1000;
 const w = (o: Partial<Workout> = {}): Workout => ({ id: "a", sport: "run", start: at(10, 17), end: at(10, 18), pauses: [], hr: [], track: [], distance: null, ...o });
@@ -41,7 +41,7 @@ describe("Pause bis zur nächsten harten Einheit", () => {
     expect(restAfter(days(hard, easy))!.ready).toBe(alone.ready);
     const second = { w: w({ id: "b", start: at(11, 17), end: at(11, 18) }), s: s() };
     expect(restAfter(days(hard, second))!.ready).toBeGreaterThan(restAfter(days(second))!.ready);
-    expect(restAfter(days(hard, second), "a")!.ready).toBe(alone.ready);
-    expect([restAfter(new Map()), restAfter(days(hard), "fehlt")]).toEqual([null, null]);
+    expect(restAfter(new Map())).toBeNull();
+    expect([30, 3600, 3601, 14 * 3600 - 5].map((t) => waitText(at(10, 9) + t, at(10, 9)))).toEqual(["1 Minute", "1 Stunde", "2 Stunden", "14 Stunden"]);
   });
 });

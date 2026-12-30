@@ -1,5 +1,5 @@
-import { ChevronLeft, HeartPulse, MapPin, Pencil, Play, Plus } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { ChevronLeft, HeartPulse, Hourglass, MapPin, Pencil, Play, Plus, Zap } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { climb, legs, splits } from "../lib/geo";
 import { applyFilter, byWeek, itemsOf, NO_FILTER, slots, sportsOf, totals, type Filter, type Item, type Slot } from "../lib/activities";
 import { clock, dateShort, dayName, exact, hours, km, num, shortDay, span, speed, speedUnit, timer } from "../lib/format";
@@ -12,7 +12,7 @@ import { BarChart, LineChart, pulseScale, SignalChart, zoneSteps } from "../ui/c
 import { Confirm, Empty, primary, secondary, Section, SportIcon, Value } from "../ui/parts";
 import { TrackMap } from "../ui/map";
 import { RangeKey, Track, typical } from "../ui/sheet";
-import { readyText, restAfter } from "../lib/rest";
+import { readyText, restAfter, waitText } from "../lib/rest";
 import { FitImport } from "./fit";
 import { Zones } from "./strain";
 import { MuscleSection } from "./strength";
@@ -21,6 +21,25 @@ const SPANS: [Filter["span"], string][] = [[7, "7 Tage"], [30, "30 Tage"], [90, 
 const weekName = (week: DayKey, today: DayKey) => { const now = weekOf(today)[0]; return week === now ? "Diese Woche" : week === shiftDay(now, -7) ? "Letzte Woche" : `${dateShort(week)} bis ${dateShort(shiftDay(week, 6))}`; };
 const monthName = (key: string) => new Date(dayStart(`${key}-01`) * 1000).toLocaleDateString("de-DE", { month: "long", year: "numeric" });
 const chip = (on: boolean) => `inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium whitespace-nowrap ${on ? "bg-ink text-ground" : "bg-panel text-ink"}`;
+
+/** Läuft mit der Uhr mit und rechnet nach jedem Abruf neu, aus allen Einheiten der letzten Tage. */
+function RestBanner({ days }: { days: Map<DayKey, Day> }) {
+  const rest = useMemo(() => restAfter(days), [days]), [now, setNow] = useState(() => Date.now() / 1000);
+  useEffect(() => {
+    const tick = () => setNow(Date.now() / 1000), t = setInterval(tick, 30_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", tick); };
+  }, []);
+  if (!rest) return null;
+  const open = rest.ready > now;
+  return (
+    <section className="mt-4 flex items-center gap-3 rounded-2xl bg-panel px-4 py-3" aria-label="Nächste harte Einheit">
+      {open ? <Hourglass className="size-5 shrink-0 text-warm" aria-hidden /> : <Zap className="size-5 shrink-0 text-gut" aria-hidden />}
+      <div className="min-w-0"><p className="font-medium">{open ? `Harte Einheit in ${waitText(rest.ready, now)}` : "Harte Einheit wieder möglich"}</p>
+        <p className="text-sm text-soft">{open ? `Am besten ${readyText(rest.ready, now)}, bis dahin locker` : "Deine letzten Trainings sind verkraftet"}</p></div>
+    </section>
+  );
+}
 
 export function Activities({ days, go, recording, today, filter, setFilter }: { days: Map<DayKey, Day>; go: (to: string) => void; recording: boolean; today: DayKey; filter: Filter; setFilter: (f: Filter) => void }) {
   const [count, setCount] = useState(30), all = useMemo(() => itemsOf(days), [days]);
@@ -31,6 +50,7 @@ export function Activities({ days, go, recording, today, filter, setFilter }: { 
   return (
     <>
       <div className="mt-4 flex items-center justify-between gap-3"><h1 className="text-2xl font-medium">Aktivitäten</h1><button type="button" className={`${secondary} min-h-11 text-xs`} onClick={() => go("nachtragen")}><Plus className="size-4" aria-hidden />Nachtragen</button></div>
+      <RestBanner days={days} />
       {recording && <button type="button" className={`${primary} mt-4 w-full`} onClick={() => go("aufnahme")}><Play className="size-5 fill-current" aria-hidden />Zur laufenden Aktivität</button>}
       {!all.length ? <div className="mt-6"><Empty>Hier erscheinen deine Aktivitäten mit Strecke, Puls und Belastung. Was der Strap selbst aufgezeichnet hat, kommt beim nächsten Abruf dazu.</Empty></div> : (
         <>
@@ -88,21 +108,6 @@ function Entry({ item: { workout: w, stats: s, day }, go }: { item: Item; go: (t
 
 const zoneName = (z: number) => (z ? `Zone ${z}` : "unter Zone 1");
 /** Aerob heißt Zone 1 bis 3, anaerob Zone 4 und 5, wie überall in der App. */
-/** Wie lange Pause nach dieser Einheit sinnvoll ist und wann es wieder hart sein darf. */
-function RestCard({ days, id }: { days: Map<DayKey, Day>; id: string }) {
-  const rest = useMemo(() => restAfter(days, id), [days, id]), now = Date.now() / 1000;
-  if (!rest) return null;
-  const open = rest.ready > now;
-  return (
-    <section className="mt-3 rounded-2xl bg-panel p-4">
-      <h2 className="text-sm caps">Nächste harte Einheit</h2>
-      <p className="mt-2 text-2xl leading-tight font-medium first-letter:uppercase">{!rest.hours ? "Jederzeit" : open ? readyText(rest.ready, now) : `${rest.hours} Stunden Pause`}</p>
-      <p className="mt-1 text-soft">{!rest.hours ? "Diese Einheit war leicht genug, dafür brauchst du keine Pause." : open ? `Das sind rund ${rest.hours} Stunden Pause. Locker bewegen kannst du dich vorher.` : "So viel war nach dieser Einheit sinnvoll. Die Zeit ist vorbei."}</p>
-      {rest.hours > 0 && <p className="mt-3 text-sm text-soft">Geschätzt aus Belastung, harten Zonen, Muskelarbeit und deiner Erholung am Morgen danach. Fühlst du dich noch müde, warte länger.</p>}
-    </section>
-  );
-}
-
 function Aerobic({ stats: s, profile, muscles }: { stats: WorkoutStats; profile: Profile; muscles: boolean }) {
   const easy = s.zones[1] + s.zones[2] + s.zones[3], hard = s.zones[4] + s.zones[5], share = hard / (easy + hard);
   if (!(easy + hard > 0) || s.hard === null) return null;
@@ -123,20 +128,20 @@ function Aerobic({ stats: s, profile, muscles }: { stats: WorkoutStats; profile:
 }
 
 /** Wie der Puls nach dem Ende fällt und wann er wieder unten ist. */
-function CooldownSection({ cooldown: c, end, earlier, profile }: { cooldown: Cooldown; end: number; earlier: number[]; profile: Profile }) {
-  const own = c.seconds ?? c.seen, to = end + Math.min(c.seen, Math.max(300, (c.seconds ?? c.seen) + 180)), points = c.points.filter(([t]) => t <= to), usual = typical(earlier), top = Math.max(own, usual?.[1] ?? 0, 300) * 1.15;
+function CooldownSection({ cooldown: c, earlier, profile }: { cooldown: Cooldown; earlier: number[]; profile: Profile }) {
+  const end = c.end, own = c.seconds ?? c.seen, to = end + Math.min(c.seen, Math.max(300, (c.seconds ?? c.seen) + 180)), points = c.points.filter(([t]) => t <= to), usual = typical(earlier), top = Math.max(own, usual?.[1] ?? 0, 300) * 1.15;
   return (
     <Section title="Pulserholung">
       <div className="rounded-2xl bg-panel p-4">
         <p className="figure text-5xl leading-none">{c.seconds === null && "> "}{timer(own)}<span className="ml-1.5 text-xl text-soft">min</span></p>
-        <p className="mt-2 text-soft">{c.seconds === null ? `So lange wurde gemessen, dein Puls war noch nicht dauerhaft unter ${num(c.target)}.` : `So lange hat es gedauert, bis dein Puls von ${c.from} auf unter ${num(c.target)} gefallen ist und dort blieb.`}</p>
+        <p className="mt-2 text-soft">{c.seconds === null ? `So lange wurde gemessen, dein Puls war noch nicht dauerhaft unter ${num(c.target)}.` : `So lange hat es gedauert, bis dein Puls von ${c.from} auf unter ${num(c.target)} gefallen ist und dort blieb.`}{c.pedal && ` Gezählt ab deinem letzten Tritt um ${clock(end)} Uhr.`}</p>
         <Track className="mt-4" share={own / top} range={usual && [usual[0] / top, usual[1] / top]} color="var(--color-sleep)" />
         <p className="mt-2 text-sm text-soft">{usual ? <RangeKey>Üblich bei dieser Sportart: {timer(Math.round(usual[0]))} bis {timer(Math.round(usual[1]))} min</RangeKey> : "Dein üblicher Bereich erscheint ab sieben Aktivitäten dieser Sportart."}</p>
         {(c.drop[0] !== null || c.drop[1] !== null) && <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4">{c.drop.map((d, i) => d !== null && <div key={i}><dt className="text-xs text-soft caps">Nach {i + 1} min</dt><dd className="figure mt-0.5 text-2xl">{d > 0 ? "−" : "+"}{Math.abs(d)}<span className="ml-1 text-sm text-soft">Schläge</span></dd></div>)}</dl>}
         {points.length > 2 && <div className="mt-4 border-t border-line pt-3"><SignalChart from={end} to={to} points={[[end, c.from], ...points]} scale={pulseScale([[end, c.from], ...points])} steps={zoneSteps(zoneBounds(profile))} color="var(--color-sleep)" label="Puls nach dem Ende der Aktivität" format={(v) => `${num(v)} bpm`} idle={c.seconds === null ? "Puls nach dem Ende" : "Puls nach dem Ende"}
-          edges={[{ time: end, text: "Ende" }, ...(c.seconds === null ? [] : [{ time: end + c.seconds, text: `nach ${timer(c.seconds)}` }])]} /></div>}
+          edges={[{ time: end, text: c.pedal ? "Letzter Tritt" : "Ende" }, ...(c.seconds === null ? [] : [{ time: end + c.seconds, text: `nach ${timer(c.seconds)}` }])]} /></div>}
       </div>
-      <p className="mt-2 text-sm text-soft">Als erholt gilt dein Puls, sobald er eine Minute lang unter {num(c.target)} bleibt. Das sind 30 % des Wegs von deinem Ruhepuls zu deinem Höchstpuls. Wird die Zeit über Wochen kürzer, spricht das für bessere Fitness.</p>
+      <p className="mt-2 text-sm text-soft">Als erholt gilt dein Puls, sobald er im Schnitt einer Minute unter {num(c.target)} liegt. Das sind 30 % des Wegs von deinem Ruhepuls zu deinem Höchstpuls. Wird die Zeit über Wochen kürzer, spricht das für bessere Fitness.</p>
     </Section>
   );
 }
@@ -164,7 +169,8 @@ export function Detail({ reading, item, days, profile, back, remove, change }: {
   const { workout: w, stats: s } = item, sport = sportOf(w.sport), added = w.id.startsWith("m-"), [editing, setEditing] = useState(false), [error, setError] = useState("");
   const attempt = (job: Promise<void>, text: string) => { setError(""); job.catch(() => setError(text)); };
   const curve = useMemo(() => pulseCurve(w, s.hr), [w, s]), pulseAt = (y: number | null, after: string) => ({ y, label: `nach ${after}${y === null ? "" : `, ${zoneName(zoneOf(y, zoneBounds(profile)))}`}` });
-  const track = useMemo(() => legs(w.track, w.fit?.pauses ?? w.pauses), [w]), up = w.fit ? w.fit.ascent : climb(w.track), parts = sport.speed === "pace" ? splits(w.track, w.fit?.pauses ?? w.pauses) : [];
+  // Auf der Rolle nennt der Radcomputer nur gespielte Höhenmeter.
+  const track = useMemo(() => legs(w.track, w.fit?.pauses ?? w.pauses), [w]), up = !sport.gps || w.track.length < 2 ? null : w.fit ? w.fit.ascent : climb(w.track), parts = sport.speed === "pace" ? splits(w.track, w.fit?.pauses ?? w.pauses) : [];
   const fastest = Math.min(...parts.filter((p) => p.meters === 1000).map((p) => p.seconds)), slowest = Math.max(...parts.map((p) => p.seconds / p.meters));
   /** Frühere Aktivitäten derselben Sportart. */
   const same = [...days.values()].flatMap((d) => d.workouts.filter((x) => x.workout.start < w.start && nameOf(x.workout) === nameOf(w) && x.stats.source !== null)).slice(-30);
@@ -197,7 +203,6 @@ export function Detail({ reading, item, days, profile, back, remove, change }: {
         {facts.map(([k, v, unit]) => <div key={k}><dt className="text-sm text-soft">{k}</dt><dd className="figure text-3xl leading-tight">{v}{unit && v !== "–" && <span className="ml-1 text-base font-normal text-soft">{unit}</span>}</dd></div>)}
       </dl>
       <Aerobic stats={s} profile={profile} muscles={w.sport === "strength" || w.sport === "climb"} />
-      <RestCard days={days} id={w.id} />
       <Section title="Pulsverlauf">
         {s.source === null ? <Empty>Für diese Zeit liegt kein Puls vor. Rufst du den Strap innerhalb von etwa 43 Stunden ab, wird er ergänzt.</Empty> : (
           <>
@@ -216,7 +221,7 @@ export function Detail({ reading, item, days, profile, back, remove, change }: {
         </Section>
       )}
       {(w.sport === "strength" || w.sport === "climb" || w.sets) && <MuscleSection key={w.id} workout={w} load={s.load} muscle={s.muscle} earlier={[...days.values()].flatMap((d) => d.workouts.map((x) => x.workout)).filter((x) => x.start < w.start)} change={change} />}
-      {s.cooldown && <CooldownSection cooldown={s.cooldown} end={w.end} earlier={same.flatMap((x) => x.stats.cooldown?.seconds ?? [])} profile={profile} />}
+      {s.cooldown && <CooldownSection cooldown={s.cooldown} earlier={same.flatMap((x) => x.stats.cooldown?.seconds ?? [])} profile={profile} />}
       <div className="mt-9">{reading}</div>
       {parts.length > 1 && (
         <Section title="Kilometer">

@@ -43,13 +43,13 @@ function awake(t: number) {
   const full = Math.ceil(t / 3600) * 3600, h = new Date(full * 1000).getHours(), key = dayKey(full);
   return h >= 7 && h < 22 ? full : dayStart(key, h >= 22 ? 1 : 0) + 7 * 3600;
 }
-/** Pause nach der jüngsten Einheit oder nach der mit `id`. Ist die Pause davor noch nicht vorbei, zählt die Hälfte des Rests dazu. */
-export function restAfter(days: Map<DayKey, Day>, id?: string): Rest | null {
-  const list = [...days.values()].flatMap((d) => d.workouts).sort((a, b) => a.workout.end - b.workout.end), at = id === undefined ? list.length - 1 : list.findIndex((x) => x.workout.id === id);
-  if (at < 0) return null;
-  const last = list[at].workout, scores = [...days.values()].flatMap((d) => (d.sleep && d.recovery?.score != null ? [{ end: d.sleep.night.end, score: d.recovery.score }] : []));
+/** Pause nach allen Einheiten der letzten Tage. Ist die Pause davor noch nicht vorbei, zählt die Hälfte des Rests dazu. */
+export function restAfter(days: Map<DayKey, Day>): Rest | null {
+  const list = [...days.values()].flatMap((d) => d.workouts).sort((a, b) => a.workout.end - b.workout.end), last = list.at(-1)?.workout;
+  if (!last) return null;
+  const scores = [...days.values()].flatMap((d) => (d.sleep && d.recovery?.score != null ? [{ end: d.sleep.night.end, score: d.recovery.score }] : []));
   let ready = 0;
-  for (const { workout: w, stats: s } of list.slice(0, at + 1)) {
+  for (const { workout: w, stats: s } of list) {
     if (w.end < last.end - WINDOW) continue;
     // Nur der erste Morgen danach. Spätere hängen schon an anderem.
     const night = scores.find((n) => n.end > w.end && n.end < w.end + 36 * 3600), hours = restHours(w, s, night?.score ?? null);
@@ -58,6 +58,11 @@ export function restAfter(days: Map<DayKey, Day>, id?: string): Rest | null {
   if (ready <= last.end) return { hours: 0, ready: last.end, end: last.end };
   ready = awake(ready);
   return { hours: Math.round((ready - last.end) / 3600), ready, end: last.end };
+}
+/** Zeit bis dahin, aufgerundet, damit es nie zu früh ist: „40 Minuten“, „14 Stunden“. */
+export function waitText(ready: number, now: number) {
+  const min = Math.ceil((ready - now) / 60), h = Math.ceil(min / 60);
+  return min < 60 ? `${min} ${min === 1 ? "Minute" : "Minuten"}` : `${h} ${h === 1 ? "Stunde" : "Stunden"}`;
 }
 /** „heute ab 18:00 Uhr“, „morgen ab 7:00 Uhr“, „Fr., 1. Januar ab 7:00 Uhr“. */
 export function readyText(ready: number, now: number) {

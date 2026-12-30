@@ -16,6 +16,18 @@ describe("Pulserholung", () => {
     const dip = falling(900).map(([t, v]): [number, number] => [t, t > END + 100 && t < END + 120 ? 85 : v]);
     expect(cooldown(workout(dip), new Minutes(), 50, 180)!.seconds).toBe(353);
   });
+  it("lässt sich von einem einzelnen Ausreißer nicht zurücksetzen", () => {
+    const spike = falling(900).map(([t, v]): [number, number] => [t, t === END + 380 ? 100 : v]);
+    expect(cooldown(workout(spike), new Minutes(), 50, 180)!.seconds).toBe(353);
+  });
+  it("zählt auf dem Rad ab dem letzten Tritt, auch wenn er nach dem Ende liegt", () => {
+    const ride = (stop: number): Workout["ride"] => Array.from({ length: 2400 }, (_, i) => [T + i, T + i <= stop ? 200 : 0, 8, T + i <= stop ? 85 : 0]);
+    const late = Array.from({ length: 1200 }, (_, s): [number, number] => [END + s, Math.round(Math.max(80, 160 - Math.max(0, s - 300) / 5))]);
+    expect(cooldown({ ...workout(late), ride: ride(END + 300) }, new Minutes(), 50, 180)).toMatchObject({ end: END + 300, pedal: true, from: 160, seconds: 353, drop: [12, 24] });
+    const early: Workout = { ...workout(falling(900)), ride: ride(END - 300) };
+    expect(cooldown(early, new Minutes(), 50, 180)!.seconds).toBe(653);
+    expect(cooldown({ ...workout(falling(600)), ride: [[T, null, 8, null]] }, new Minutes(), 50, 180)).toMatchObject({ end: END, pedal: false });
+  });
   it("macht mit Minutenwerten weiter und sagt, wenn die Messung nicht reicht", () => {
     expect(cooldown(workout(falling(180)), new Minutes(), 50, 180)).toMatchObject({ seconds: null, seen: 179 });
     const m = new Minutes();
