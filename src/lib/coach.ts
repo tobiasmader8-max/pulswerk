@@ -2,6 +2,7 @@ import { adviceFor, dayOver } from "./rest";
 import { weightTrend } from "./weight";
 import { useSyncExternalStore } from "react";
 import { weekAge } from "./age";
+import { fallText } from "./cooldown";
 import { clock, hours, num } from "./format";
 import { behavior, yesOf } from "./behaviors";
 import { effects, influences } from "./habits";
@@ -45,14 +46,14 @@ export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
     `Die letzten ${DAYS} Tage. Erholung in %, HRV in ms, Ruhepuls und Puls in bpm, Schlaf in h:min, Belastung von 0 bis 21, "-" heißt nicht gemessen.`,
     "Tag | Erholung | HRV | Ruhepuls | Schlaf von-bis | geschlafen/Bedarf | Tief | REM | Schlafwert | Belastung | Schritte | Aktivitäten | Tagebuch",
     ...list.map((d) => { const s = d.sleep, tags = data.journal[d.key]; return [d.key, v(d.recovery?.score), v(s?.hrv, 1), v(s?.rhr, 1), s ? `${clock(s.night.start)}-${clock(s.night.end)}` : "-", s ? `${hours(s.asleep)}/${hours(d.need)}` : "-", s ? hours(s.night.minutes.tief) : "-", s && s.night.minutes.rem !== null ? hours(s.night.minutes.rem) : "-", v(d.sleepScore), v(d.strain, 1), v(d.steps),
-      [...d.workouts].sort((a, b) => (b.stats.strain ?? 0) - (a.stats.strain ?? 0)).slice(0, 4).map(({ workout: w, stats: x }) => `${nameOf(w)} ${Math.round(x.active / 60)} min${w.distance ? ` ${num(w.distance / 1000, 1)} km` : ""}${x.ride?.average != null ? ` ${x.ride.average} Watt` : ""} Belastung ${v(x.strain, 1)} Puls ${v(x.average)}/${v(x.peak)}${x.cooldown?.seconds ? ` erholt nach ${Math.round(x.cooldown.seconds / 60)} min` : ""}`).join("; ") || "-", tags ? yesOf(tags).map((t) => behavior(t).name).join(", ") || "nichts davon" : "nicht ausgefüllt"].join(" | "); }),
+      [...d.workouts].sort((a, b) => (b.stats.strain ?? 0) - (a.stats.strain ?? 0)).slice(0, 4).map(({ workout: w, stats: x }) => `${nameOf(w)} ${Math.round(x.active / 60)} min${w.distance ? ` ${num(w.distance / 1000, 1)} km` : ""}${x.ride?.average != null ? ` ${x.ride.average} Watt` : ""} Belastung ${v(x.strain, 1)} Puls ${v(x.average)}/${v(x.peak)}${x.cooldown ? ` Pulserholung ${fallText(x.cooldown.drop[0]!)} in 1 min` : ""}`).join("; ") || "-", tags ? yesOf(tags).map((t) => behavior(t).name).join(", ") || "nichts davon" : "nicht ausgefüllt"].join(" | "); }),
   ].join("\n");
 }
 
 /** So kommt die Antwort gegliedert an. `blocksOf` liest genau diese Zeilen. */
 const SHAPE = `
 
-Aufbau jeder Antwort, Zeile für Zeile:
+Aufbau einer Auswertung, Zeile für Zeile:
 1. Ein Satz mit höchstens 14 Wörtern: das Ergebnis.
 2. Höchstens eine Zeile "Werte:" mit zwei oder drei Zahlen, die es tragen, in der Form "Werte: HRV = 62 ms (üblich 58) | Ruhepuls = 48 bpm (üblich 50)". Ohne passende Zahlen entfällt sie.
 3. Ein bis drei Abschnitte. Jeder beginnt mit "## " und einer Überschrift aus ein bis drei Wörtern, etwa "## Warum" oder "## Heute". Darunter ein bis drei Punkte, jeder in der Form "- **Stichwort:** ein kurzer Satz mit höchstens 16 Wörtern".
@@ -74,6 +75,18 @@ Erholung, Belastung, Schlafbedarf und Körperalter sind Schätzungen dieser App,
 <messwerte>
 ${facts}
 </messwerte>`;
+/** Im Gespräch geht die Aussage der Person vor, nicht die Auswertung. Der Aufbau oben gilt dann nur, wenn sie eine verlangt. */
+const TALK = `
+
+Im Gespräch gilt vor allem anderen: Antworte auf genau das, was die Person zuletzt geschrieben hat.
+- Erzählt sie etwas, etwa "bin krank", "war gestern spät im Bett" oder "die Beine sind schwer", dann nimm es als wahr, auch gegen die Messwerte. Sag im ersten Satz, was das für sie ändert, und korrigiere deine frühere Einschätzung, wenn sie nicht mehr passt.
+- Stellt sie eine Frage, beantworte im ersten Satz diese Frage, auch wenn sie nichts mit der offenen Seite zu tun hat. Widerspricht sie dir, geh auf den Einwand ein, statt deine Aussage zu wiederholen.
+- Antwortet sie auf deine Frage, knüpf daran an.
+- Schreib wie im Gespräch: zwei bis fünf kurze Sätze ohne "Werte:" und ohne Überschriften. Liste und Abschnitte nur, wenn sie einen Plan, einen Vergleich oder eine Auswertung will.
+- Wiederhole keine Zahlen und Ratschläge, die schon gefallen sind. Nenne Messwerte nur, wenn sie zu ihrer Aussage gehören.
+- Die Nachrichten sind oft diktiert und haben Tippfehler. Lies sie nach dem Sinn. Ist er wirklich unklar, frag kurz nach.`;
+/** Steht direkt bei der Nachricht, denn dort hält sich das Modell am ehesten daran. */
+const REPLY = "Antworte direkt auf diese Nachricht, im Gesprächston. Keine neue Auswertung, außer sie wird darin verlangt.";
 /** Nur im Gespräch: Vorschläge zum Antippen. Die JSON-Antworten kämen damit durcheinander. */
 const NEXT = `
 
@@ -166,12 +179,12 @@ export async function ask(question: string, facts: () => string, opening = false
   show(true);
   stop = () => control.abort();
   try {
-    if (!prompt || Date.now() - built > FRESH) { prompt = system(facts()) + SHAPE + NEXT; built = Date.now(); }
-    const asked: Message[] = [...history, { role: "user", content: `${question}\n\n(Gesendet um ${clock(Date.now() / 1000)} Uhr)` }];
+    if (!prompt || Date.now() - built > FRESH) { prompt = system(facts()) + SHAPE + TALK + NEXT; built = Date.now(); }
+    const asked: Message[] = [...history, { role: "user", content: question }], stamp = `(Gesendet um ${clock(Date.now() / 1000)} Uhr.${opening ? "" : ` ${REPLY}`})`, sent = [...asked.slice(-MEMORY - 1, -1), { role: "user" as const, content: `${question}\n\n${stamp}` }];
     const send = async (again: boolean): Promise<Response> => {
       // Der Schlüssel gehört der Person am Gerät und geht nur an Groq. Darum ist der Aufruf aus dem Browser hier vertretbar.
       const r = await fetch(URL, { method: "POST", signal, headers: { Authorization: `Bearer ${loadCoachKey()}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ model: MODEL, stream: true, max_completion_tokens: ANSWER, reasoning_effort: "medium", include_reasoning: false, messages: [{ role: "system", content: prompt }, ...asked.slice(-MEMORY - 1)] }) });
+        body: JSON.stringify({ model: MODEL, stream: true, max_completion_tokens: ANSWER, reasoning_effort: "medium", include_reasoning: false, messages: [{ role: "system", content: prompt }, ...sent] }) });
       if (r.ok) return r;
       const message = ((await r.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message ?? "", wait = waitOf(message);
       if (r.status !== 429 || !again || !wait || wait > 65) throw new Failure(r.status, message);

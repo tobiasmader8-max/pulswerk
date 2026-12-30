@@ -1,19 +1,17 @@
-import { Activity, ArrowUp, ChevronRight, Lightbulb, Moon, type LucideIcon } from "lucide-react";
+import { ArrowUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { briefing, type Step } from "../lib/briefing";
+import { briefing } from "../lib/briefing";
 import { ask, describe, loadCoachKey, newChat, saveCoachKey, useCoach, validCoachKey } from "../lib/coach";
 import type { Day } from "../lib/metrics";
 import { IN_APP } from "../platform";
-import { dayOver } from "../lib/rest";
 import { forgetReadings } from "../lib/readings";
 import type { Data, DayKey, Profile } from "../lib/model";
-import { Arrow, Empty, primary, quiet, Section, Value } from "../ui/parts";
+import { primary, quiet, Section } from "../ui/parts";
 import { Composer, Turns } from "./chat";
 import { Back } from "./activities";
 
-const STEP: Record<Step["id"], [LucideIcon, string]> = { training: [Activity, "var(--color-strain)"], schlaf: [Moon, "var(--color-sleep)"], hebel: [Lightbulb, "var(--color-gut)"] };
 
-export function CoachView({ days, data, profile, today, demo, back, go, start }: { /** Gleich mit dem Einrichten beginnen. */ start: boolean; go: (to: string) => void; days: Map<DayKey, Day>; data: Data; profile: Profile; today: DayKey; demo: boolean; back: () => void }) {
+export function CoachView({ days, data, profile, today, demo, back, start }: { /** Gleich mit dem Einrichten beginnen. */ start: boolean; days: Map<DayKey, Day>; data: Data; profile: Profile; today: DayKey; demo: boolean; back: () => void }) {
   const [key, setKey] = useState(loadCoachKey), [setup, setSetup] = useState(start), { turns, busy } = useCoach(), end = useRef<HTMLDivElement>(null), follow = useRef(true);
   const length = turns.at(-1)?.text.length ?? 0;
   // Mitrollen nur, wer ohnehin ganz unten ist. Wer oben schon liest, bleibt dort.
@@ -40,16 +38,10 @@ export function CoachView({ days, data, profile, today, demo, back, go, start }:
         </>
       ) : (
         <>
-          <Section title={dayOver(Date.now() / 1000) ? "Dein Abend" : "Dein Plan für heute"}>
-            {plan.steps.length ? <ul className="divide-y divide-line rounded-2xl bg-panel px-4">{plan.steps.map((s) => { const [Icon, color] = STEP[s.id]; return <li key={s.id}><button type="button" className="flex w-full items-start gap-3 py-4 text-left active:opacity-80" onClick={() => go(s.to)}><Icon className="mt-0.5 size-6 shrink-0" style={{ color }} aria-hidden /><span className="min-w-0 flex-1"><span className="block text-lg leading-snug font-medium">{s.title}</span><span className="mt-1 block text-pretty text-soft">{s.text}</span></span><ChevronRight className="mt-1 size-5 shrink-0 text-soft" aria-hidden /></button></li>; })}</ul>
-              : <Empty>Dein Plan erscheint, sobald die ersten Werte vom Strap da sind.</Empty>}
-          </Section>
-          {plan.shifts.length > 0 && <Section title="Diese Woche"><p className="mb-3 text-sm text-soft">Schnitt der letzten 7 Tage, daneben die 4 Wochen davor.</p>
-            <ul className="divide-y divide-line rounded-2xl bg-panel px-4">{plan.shifts.map((s) => <li key={s.id}><button type="button" className="flex min-h-14 w-full flex-wrap items-center gap-x-3 py-2 text-left active:opacity-80" onClick={() => go(s.to)}><span className="flex-1">{s.name}</span><Arrow value={s.now} usual={s.usual} good={s.good} least={s.least} /><span className="figure text-xl"><Value text={s.format(s.now)} /></span><span className="min-w-20 text-right text-sm text-soft tabular-nums">{s.format(s.usual)}</span></button></li>)}</ul></Section>}
           <Section title="Frag den Coach">
             <Asks list={plan.questions} />
             {composer || <button type="button" className={`${primary} mt-4 w-full`} onClick={() => setSetup(true)}>Fragen einschalten</button>}
-            {!key && <p className="mt-3 text-sm text-soft">Für Antworten braucht der Coach eine KI. Plan und Trends oben rechnet Pulswerk selbst, dafür verlässt nichts dein Gerät.</p>}
+            {!key && <p className="mt-3 text-sm text-soft">Für Antworten braucht der Coach eine KI. Deinen Tagesausblick rechnet Pulswerk auch ohne sie, dafür verlässt nichts dein Gerät.</p>}
           </Section>
         </>
       )}

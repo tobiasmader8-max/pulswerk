@@ -36,6 +36,7 @@ import { NoticeOffer } from "./views/app-settings";
 import { AgeView } from "./views/age";
 import { AgeTrend } from "./views/agetrend";
 import { CoachView } from "./views/coach";
+import { OutlookView } from "./views/outlook";
 import { CoachSheet } from "./views/chat";
 import { Health, PlanView, StressView } from "./views/health";
 import { groupOf, MARKS, MarkView, type MarkId } from "./views/marks";
@@ -60,9 +61,9 @@ const TABS: [string, string, LucideIcon, string][] = [["", "Übersicht", House, 
 /** Seiten hinter den drei Ringen. Links oben geht es zurück zur Übersicht. */
 const DETAILS = ["schlaf", "erholung", "belastung", "gesundheit", "profil"];
 const DAY_VIEWS = ["", "schlaf", "erholung", "belastung", "gesundheit", "stress", "wert", "alter"];
-const VIEWS = [...DAY_VIEWS, "profil", "gewicht", "tagebuch", "einfluss", "plan", "schlafplaner", "coach", "nachtragen", "aktivitaeten", "training", "mehr"];
+const VIEWS = [...DAY_VIEWS, "profil", "gewicht", "tagebuch", "einfluss", "plan", "schlafplaner", "ausblick", "coach", "nachtragen", "aktivitaeten", "training", "mehr"];
 /** Zu welchem Bereich der unteren Leiste eine Ansicht gehört. */
-const HOME_OF: Record<string, string> = { schlaf: "", erholung: "", belastung: "", stress: "", tagebuch: "", plan: "", schlafplaner: "", coach: "", einfluss: "", bereit: "", wert: "", gesundheit: "", profil: "", gewicht: "alter", nachtragen: "aktivitaeten", training: "aktivitaeten" };
+const HOME_OF: Record<string, string> = { schlaf: "", erholung: "", belastung: "", stress: "", tagebuch: "", plan: "", schlafplaner: "", ausblick: "", coach: "", einfluss: "", bereit: "", wert: "", gesundheit: "", profil: "", gewicht: "alter", nachtragen: "aktivitaeten", training: "aktivitaeten" };
 const DEMO = "pulswerk.beispiel";
 const HINT = "pulswerk.gesten";
 /** Eine geteilte Datei, die noch auf ihre Aktivität wartet. */
@@ -312,7 +313,7 @@ export function App() {
             <div className="mt-3 flex flex-wrap gap-2"><button type="button" className={primary} onClick={() => { recorder.continue(draft); setDraft(null); go("aufnahme"); }}>Fortsetzen</button><button type="button" className={secondary} onClick={() => { setDraft(null); void keep(toWorkout(draft, draft.pausedSince ?? draft.saved)); }}>Speichern</button><Confirm className={secondary} label="Verwerfen" question="Diese Aktivität endgültig verwerfen?" yes="Verwerfen" run={() => { setDraft(null); void clearDraft(); }} /></div>
           </div>
         )}
-        {[...DAY_VIEWS, "tagebuch", "plan", "schlafplaner", "coach", "einfluss"].includes(name) && empty && <Welcome demo={() => setDemo(true)} />}
+        {[...DAY_VIEWS, "tagebuch", "plan", "schlafplaner", "ausblick", "coach", "einfluss"].includes(name) && empty && <Welcome demo={() => setDemo(true)} />}
         {dayView && (
           <>
             {name === "" && <Home day={current} days={days} data={shown!} profile={profile} today={current.key === today} demo={demo} hidden={app.hidden} recording={!!rec} go={go} board={<Board day={current} days={days} data={shown!} profile={profile} today={current.key === today} chosen={app.board} change={(board) => changeApp({ ...app, board })} go={go} />} />}
@@ -332,7 +333,8 @@ export function App() {
         {name === "einfluss" && !empty && shown && <InfluenceView days={days} data={shown} until={today} back={back("erholung")} go={go} />}
         {name === "plan" && !empty && current && <PlanView day={current.key} days={days} profile={profile} setProfile={changeProfile} back={back("")} />}
         {name === "schlafplaner" && !empty && <PlannerView days={days} today={today} profile={profile} setProfile={changeProfile} back={back("")} />}
-        {name === "coach" && !empty && shown && <CoachView key={String(demo)} days={days} data={shown} profile={profile} today={today} demo={demo} back={back("")} go={go} start={id === "einrichten"} />}
+        {name === "ausblick" && !empty && shown && days.get(today) && <OutlookView key={String(demo)} day={days.get(today)!} days={days} data={shown} profile={profile} demo={demo} back={back("")} go={go} />}
+        {name === "coach" && !empty && shown && <CoachView key={String(demo)} days={days} data={shown} profile={profile} today={today} demo={demo} back={back("")} start={id === "einrichten"} />}
         {name === "nachtragen" && <AddPast back={back("")} recent={recentSports(days, 1)} save={async (w) => { await store(w); setDay(dayKey(w.start)); replace(`training/${w.id}`); }} />}
         {name === "aktivitaeten" && <Activities stand={demo ? null : stand} waiting={ride && !home ? { ride, create: async () => { const w = workoutFromFit(ride); await store(w); setRide(null); feel("erfolg"); setDay(dayKey(w.start)); go(`training/${w.id}`); }, drop: () => setRide(null) } : null} days={days} go={go} recording={!!rec} today={today} filter={filter} setFilter={setFilter} />}
         {name === "training" && shown && (item ? <Detail key={id} minutes={shown.minutes} reading={<WorkoutReading item={item} days={days} data={shown} profile={profile} demo={demo} go={go} />} item={item} days={days} profile={profile} change={id.startsWith("demo-") ? undefined : store} remove={id.startsWith("demo-") ? undefined : async () => { await deleteWorkout(id); back("aktivitaeten")(); await reload(); }} /> : <Missing title="Aktivität nicht gefunden" text="Diese Aktivität gibt es nicht mehr." to="aktivitaeten" label="Zu den Aktivitäten" back={back("aktivitaeten")} />)}

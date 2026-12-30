@@ -23,6 +23,8 @@ function Answer({ text }: { text: string }) {
   const blocks = blocksOf(text), parts: { head: string | null; rest: Block[] }[] = [];
   blocks.forEach((b, i) => { if (i === 0 && "text" in b) return; if ("facts" in b || "head" in b || !parts.length || parts.at(-1)!.rest.some((x) => "facts" in x)) parts.push({ head: "head" in b ? b.head : null, rest: "head" in b ? [] : [b] }); else if ("text" in b && parts.at(-1)!.head !== null && i === blocks.length - 1) parts.push({ head: null, rest: [b] }); else parts.at(-1)!.rest.push(b); });
   const first = blocks[0];
+  // Im Gespräch kommen nur Sätze. Dann hebt sich keiner davon als Ergebnis ab.
+  if (blocks.length && blocks.every((b) => "text" in b)) return <>{blocks.map((b, i) => "text" in b && <p key={i} className="text-lg leading-snug text-pretty"><Rich text={b.text} /></p>)}</>;
   return (
     <>
       {first && "text" in first && <p className="text-xl leading-snug font-semibold text-pretty"><Rich text={first.text} /></p>}
@@ -52,9 +54,9 @@ export function Composer({ busy, send }: { busy: boolean; send: (question: strin
   const [text, setText] = useState(""), done = () => { if (busy || !text.trim()) return; send(text); setText(""); };
   return (
     <form className="mt-4 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); done(); }}>
-      <textarea rows={Math.min(5, text.split("\n").length)} value={text} aria-label="Deine Frage" placeholder="Eigene Frage" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); done(); } }} className="min-h-14 min-w-0 flex-1 resize-none rounded-2xl border border-field bg-ground px-4 py-3.5 text-base" />
+      <textarea rows={Math.min(5, text.split("\n").length)} value={text} aria-label="Deine Nachricht" placeholder="Schreib etwas" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); done(); } }} className="min-h-14 min-w-0 flex-1 resize-none rounded-2xl border border-field bg-ground px-4 py-3.5 text-base" />
       {busy ? <button type="button" className="grid size-14 shrink-0 place-items-center rounded-2xl bg-raised" aria-label="Antwort abbrechen" onClick={stopCoach}><Square className="size-5 fill-current" /></button>
-        : <button type="submit" className="grid size-14 shrink-0 place-items-center rounded-2xl bg-ink text-ground" aria-label="Frage senden" disabled={!text.trim()}><ArrowUp className="size-6" strokeWidth={2.5} /></button>}
+        : <button type="submit" className="grid size-14 shrink-0 place-items-center rounded-2xl bg-ink text-ground" aria-label="Nachricht senden" disabled={!text.trim()}><ArrowUp className="size-6" strokeWidth={2.5} /></button>}
     </form>
   );
 }
@@ -63,7 +65,7 @@ export function Composer({ busy, send }: { busy: boolean; send: (question: strin
 export function CoachSheet({ path, day, days, data, profile, today, demo, go, close }: { path: string; day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: DayKey; demo: boolean; go: (to: string) => void; close: () => void }) {
   const { busy, turns } = useCoach(), on = loadCoachKey() !== "", end = useRef<HTMLDivElement>(null), focus = useMemo(() => focusOf(path, day, days, data, profile, today), [path, day, days, data, profile, today]);
   // Die Seite steht hinten, damit der lange vordere Teil bei jeder Frage gleich bleibt und Groq ihn nur einmal zählt.
-  const facts = () => `${demo ? "Achtung: Das sind erfundene Beispieldaten.\n" : ""}${describe(days, data, profile, today)}\n\nGerade offen ist die Seite „${focus.title}“. Fragen ohne weitere Angabe beziehen sich darauf.\n${focus.facts}`;
+  const facts = () => `${demo ? "Achtung: Das sind erfundene Beispieldaten.\n" : ""}${describe(days, data, profile, today)}\n\nGerade offen ist die Seite „${focus.title}“. Sie ist nur gemeint, wenn eine Frage offen lässt, worum es geht.\n${focus.facts}`;
   const start = () => openChat(`${demo ? "beispiel " : ""}${focus.id}`, facts), first = useRef(start);
   useEffect(() => { if (on) first.current(); }, [on]);
   useEffect(() => { if (turns.length > 1) end.current?.scrollIntoView({ block: "end" }); }, [turns.length, busy]);

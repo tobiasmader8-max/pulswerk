@@ -1,10 +1,11 @@
 import { ArrowRight, Check, ChartNoAxesColumn, ChevronRight, HeartPulse, Moon, Sparkles } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { describe, loadCoachKey } from "../lib/coach";
-import { fine, hours, num, span, timer } from "../lib/format";
+import { fallText } from "../lib/cooldown";
+import { fine, hours, num, span } from "../lib/format";
 import { bandOf, type Day } from "../lib/metrics";
 import { dayKey, type Data, type DayKey, type Profile } from "../lib/model";
-import { describeWorkout, fits, nightId, nightOf, nightOver, SETTLE, tick, useReadings, workoutId, workoutOf, worthwhile, write, type Kind, type Point } from "../lib/readings";
+import { describeWorkout, fits, nightId, nightOf, nightOver, SETTLE, tick, useReadings, workoutId, workoutOf, worthwhile, write, type Kind, type Point, type Reading } from "../lib/readings";
 import { dayOver } from "../lib/rest";
 import { nameOf } from "../lib/sports";
 import { BAND_COLOR, secondary, SportIcon } from "../ui/parts";
@@ -18,15 +19,24 @@ type Source = { days: Map<DayKey, Day>; data: Data; profile: Profile; demo: bool
 const tickId = (kind: Kind, id: string) => (loadCoachKey() ? id : `hinweis-${kind}`);
 
 /** Links das Stichwort, rechts der kurze Satz dazu. */
-const Points = ({ list, arrow = false }: { list: Point[]; arrow?: boolean }) => <ul className="mt-2 space-y-2">{list.map((p) => <li key={p.stichwort + p.text} className="flex gap-2.5">{arrow ? <ArrowRight className="mt-1 size-4 shrink-0" aria-hidden /> : <span className="mt-2.5 ml-1.5 mr-1 size-1.5 shrink-0 rounded-full bg-field" aria-hidden />}<span className="min-w-0"><b className="block leading-snug font-medium">{p.stichwort}</b><span className="block leading-snug text-pretty text-soft">{p.text}</span></span></li>)}</ul>;
+export const Points = ({ list, arrow = false }: { list: Point[]; arrow?: boolean }) => <ul className="mt-2 space-y-2">{list.map((p) => <li key={p.stichwort + p.text} className="flex gap-2.5">{arrow ? <ArrowRight className="mt-1 size-4 shrink-0" aria-hidden /> : <span className="mt-2.5 ml-1.5 mr-1 size-1.5 shrink-0 rounded-full bg-field" aria-hidden />}<span className="min-w-0"><b className="block leading-snug font-medium">{p.stichwort}</b><span className="block leading-snug text-pretty text-soft">{p.text}</span></span></li>)}</ul>;
 
-/** `auto`: entsteht von selbst, sonst auf Tipp. `check`: lässt sich abhaken und ist dann weg. */
-function Card({ kind, id, of, title, parts, facts, auto, check, go }: { kind: Kind; id: string; of: string; title: string; parts: [Part, Part]; facts: () => string; auto: boolean; check: boolean; go: (to: string) => void }) {
+export type Shown = { on: boolean; running: boolean; error?: string; reading: Reading | null; start: () => void };
+/** Der Text der KI zu einer Nacht oder Aktivität. `auto`: entsteht von selbst, sobald ihn eine Ansicht braucht. */
+function useReading(kind: Kind, id: string, of: string, facts: () => string, auto: boolean): Shown {
   const { stored, busy, errors } = useReadings(), on = loadCoachKey() !== "";
   const running = busy.includes(id), error = errors[id], reading = fits(stored[id], of) ? stored[id].reading : null, start = () => write(kind, id, of, facts);
   const needed = auto && on && !reading && !running && !error;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- nur der Wechsel zu „jetzt nötig“ zählt
   useEffect(() => { if (needed) start(); }, [needed]);
+  return { on, running, error, reading, start };
+}
+export const useNight = (day: Day, source: Source, ready: boolean) => useReading("nacht", nightId(day), nightOf(day), () => factsOf(source), ready && !source.demo);
+export const useWorkout = (item: Item, source: Source, ready: boolean) => useReading("training", workoutId(item), workoutOf(item), () => `${factsOf(source)}\n\n${describeWorkout(item, source.days)}`, ready && !source.demo);
+
+/** `auto`: entsteht von selbst, sonst auf Tipp. `check`: lässt sich abhaken und ist dann weg. */
+function Card({ kind, id, of, title, parts, facts, auto, check, go }: { kind: Kind; id: string; of: string; title: string; parts: [Part, Part]; facts: () => string; auto: boolean; check: boolean; go: (to: string) => void }) {
+  const { on, running, error, reading, start } = useReading(kind, id, of, facts, auto);
   return (
     <section className="rounded-2xl bg-panel p-4" aria-busy={running}>
       <div className="flex items-start justify-between gap-3">
@@ -81,6 +91,6 @@ export function WorkoutReading({ item, check = false, go, ...source }: Source & 
   const { workout: w, stats: s } = item;
   return <Card key={w.id} kind="training" id={workoutId(item)} of={workoutOf(item)} title={check ? `Einblick: ${nameOf(w)}` : "Einblick"} facts={() => `${factsOf(source)}\n\n${describeWorkout(item, source.days)}`} auto={check && !source.demo} check={check} go={go} parts={[
     { icon: <SportIcon sport={w.sport} className="size-4" />, name: "Diese Einheit", color: "var(--color-strain)", values: [span(s.active / 60), s.strain !== null && `Belastung ${num(s.strain, 1)}`] },
-    { icon: <ChartNoAxesColumn className="size-4" aria-hidden />, name: "Im Vergleich", color: "var(--color-gut)", values: [s.average !== null && `Ø ${s.average} bpm`, !!s.cooldown?.seconds && `erholt nach ${timer(s.cooldown.seconds)}`] },
+    { icon: <ChartNoAxesColumn className="size-4" aria-hidden />, name: "Im Vergleich", color: "var(--color-gut)", values: [s.average !== null && `Ø ${s.average} bpm`, s.cooldown && `Erholung ${fallText(s.cooldown.drop[0]!)}`] },
   ]} />;
 }

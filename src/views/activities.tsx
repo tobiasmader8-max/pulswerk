@@ -2,9 +2,9 @@ import { ChevronLeft, HeartPulse, Hourglass, MapPin, Pencil, Play, Plus, Zap } f
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { climb, legs, splits } from "../lib/geo";
 import { applyFilter, byWeek, itemsOf, NO_FILTER, slots, sportsOf, totals, type Filter, type Item, type Slot } from "../lib/activities";
-import { clock, dateShort, dayName, exact, hours, km, num, shortDay, lasting, span, speed, speedUnit, timer } from "../lib/format";
+import { clock, dateShort, dayName, exact, hours, km, num, shortDay, span, speed, speedUnit, timer } from "../lib/format";
 import { removeFit, type FitRide } from "../lib/fit";
-import type { Cooldown } from "../lib/cooldown";
+import { fallText, type Cooldown } from "../lib/cooldown";
 import { pulseCurve, weekOf, zoneBounds, zoneOf, zoneRange, type Day, type WorkoutStats } from "../lib/metrics";
 import { dayKey, dayStart, shiftDay, type DayKey, type Minutes, type Profile, type Workout } from "../lib/model";
 import { feel } from "../lib/haptics";
@@ -119,7 +119,7 @@ function Entry({ item: { workout: w, stats: s, day }, go }: { item: Item; go: (t
           <span className="min-w-0 flex-1"><span className="block truncate text-sm caps">{nameOf(w)}</span><span className="mt-0.5 flex items-center gap-1.5 text-sm text-soft">{dayName(day)}, {clock(w.start)}{w.track.length > 1 && <MapPin className="size-3.5 shrink-0" aria-label="mit Karte" />}</span></span>
           <span className="shrink-0 text-right"><span className="figure block text-xl leading-tight"><Value text={span(s.active / 60)} /></span><span className="block text-sm text-soft tabular-nums">{w.distance ? `${km(w.distance)} km` : s.average === null ? "ohne Puls" : `Ø ${num(s.average)} bpm`}</span></span>
         </span>
-        {s.cooldown && <span className="mt-2.5 flex items-center gap-2 text-sm text-soft"><HeartPulse className="size-4 shrink-0" aria-hidden /><span>{s.cooldown.seconds === null ? "Puls noch nicht erholt nach" : "Puls erholt nach"} <b className="figure text-ink">{lasting(s.cooldown.seconds ?? s.cooldown.seen)}</b></span></span>}
+        {s.cooldown && <span className="mt-2.5 flex items-center gap-2 text-sm text-soft"><HeartPulse className="size-4 shrink-0" aria-hidden /><span>Pulserholung <b className="figure text-ink">{fallText(s.cooldown.drop[0]!)}</b> in 1 min</span></span>}
         {total > 0 && <span className="mt-2.5 flex h-1.5 gap-0.5 overflow-hidden rounded-full" aria-hidden>{zones.map((z, k) => z > 0 && <span key={k} style={{ width: `${(z / total) * 100}%`, background: `var(--color-zone${k + 1})` }} />)}</span>}
       </button>
     </li>
@@ -166,22 +166,24 @@ function Split({ stats: s }: { stats: WorkoutStats }) {
   );
 }
 
-/** Wie der Puls nach dem Ende fällt und wann er wieder unten ist. */
-function CooldownSection({ cooldown: c, earlier, profile }: { cooldown: Cooldown; earlier: number[]; profile: Profile }) {
-  const end = c.end, own = c.seconds ?? c.seen, to = end + Math.min(c.seen, Math.max(300, (c.seconds ?? c.seen) + 180)), points = c.points.filter(([t]) => t <= to), usual = typical(earlier), top = Math.max(own, usual?.[1] ?? 0, 300) * 1.15;
+/** Wie schnell der Puls nach dem Ende fällt. */
+function CooldownSection({ cooldown: c, earlier, profile }: { cooldown: Cooldown; /** Abfall nach einer Minute bei früheren Aktivitäten derselben Sportart. */ earlier: number[]; profile: Profile }) {
+  const own = c.drop[0]!, usual = typical(earlier, 3), top = Math.max(own, usual?.[1] ?? 0, 40) * 1.15, to = c.points.at(-1)![0], { bpm, seconds } = c.half;
   return (
     <Section title="Pulserholung">
       <div className="rounded-2xl bg-panel p-4">
-        {c.seconds === null && <p className="mb-1 text-soft">Noch nicht erholt nach</p>}
-        <p className="figure text-5xl leading-none"><Value text={lasting(own)} /></p>
-        <p className="mt-2 text-soft">{c.seconds === null ? `So lange wurde gemessen, dein Puls war noch nicht dauerhaft unter ${num(c.target)} bpm.` : `So lange hat es gedauert, bis dein Puls von ${c.from} auf unter ${num(c.target)} bpm gefallen ist und dort blieb.`}{c.pedal && ` Gezählt ab deinem letzten Tritt um ${clock(end)} Uhr.`}</p>
-        <Track className="mt-4" share={own / top} range={usual && [usual[0] / top, usual[1] / top]} color="var(--color-sleep)" />
-        <p className="mt-2 text-sm text-soft">{usual ? <RangeKey>Üblich bei dieser Sportart: {timer(Math.round(usual[0]))} bis {lasting(Math.round(usual[1]))}</RangeKey> : "Dein üblicher Bereich erscheint ab sieben Aktivitäten dieser Sportart."}</p>
-        {(c.drop[0] !== null || c.drop[1] !== null) && <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4">{c.drop.map((d, i) => d !== null && <div key={i}><dt className="text-xs text-soft caps">Nach {i + 1} min</dt><dd className="figure mt-0.5 text-2xl">{d > 0 ? "−" : "+"}{Math.abs(d)}<span className="ml-1 text-sm text-soft">Schläge</span></dd></div>)}</dl>}
-        {points.length > 2 && <div className="mt-4 border-t border-line pt-3"><SignalChart from={end} to={to} points={[[end, c.from], ...points]} scale={pulseScale([[end, c.from], ...points])} steps={zoneSteps(zoneBounds(profile))} color="var(--color-curve)" label="Puls nach dem Ende der Aktivität" format={(v) => `${num(v)} bpm`} idle={c.pedal ? "Puls nach dem letzten Tritt" : "Puls nach dem Ende"}
-          edges={[...(c.seconds !== null && c.seconds < (to - end) * 0.45 ? [] : [{ time: end, text: c.pedal ? "Letzter Tritt" : "Ende" }]), ...(c.seconds === null ? [] : [{ time: end + c.seconds, text: `nach ${timer(c.seconds)}` }])]} /></div>}
+        <p className="figure text-5xl leading-none">{fallText(own)}<span className="ml-2 text-xl font-medium text-soft">Schläge in 1 min</span></p>
+        <p className="mt-2 text-soft">{own > 0 ? `So weit ist dein Puls in der ersten Minute gefallen, von ${c.from} auf ${c.from - own} bpm.` : "Dein Puls ist in der ersten Minute nicht gefallen. Wahrscheinlich warst du noch in Bewegung."}{c.pedal && ` Gezählt ab deinem letzten Tritt um ${clock(c.end)} Uhr.`}</p>
+        <Track className="mt-4" share={Math.max(0, own) / top} range={usual && [Math.max(0, usual[0]) / top, Math.max(0, usual[1]) / top]} color="var(--color-sleep)" />
+        <p className="mt-2 text-sm text-soft">{usual ? <RangeKey>Üblich bei dieser Sportart: {fallText(usual[0])} bis {fallText(usual[1])}</RangeKey> : "Dein üblicher Bereich erscheint ab der vierten Aktivität dieser Sportart."}</p>
+        <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-4">
+          <div><dt className="text-xs text-soft caps">Nach 2 min</dt><dd className="figure mt-0.5 text-2xl">{c.drop[1] === null ? "–" : <>{fallText(c.drop[1])}<span className="ml-1 text-sm text-soft">Schläge</span></>}</dd></div>
+          <div><dt className="text-xs text-soft caps">Zur Hälfte erholt</dt><dd className="figure mt-0.5 text-2xl">{seconds === null ? "–" : <>{timer(seconds)}<span className="ml-1 text-sm text-soft">min</span></>}</dd><dd className="text-sm text-soft">{seconds === null ? `${bpm} bpm nicht erreicht` : `unter ${bpm} bpm`}</dd></div>
+        </dl>
+        {c.points.length > 2 && <div className="mt-4 border-t border-line pt-3"><SignalChart from={c.end} to={to + (to - c.end) * 0.03} points={[[c.end, c.from], ...c.points]} scale={pulseScale([[c.end, c.from], ...c.points])} steps={zoneSteps(zoneBounds(profile))} color="var(--color-curve)" label="Puls nach dem Ende der Aktivität" format={(v) => `${num(v)} bpm`} idle={`Die ersten ${Math.round((to - c.end) / 60)} Minuten nach dem ${c.pedal ? "letzten Tritt" : "Ende"}`}
+          edges={[{ time: c.end, text: c.pedal ? "Letzter Tritt" : "Ende" }, { time: to, text: `${Math.round((to - c.end) / 60)} min` }]} /></div>}
       </div>
-      <p className="mt-2 text-sm text-soft">Als erholt gilt dein Puls, sobald er im Schnitt einer Minute unter {num(c.target)} bpm liegt. Das sind 30 % des Wegs von deinem Ruhepuls zu deinem Höchstpuls. Wird die Zeit über Wochen kürzer, spricht das für bessere Fitness.</p>
+      <p className="mt-2 text-sm text-soft">Je mehr Schläge, desto besser. Wer nach dem Ende weitergeht oder steht, dessen Puls fällt langsamer. Zur Hälfte erholt heißt: halber Weg vom Puls am Ende zu deinem Ruhepuls, gesucht in den ersten zehn Minuten.{c.rough && " Hier gab es nur Minutenwerte, der Abfall ist daraus geschätzt."}</p>
     </Section>
   );
 }
@@ -205,15 +207,21 @@ export function Start({ begin, recent }: { begin: (sport: string) => void; /** Z
 
 export const Back = ({ onClick }: { onClick: () => void }) => <button type="button" className="-ml-2 inline-flex min-h-11 items-center gap-1 pr-3 text-soft" onClick={onClick}><ChevronLeft className="size-5" aria-hidden />Zurück</button>;
 
+/** Pulskurve einer Aktivität mit etwas Puls davor und danach. */
+export function usePulse({ workout: w, stats: s }: Day["workouts"][number], minutes: Minutes) {
+  const curve = useMemo(() => pulseCurve(w, s.hr), [w, s]), pad = Math.max(120, (w.end - w.start) * 0.04);
+  // Etwas Puls davor und danach, blass neben den gestrichelten Linien.
+  const pulse = useMemo<Signal>(() => { const late = (w.after ?? []).filter(([t]) => t > w.end && t <= w.end + pad); return [...minutes.pulse(w.start - pad, w.start - 60), ...curve.values.flatMap((v, i): Signal => (v === null ? [] : [[w.start + i * curve.step, v]])), ...(late.length ? late : minutes.pulse(w.end, w.end + pad))]; }, [w, curve, minutes, pad]);
+  const highs = pulse.map((p) => p[1]), low = Math.floor(highs.reduce((a, b) => Math.min(a, b), 200) / 25) * 25, scale = Array.from({ length: Math.max(1, Math.ceil(highs.reduce((a, b) => Math.max(a, b), 0) / 25) - low / 25) + 1 }, (_, i) => low + i * 25);
+  return { curve, pulse, scale, pad };
+}
+
 export function Detail({ reading, item, days, minutes, profile, remove, change }: { minutes: Minutes; /** Einordnung durch die KI. */ reading: ReactNode; item: Day["workouts"][number]; days: Map<DayKey, Day>; profile: Profile; /** Beides fehlt bei erfundenen Aktivitäten. */ remove?: () => Promise<void>; change?: (w: Workout) => Promise<void> }) {
   const { workout: w, stats: s } = item, sport = sportOf(w.sport), added = w.id.startsWith("m-"), [editing, setEditing] = useState(false), [error, setError] = useState(""), [note, setNote] = useState(""), title = useRef<HTMLHeadingElement>(null), [zone, setZone] = useState<number | null>(null);
   /** Oben steht jetzt anderes, darum führt der Fokus dorthin. */
   const told = (text: string) => { feel("erfolg"); setNote(text); scrollTo({ top: 0 }); title.current?.focus({ preventScroll: true }); };
   const attempt = (job: Promise<void>, text: string) => { setError(""); job.catch(() => setError(text)); };
-  const curve = useMemo(() => pulseCurve(w, s.hr), [w, s]), bounds = zoneBounds(profile), pad = Math.max(120, (w.end - w.start) * 0.04);
-  // Etwas Puls davor und danach, blass neben den gestrichelten Linien.
-  const pulse = useMemo<Signal>(() => { const late = (w.after ?? []).filter(([t]) => t > w.end && t <= w.end + pad); return [...minutes.pulse(w.start - pad, w.start - 60), ...curve.values.flatMap((v, i): Signal => (v === null ? [] : [[w.start + i * curve.step, v]])), ...(late.length ? late : minutes.pulse(w.end, w.end + pad))]; }, [w, curve, minutes, pad]);
-  const highs = pulse.map((p) => p[1]), low = Math.floor(highs.reduce((a, b) => Math.min(a, b), 200) / 25) * 25, scale = Array.from({ length: Math.max(1, Math.ceil(highs.reduce((a, b) => Math.max(a, b), 0) / 25) - low / 25) + 1 }, (_, i) => low + i * 25);
+  const { curve, pulse, scale, pad } = usePulse(item, minutes), bounds = zoneBounds(profile);
   // Auf der Rolle nennt der Radcomputer nur gespielte Höhenmeter.
   const track = useMemo(() => legs(w.track, w.fit?.pauses ?? w.pauses), [w]), up = !sport.gps || w.track.length < 2 ? null : w.fit ? w.fit.ascent : climb(w.track), parts = sport.speed === "pace" ? splits(w.track, w.fit?.pauses ?? w.pauses) : [];
   const fastest = Math.min(...parts.filter((p) => p.meters === 1000).map((p) => p.seconds)), slowest = Math.max(...parts.map((p) => p.seconds / p.meters));
@@ -226,7 +234,7 @@ export function Detail({ reading, item, days, minutes, profile, remove, change }
   facts.push(["Puls im Schnitt", s.average === null ? "–" : String(s.average), "bpm"], ["Höchster Puls", s.peak === null ? "–" : String(s.peak), "bpm"]);
   if (s.ride?.average != null) facts.push(["Leistung im Schnitt", num(s.ride.average), "Watt"], ["Höchste Leistung", num(s.ride.peak!), "Watt"]);
   if (s.ride?.cadence) facts.push(["Trittfrequenz", num(s.ride.cadence), "U/min"]);
-  if (s.cooldown) { const t = s.cooldown.seconds ?? s.cooldown.seen; facts.push([s.cooldown.seconds === null ? "Nicht erholt nach" : "Puls erholt nach", timer(t), t < 3600 ? "min" : "h"]); }
+  if (s.cooldown) facts.push(["Pulserholung", fallText(s.cooldown.drop[0]!), "in 1 min"]);
   if (s.kcal !== null) facts.push(["Energie", num(s.kcal), "kcal"]);
   if (up !== null && w.distance) facts.push(["Aufstieg", num(up), "m"]);
   if (editing && change) return (
@@ -251,7 +259,7 @@ export function Detail({ reading, item, days, minutes, profile, remove, change }
       <section className="mt-7"><h2 className="sr-only">Pulsverlauf</h2>
         {s.source === null ? <Empty>Für diese Zeit liegt kein Puls vor. Rufst du den Strap innerhalb von etwa 43 Stunden ab, wird er ergänzt.</Empty> : (
           <>
-            <SignalChart key={w.id} from={w.start - pad} to={w.end + pad} points={pulse} scale={scale} color="var(--color-curve)" label="Puls während der Aktivität" format={(v) => `${num(v)} bpm`} solid={[w.start, w.end]} edges={[{ time: w.start, text: clock(w.start) }, { time: w.end, text: clock(w.end) }]}
+            <SignalChart key={w.id} from={w.start - pad} to={w.end + pad} points={pulse} scale={scale} steps={zoneSteps(bounds)} color="var(--color-curve)" label="Puls während der Aktivität" format={(v) => `${num(v)} bpm`} solid={[w.start, w.end]} edges={[{ time: w.start, text: clock(w.start) }, { time: w.end, text: clock(w.end) }]}
               chosen={zone === null ? undefined : { color: zone ? `var(--color-zone${zone})` : "var(--color-ink)", match: (t, v) => t >= w.start && t <= w.end && zoneOf(v, bounds) === zone }}
               idle={s.source === "live" ? `Puls, alle ${curve.step} Sekunden ein Punkt, ${w.fit?.before.hr ? "vom Radcomputer" : w.strap ? "vom Strap jede Sekunde gemessen" : "live mitgeschrieben"}` : "Puls aus den Minutenwerten des Straps ergänzt"} />
             <div className="mt-5"><Zones name={nameOf(w)} zones={s.zones} usual={same.map((x) => x.stats.zones)} profile={profile} active={s.active / 60} chosen={zone} choose={setZone} /></div>
@@ -266,7 +274,7 @@ export function Detail({ reading, item, days, minutes, profile, remove, change }
             ticks={[0, 0.5, 1].map((p) => { const at = Math.round(p * (s.ride!.watts.length - 1)); return { at, text: `${at} min` }; })} />
         </Section>
       )}
-      {s.cooldown && <CooldownSection cooldown={s.cooldown} earlier={same.flatMap((x) => x.stats.cooldown?.seconds ?? [])} profile={profile} />}
+      {s.cooldown && <CooldownSection cooldown={s.cooldown} earlier={same.flatMap((x) => x.stats.cooldown?.drop[0] ?? [])} profile={profile} />}
       <div className="mt-9">{reading}</div>
       {parts.length > 1 && (
         <Section title="Kilometer">

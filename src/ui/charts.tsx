@@ -198,7 +198,7 @@ export function Route({ lines, width, height, live = false }: { lines: Line[]; w
 }
 
 export type Signal = [time: number, value: number][];
-const zoneColor = (z: number) => `var(--color-zone${z})`;
+export const zoneColor = (z: number) => `var(--color-zone${z})`;
 /** Farbstufen mit harten Kanten an den Zonengrenzen. */
 export const zoneSteps = (bounds: number[]): [number, string][] => bounds.flatMap((b, i): [number, string][] => [[b, zoneColor(i)], [b, zoneColor(i + 1)]]);
 /** Puls von 30 bis 110 und höher, damit Tage vergleichbar bleiben. */

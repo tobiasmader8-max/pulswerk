@@ -11,7 +11,6 @@ export function timer(s: number) {
   return `${h ? `${h}:${String(m).padStart(2, "0")}` : m}:${String(t % 60).padStart(2, "0")}`;
 }
 /** Sekunden mit Einheit: 4:10 min oder 1:10:00 h. */
-export const lasting = (s: number) => `${timer(s)} ${s < 3600 ? "min" : "h"}`;
 /** Minuten auf die Sekunde genau: 15:03 min oder 1:02:07 h. */
 export const exact = (min: number) => { const s = Math.round(min * 60); return `${timer(s)} ${s < 3600 ? "min" : "h"}`; };
 /** Eine Nachkommastelle, aber nur wenn es eine gibt. Ganze Messwerte bekommen keine erfundene dazu. */
