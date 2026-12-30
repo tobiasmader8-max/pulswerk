@@ -18,6 +18,7 @@ interface Plugin {
   bar(o: { items: { title: string; symbol: string }[]; selected: number; hidden: boolean; action: { symbol: string; label: string } }): Promise<{ glass: boolean }>;
   live(o: Live): Promise<void>;
   liveEnd(): Promise<void>;
+  awake(options: { on: boolean }): Promise<void>;
   addListener(name: "gps" | "refresh", fn: () => void): Promise<PluginListenerHandle>;
   addListener(name: "bar", fn: (e: { index: number }) => void): Promise<PluginListenerHandle>;
 }
@@ -73,6 +74,8 @@ export async function onBarTap(tap: (index: number) => void): Promise<() => void
 }
 
 export const showLive = (l: Live) => plugin.live(l);
+/** Hält den Bildschirm an. Nach dem Neuladen der Oberfläche gilt wieder die Einstellung des iPhones. */
+export const keepAwake = (on: boolean) => plugin.awake({ on });
 export const endLive = () => plugin.liveEnd();
 
 export const mayNotify = async () => (await LocalNotifications.checkPermissions()).display === "granted";

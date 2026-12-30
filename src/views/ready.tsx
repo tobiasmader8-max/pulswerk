@@ -16,7 +16,7 @@ import { BAND_COLOR, Card, primary, quiet, SportIcon, Value } from "../ui/parts"
 import { Track } from "../ui/sheet";
 import { Back } from "./activities";
 import { BikeState, GPS } from "./record";
-import { TileEditor } from "./tiles";
+import { ScreenToggle, TileEditor } from "./tiles";
 
 function State({ icon: Icon, name, text, tone, children }: { icon: LucideIcon; name: string; text: string; tone: "gut" | "warte" | "aus"; children?: ReactNode }) {
   return (
@@ -24,9 +24,9 @@ function State({ icon: Icon, name, text, tone, children }: { icon: LucideIcon; n
   );
 }
 
-type Props = { sport: string; bpm: number | null; connected: boolean; connecting: boolean; day: Day | undefined; last: Item | undefined; profile: Profile; tiles: Record<string, string[]>; setTiles: (t: Record<string, string[]>) => void; countdown: boolean; unsaved: boolean; back: () => void; other: () => void; connect: () => void; begin: () => void };
+type Props = { sport: string; bpm: number | null; connected: boolean; connecting: boolean; day: Day | undefined; last: Item | undefined; profile: Profile; tiles: Record<string, string[]>; setTiles: (t: Record<string, string[]>) => void; /** Bildschirm anlassen. */ screen: { on: boolean; change: (on: boolean) => void }; countdown: boolean; unsaved: boolean; back: () => void; other: () => void; connect: () => void; begin: () => void };
 /** Überblick vor dem Start: Was ist verbunden, was passt heute, wie war es beim letzten Mal. */
-export function Ready({ sport: id, bpm, connected, connecting, day, last, profile, tiles, setTiles, countdown, unsaved, back, other, connect, begin }: Props) {
+export function Ready({ sport: id, bpm, connected, connecting, day, last, profile, tiles, setTiles, countdown, screen, unsaved, back, other, connect, begin }: Props) {
   const sport = sportOf(id), bike = id === "spin", [gps, setGps] = useState<GpsState>("sucht"), [editing, setEditing] = useState(false), [left, setLeft] = useState<number | null>(null), trainer = useTrainer(), started = useRef(false);
   useEffect(() => { if (!sport.gps) return; searchGps(setGps); return () => void endSearch(); }, [sport.gps]);
   useEffect(() => { if (!bike) return; void resumeTrainer(); return () => { if (!recorder.get()) releaseTrainer(); }; }, [bike]);
@@ -73,6 +73,8 @@ export function Ready({ sport: id, bpm, connected, connecting, day, last, profil
       )}
 
       <button type="button" className="mt-3 flex w-full items-center gap-3 rounded-2xl bg-panel p-4 text-left active:opacity-80" onClick={() => setEditing(true)}><span className="min-w-0 flex-1"><span className="block text-sm caps">Ansicht unterwegs</span><span className="mt-1 block text-soft">{names.length ? names.join(", ") : "Nur die Uhr"}</span></span><ChevronRight className="size-5 shrink-0 text-soft" aria-hidden /></button>
+
+      <div className="mt-3"><ScreenToggle {...screen} /></div>
 
       {sport.gps && <p className="mt-4 text-sm text-soft">{IN_APP ? "Du kannst das iPhone unterwegs sperren. Schließ Pulswerk nur nicht ganz." : "Lass die Seite offen und den Bildschirm an. Im Hintergrund stoppt der Browser das GPS."}</p>}
       {unsaved && <p className="mt-4 text-sm text-soft">Deine unterbrochene Aktivität wird beim Start gespeichert.</p>}

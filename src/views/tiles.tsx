@@ -1,16 +1,22 @@
+import { IN_APP } from "../platform";
+import { Toggle } from "../ui/parts";
 import { ArrowUp, Check, Plus } from "lucide-react";
 import { feel } from "../lib/haptics";
 import { LOOKS, tilesFor, tilesOf, type TileId } from "../lib/tiles";
 import { Section } from "../ui/parts";
 
 /** Wählt und ordnet, was während einer Aktivität zu sehen ist. Gilt je Sportart und sofort. */
+/** Im Browser stoppt sonst die Messung, in der App kostet es nur Akku. */
+export const ScreenToggle = ({ on, change }: { on: boolean; change: (on: boolean) => void }) =>
+  <div className="rounded-2xl bg-panel px-4"><Toggle label="Bildschirm anlassen" note={IN_APP ? "Während der Aktivität. Das braucht mehr Akku." : "Während der Aktivität. Geht er aus, stoppen im Browser GPS und Puls."} on={on} change={change} /></div>;
+
 export function TileEditor({ sport, tiles, setTiles }: { sport: string; tiles: Record<string, string[]>; setTiles: (t: Record<string, string[]>) => void }) {
   const list = tilesOf(tiles, sport), all = tilesFor(sport), name = (id: TileId) => all.find((t) => t.id === id)!.name;
   const put = (ids: TileId[]) => { feel("auswahl"); setTiles({ ...tiles, [sport]: ids }); };
   const free = all.filter((t) => !list.includes(t.id));
   return (
     <>
-      <p className="text-soft">Gilt nur für diese Sportart, du kannst es jederzeit ändern.</p>
+      <p className="text-soft">Die Kacheln gelten nur für diese Sportart, du kannst sie jederzeit ändern.</p>
       <div className="mt-4 grid grid-cols-3 rounded-xl bg-panel p-1 text-sm" role="group" aria-label="Fertige Ansichten">{LOOKS.map(([title, look]) => { const ids = look(sport), on = ids.join() === list.join(); return <button key={title} type="button" aria-pressed={on} className={`min-h-11 rounded-lg ${on ? "bg-ink font-semibold text-ground" : "text-soft"}`} onClick={() => put(ids)}>{title}</button>; })}</div>
       <Section title="Zu sehen">
         {list.length ? <ul className="divide-y divide-line rounded-2xl bg-panel px-2">{list.map((id, i) => (

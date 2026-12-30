@@ -20,6 +20,8 @@ class Recorder {
   private listeners = new Set<() => void>();
   private unwatch: (() => void) | null = null;
   private lock: WakeLockSentinel | null = null;
+  /** Ob der Bildschirm anbleiben soll. */
+  private keep = false;
   private timer: ReturnType<typeof setInterval> | undefined;
 
   readonly subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
@@ -52,7 +54,7 @@ class Recorder {
     this.listeners.forEach((fn) => fn());
     this.tell();
     if (sportOf(draft.sport).gps) this.locate();
-    if (!IN_APP) void this.stayAwake();
+    if (this.keep) void this.stayAwake();
     document.addEventListener("visibilitychange", this.visible);
     this.timer = setInterval(() => void this.save(), 5000);
     void this.save();
@@ -129,8 +131,7 @@ class Recorder {
     this.unwatch = null;
     clearInterval(this.timer);
     document.removeEventListener("visibilitychange", this.visible);
-    void this.lock?.release().catch(() => {});
-    this.lock = null;
+    this.sleep();
     this.state = null;
     this.listeners.forEach((fn) => fn());
     this.tell();
@@ -143,12 +144,29 @@ class Recorder {
     return setMeta(DRAFT, d).catch(() => {});
   }
 
-  private readonly visible = () => { if (document.visibilityState === "visible") { if (!IN_APP) void this.stayAwake(); } else void this.save(); };
-  /** GPS läuft im Browser nur, solange die Seite sichtbar ist. Darum bleibt der Bildschirm an. */
+  private readonly visible = () => { if (document.visibilityState === "visible") { if (this.keep) void this.stayAwake(); } else void this.save(); };
+  /** Gilt sofort, auch mitten in einer Aktivität. */
+  keepScreen(on: boolean) {
+    if (on === this.keep) return;
+    this.keep = on;
+    if (!this.state) return;
+    if (on) void this.stayAwake(); else this.sleep();
+  }
+  private sleep() {
+    if (IN_APP) { if (this.state?.awake) void import("../native").then((n) => n.keepAwake(false)).catch(() => {}); }
+    else { void this.lock?.release().catch(() => {}); this.lock = null; }
+    if (this.state?.awake) this.set({ awake: false });
+  }
+  /** GPS läuft im Browser nur, solange die Seite sichtbar ist. In der App ist es Geschmackssache. */
   private async stayAwake() {
+    if (IN_APP) {
+      this.set({ awake: true });
+      return void import("../native").then((n) => n.keepAwake(!!this.state?.awake)).catch(() => {});
+    }
+    if (this.lock && !this.lock.released) return;
     try {
       const lock = await navigator.wakeLock.request("screen");
-      if (!this.state) return void lock.release();
+      if (!this.state || !this.keep) return void lock.release();
       this.lock = lock;
       this.set({ awake: true });
       lock.addEventListener("release", () => { if (this.lock === lock) this.set({ awake: false }); });

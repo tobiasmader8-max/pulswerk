@@ -133,6 +133,8 @@ export function App() {
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, [phase, auto, resume, rest, disconnect, history, write, sync, today]);
+  const wake = { on: app.screenOn, change: (screenOn: boolean) => changeApp({ ...app, screenOn }) };
+  useEffect(() => recorder.keepScreen(app.screenOn), [app.screenOn]);
   // Sperrbildschirm und Dynamic Island, nur in der App.
   const bounds = useRef<number[]>([]);
   useEffect(() => { bounds.current = zoneBounds(profile); }, [profile]);
@@ -246,14 +248,14 @@ export function App() {
   if (rec && recording) {
     return (
       <main className="still fixed inset-0 mx-auto flex max-w-lg flex-col overflow-hidden px-5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <Record rec={rec} bpm={strap.bpm} connected={phase === "on"} profile={profile} rest={restingOf([...days.values()].flatMap((d) => d.sleep ?? []))} tiles={app.tiles} setTiles={(tiles) => changeApp({ ...app, tiles })} connect={() => go("mehr/strap")} finish={() => { const w = recorder.finish(); if (w) void keep(w); }} discard={() => { void recorder.discard(); replace("aktivitaeten"); }} minimize={back("")} />
+        <Record screen={wake} rec={rec} bpm={strap.bpm} connected={phase === "on"} profile={profile} rest={restingOf([...days.values()].flatMap((d) => d.sleep ?? []))} tiles={app.tiles} setTiles={(tiles) => changeApp({ ...app, tiles })} connect={() => go("mehr/strap")} finish={() => { const w = recorder.finish(); if (w) void keep(w); }} discard={() => { void recorder.discard(); replace("aktivitaeten"); }} minimize={back("")} />
       </main>
     );
   }
   if (ready) {
     return (
       <main ref={page} className="mx-auto max-w-lg px-5 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <Ready key={id} sport={id} bpm={strap.bpm} connected={phase === "on"} connecting={phase === "choosing" || phase === "connecting"} day={days.get(today)} last={itemsOf(days).find((i) => i.workout.sport === id)} profile={profile} tiles={app.tiles} setTiles={(tiles) => changeApp({ ...app, tiles })} countdown={app.countdown} unsaved={!!draft} back={back("")} other={() => replace(SHEET)} connect={tapToConnect} begin={() => void begin(id)} />
+        <Ready key={id} sport={id} bpm={strap.bpm} connected={phase === "on"} connecting={phase === "choosing" || phase === "connecting"} day={days.get(today)} last={itemsOf(days).find((i) => i.workout.sport === id)} profile={profile} tiles={app.tiles} setTiles={(tiles) => changeApp({ ...app, tiles })} countdown={app.countdown} screen={wake} unsaved={!!draft} back={back("")} other={() => replace(SHEET)} connect={tapToConnect} begin={() => void begin(id)} />
       </main>
     );
   }

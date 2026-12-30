@@ -14,7 +14,7 @@ import { pagesOf, tilesOf, type Block, type TileId } from "../lib/tiles";
 import { LiveChart, Route, useSize, zoneSteps } from "../ui/charts";
 import { Drawer } from "../ui/drawer";
 import { primary, quiet, secondary, SportIcon } from "../ui/parts";
-import { TileEditor } from "./tiles";
+import { ScreenToggle, TileEditor } from "./tiles";
 
 export const GPS: Record<GpsState, string> = { aus: "", sucht: "GPS wird gesucht", gut: "GPS gut", schwach: "GPS ungenau", verboten: `GPS ist nicht erlaubt. Erlaube den Standort in den iPhone-Einstellungen für ${IN_APP ? "Pulswerk" : "diesen Browser"}.`, fehlt: "Dieser Browser hat kein GPS" };
 
@@ -30,8 +30,8 @@ const NOTHING = new Minutes();
 const WIDE: Record<string, number> = { puls: 112, pulsverlauf: 150, wattverlauf: 150, karte: 170, zonen: 116, watt: 88 };
 /** Nur diese nutzen allen übrigen Platz, Zahlen werden sonst zu großen leeren Flächen. */
 const GROWS = new Set(["pulsverlauf", "wattverlauf", "karte"]);
-type Props = { rec: Recording; bpm: number | null; connected: boolean; profile: Profile; /** Ruhepuls am Tag. */ rest: number; tiles: Record<string, string[]>; setTiles: (t: Record<string, string[]>) => void; finish: () => void; discard: () => void; connect: () => void; /** Zurück in die App, die Aufzeichnung läuft weiter. */ minimize: () => void };
-export function Record({ rec, bpm, connected, profile, rest, tiles, setTiles, finish, discard, connect, minimize }: Props) {
+type Props = { rec: Recording; bpm: number | null; connected: boolean; profile: Profile; /** Ruhepuls am Tag. */ rest: number; tiles: Record<string, string[]>; setTiles: (t: Record<string, string[]>) => void; /** Bildschirm anlassen. */ screen: { on: boolean; change: (on: boolean) => void }; finish: () => void; discard: () => void; connect: () => void; /** Zurück in die App, die Aufzeichnung läuft weiter. */ minimize: () => void };
+export function Record({ rec, bpm, connected, profile, rest, tiles, setTiles, screen, finish, discard, connect, minimize }: Props) {
   const now = useClock(), d = rec.draft, sport = sportOf(d.sport), paused = d.pausedSince !== null, bike = d.sport === "spin", [editing, setEditing] = useState(false), t = useTrainer();
   useEffect(() => { if (!bike) return; void resumeTrainer(); return () => { if (!recorder.get()) releaseTrainer(); }; }, [bike]);
   const active = activeSeconds(d, now), zone = bpm === null ? 0 : zoneOf(bpm, zoneBounds(profile)), until = d.pausedSince ?? now, tick = Math.floor(until / 3) * 3;
@@ -90,7 +90,7 @@ export function Record({ rec, bpm, connected, profile, rest, tiles, setTiles, fi
   const state = [sport.gps && !noGps && GPS[rec.gps] + (rec.gaps > 0 ? `, ${rec.gaps} ${rec.gaps === 1 ? "Lücke" : "Lücken"}` : ""), bike && !noBike && `${t.name} verbunden`, sleepy && "Bildschirm anlassen"].filter(Boolean).join(", ");
   return (
     <>
-      <div className="flex min-h-11 items-center gap-1"><button type="button" className="-ml-3 grid size-11 place-items-center text-soft" aria-label="Verkleinern, die Aufzeichnung läuft weiter" onClick={minimize}><ChevronDown className="size-7" aria-hidden /></button><h1 className="flex items-center gap-2 text-lg font-semibold"><SportIcon sport={d.sport} />{sport.name}</h1>{paused && <p className="ml-2 rounded-md bg-mittel px-2 py-0.5 text-sm font-semibold text-ground">Pause</p>}<button type="button" className="-mr-3 ml-auto grid size-11 place-items-center text-soft" aria-label="Kacheln ändern" onClick={() => setEditing(true)}><LayoutGrid className="size-6" aria-hidden /></button></div>
+      <div className="flex min-h-11 items-center gap-1"><button type="button" className="-ml-3 grid size-11 place-items-center text-soft" aria-label="Verkleinern, die Aufzeichnung läuft weiter" onClick={minimize}><ChevronDown className="size-7" aria-hidden /></button><h1 className="flex items-center gap-2 text-lg font-semibold"><SportIcon sport={d.sport} />{sport.name}</h1>{paused && <p className="ml-2 rounded-md bg-mittel px-2 py-0.5 text-sm font-semibold text-ground">Pause</p>}<button type="button" className="-mr-3 ml-auto grid size-11 place-items-center text-soft" aria-label="Ansicht ändern" onClick={() => setEditing(true)}><LayoutGrid className="size-6" aria-hidden /></button></div>
       <p className="figure text-center text-[clamp(3.5rem,12dvh,6rem)] leading-none max-[350px]:text-[clamp(3rem,11dvh,4.5rem)]" role="timer">{timer(active)}</p>
       <p className="mt-1 mb-2 min-h-5 truncate text-center text-sm text-soft" role="status">{state}</p>
 
@@ -112,7 +112,7 @@ export function Record({ rec, bpm, connected, profile, rest, tiles, setTiles, fi
           <button type="button" className={`${secondary} min-h-16 w-14 px-0 text-bad`} aria-label="Verwerfen" onClick={() => { feel("warnung"); setDropping(true); }}><Trash2 className="size-5" aria-hidden /></button>
         </div>
       ) : <button type="button" className={`${primary} min-h-16 w-full shrink-0 text-base`} onClick={() => { feel("mittel"); recorder.pause(); }}><Pause className="size-5 fill-current" aria-hidden />Pause</button>}
-      {editing && <Drawer title="Kacheln" close={() => setEditing(false)}><TileEditor sport={d.sport} tiles={tiles} setTiles={(x) => { strip.current?.scrollTo({ left: 0 }); setTiles(x); }} /></Drawer>}
+      {editing && <Drawer title="Ansicht" close={() => setEditing(false)}><div className="mb-4"><ScreenToggle {...screen} /></div><TileEditor sport={d.sport} tiles={tiles} setTiles={(x) => { strip.current?.scrollTo({ left: 0 }); setTiles(x); }} /></Drawer>}
       {dropping && <Drawer title="Verwerfen?" close={() => setDropping(false)}><p className="text-soft">Diese Aufzeichnung ist danach endgültig weg.</p><div className="mt-5 grid grid-cols-2 gap-2"><button type="button" className={primary} onClick={() => setDropping(false)}>Behalten</button><button type="button" className={`${secondary} text-bad`} onClick={discard}>Verwerfen</button></div></Drawer>}
     </>
   );

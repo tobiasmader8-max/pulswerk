@@ -16,7 +16,7 @@ import { Confirm, primary, quiet, secondary, Section, Toggle } from "../ui/parts
 import { standText } from "../ui/status";
 import { Back } from "./activities";
 import { HOME_PARTS } from "./home";
-import { TileEditor } from "./tiles";
+import { ScreenToggle, TileEditor } from "./tiles";
 import type { Step, StepId, useStrap } from "../use-strap";
 import type { AppSettings } from "../lib/notices";
 import { AppSection } from "./app-settings";
@@ -182,6 +182,7 @@ function ActivityPage({ app, setApp }: Props) {
   return (
     <>
       <div className="mt-4 rounded-2xl bg-panel px-4"><Toggle label="Countdown vor dem Start" note="Drei Sekunden, um das iPhone einzustecken" on={app.countdown} change={(countdown) => setApp({ ...app, countdown })} /></div>
+      <div className="mt-3"><ScreenToggle on={app.screenOn} change={(screenOn) => setApp({ ...app, screenOn })} /></div>
       <Section title="Ansicht unterwegs">
         <label className="block"><span className="sr-only">Sportart</span><select className={`${input} mb-3`} value={sport} onChange={(e) => setSport(e.target.value)}>{SPORTS.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <TileEditor sport={sport} tiles={app.tiles} setTiles={(tiles) => setApp({ ...app, tiles })} />

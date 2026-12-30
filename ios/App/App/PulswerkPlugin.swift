@@ -20,7 +20,8 @@ public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "bar", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "live", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "liveEnd", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "liveEnd", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "awake", returnType: CAPPluginReturnPromise)
     ]
 
     static let taskId = "de.pulswerk.abruf"
@@ -41,6 +42,7 @@ public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         PulswerkPlugin.current = self
         // Was ein früherer Lauf der App hinterlassen hat, gehört zu keiner laufenden Aufnahme mehr.
         endLive()
+        DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = false }
         NotificationCenter.default.addObserver(self, selector: #selector(hidden), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(shown), name: UIApplication.willEnterForegroundNotification, object: nil)
     }
@@ -230,6 +232,17 @@ public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
 
     public func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
         notifyListeners("bar", data: ["index": item.tag])
+    }
+
+    // MARK: Bildschirm
+
+    /// Hält den Bildschirm an, solange die App offen ist. Sperren mit der Seitentaste geht trotzdem.
+    @objc func awake(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        DispatchQueue.main.async {
+            UIApplication.shared.isIdleTimerDisabled = on
+            call.resolve()
+        }
     }
 
     // MARK: Live-Aktivität

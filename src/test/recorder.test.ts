@@ -20,3 +20,19 @@ it("zählt die Strecke vom Rad während der Fahrt so wie danach", () => {
   expect(recorder.finish()!.ride).toBeUndefined();
   vi.useRealTimers();
 });
+it("lässt den Bildschirm nur an, solange es gewünscht ist", async () => {
+  const locks: { released: boolean }[] = [], on = () => locks.filter((l) => !l.released).length, settle = () => new Promise((ok) => setTimeout(ok));
+  vi.stubGlobal("document", { addEventListener: () => {}, removeEventListener: () => {}, visibilityState: "visible" });
+  vi.stubGlobal("navigator", { wakeLock: { request: async () => { const l = Object.assign(new EventTarget(), { released: false, release: async () => { l.released = true; l.dispatchEvent(new Event("release")); } }); locks.push(l); return l; } } });
+  recorder.start("strength"); await settle();
+  expect(on()).toBe(0);
+  recorder.keepScreen(true); await settle();
+  expect([on(), recorder.get()!.awake]).toEqual([1, true]);
+  // Schnell hin und her lässt nichts hängen.
+  recorder.keepScreen(false); recorder.keepScreen(true); recorder.keepScreen(false); await settle();
+  expect([on(), recorder.get()!.awake]).toEqual([0, false]);
+  recorder.keepScreen(true); await settle();
+  recorder.finish(); await settle();
+  expect(on()).toBe(0);
+  recorder.keepScreen(false);
+});
