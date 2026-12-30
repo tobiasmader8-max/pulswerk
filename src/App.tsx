@@ -112,7 +112,7 @@ export function App() {
     busy.current = true;
     try { setFailed(await syncAll(history, stored.current, log, setSyncing)); const t = Date.now() / 1000; setStand(t); saveStand(t); } finally { busy.current = false; setSyncing(null); await reload(); await announce().catch((e) => log(`Mitteilungen nicht geplant: ${String(e)}`)); }
   }, [reload, announce]);
-  const strap = useStrap(sync, (v) => recorder.pulse(v));
+  const strap = useStrap(sync, (v) => recorder.pulse(v), () => recorder.get() !== null);
 
   const level = strap.steps.battery.note ? parseInt(strap.steps.battery.note) : null;
   useEffect(() => { charge.current = level ?? charge.current; known.current = profile; });
@@ -217,6 +217,7 @@ export function App() {
     if (draft) try { await saveWorkout(toWorkout(draft, draft.pausedSince ?? draft.saved)); setDraft(null); setSaveError(false); void reload(); } catch { setSaveError(true); return goBack(); }
     await endSearch();
     feel("mittel"); recorder.start(sport); replace("aufnahme");
+    if (phase === "off" && !paused.current && !demo) resume();
   };
   /** Zeigt den Eintrag sofort und schreibt ihn danach. Mit Beispieldaten bleibt er nur im Arbeitsspeicher. */
   const writeJournal: JournalChange = async (key, change) => {

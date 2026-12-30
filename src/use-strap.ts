@@ -15,7 +15,7 @@ const IDLE: Steps = { radio: { state: "idle" }, login: { state: "idle" }, batter
 export type Phase = "off" | "choosing" | "connecting" | "on";
 type Connection = { link: StrapRadio; session: Session; history: History; stopPulse: () => void; lost: boolean };
 
-export function useStrap(onReady: (history: History, log: (line: string) => void) => Promise<void>, onPulse: (bpm: number) => void) {
+export function useStrap(onReady: (history: History, log: (line: string) => void) => Promise<void>, onPulse: (bpm: number) => void, /** Während einer Aktivität hören die Versuche nie auf. */ insist: () => boolean) {
   const [phase, setPhase] = useState<Phase>("off");
   const [steps, setSteps] = useState<Steps>(IDLE);
   const [error, setError] = useState<string | null>(null);
@@ -35,8 +35,8 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
   const connectRef = useRef<(key: Uint8Array, all: boolean, accepted: () => void, known?: Chosen) => Promise<void>>(async () => {});
   /** Im Hintergrund kein Live-Puls, das schont die Akkus. */
   const resting = useRef(false);
-  const ready = useRef(onReady), pulse = useRef(onPulse);
-  useEffect(() => { ready.current = onReady; pulse.current = onPulse; });
+  const ready = useRef(onReady), pulse = useRef(onPulse), insists = useRef(insist);
+  useEffect(() => { ready.current = onReady; pulse.current = onPulse; insists.current = insist; });
 
   const write = useCallback((line: string) => {
     const t = new Date().toTimeString().slice(0, 8);
@@ -94,9 +94,9 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
   /** Der Strap ist schon gewählt, darum braucht ein neuer Versuch keinen Fingertipp. */
   const retry = useCallback(() => {
     const a = again.current;
-    if (!a || a.tries >= RETRY.length) { setNeedsTap(true); return; }
+    if (!a || (a.tries >= RETRY.length && !insists.current())) { setNeedsTap(true); return; }
     clearTimeout(timer.current);
-    const wait = RETRY[a.tries++] * 1000;
+    const wait = RETRY[Math.min(a.tries++, RETRY.length - 1)] * 1000;
     setRetryAt(Date.now() + wait);
     timer.current = setTimeout(() => void connectRef.current(a.key, false, () => {}, a.chosen), wait);
   }, []);
@@ -173,7 +173,8 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
       setError(errorText(e));
       setPhase("off");
       // Status 5: Auf dem Strap läuft gerade ein Training. Der Schlüssel stimmt also.
-      if (e instanceof AuthError) { again.current = null; if (e.status === 5) setNeedsTap(true); else setRejected(true); } else if (known) retry(); else setNeedsTap(true);
+      if (known && e instanceof AuthError && e.status === 5 && insists.current()) retry();
+      else if (e instanceof AuthError) { again.current = null; if (e.status === 5) setNeedsTap(true); else setRejected(true); } else if (known) retry(); else setNeedsTap(true);
     }
   }, [loadNight, retry, startPulse, step, write]);
   useEffect(() => { connectRef.current = connect; }, [connect]);
