@@ -10,7 +10,7 @@ function days(count: number, habit: (back: number) => Habit) {
   const out = new Map<DayKey, Day>();
   for (let back = count - 1; back >= 0; back--) {
     const key = shiftDay(END, -back), h = habit(back), start = dayStart(key) - 3600 + (back % 2 ? 60 : -60) * (h.late ?? 5);
-    out.set(key, { key, seen: 1300, steps: h.steps, zones: [0, 30, 10, 5, 6, 2], workouts: [], sleep: { asleep: h.asleep, rhr: h.rhr, night: { start, end: start + h.asleep * 60 } } } as unknown as Day);
+    out.set(key, { key, rhythm: h.late ? 60 : 92, seen: 1300, steps: h.steps, zones: [0, 30, 10, 5, 6, 2], workouts: [], sleep: { asleep: h.asleep, rhr: h.rhr, night: { start, end: start + h.asleep * 60 } } } as unknown as Day);
   }
   return out;
 }

@@ -332,6 +332,22 @@ const Breakdown = ({ title, time, parts, note }: { title: string; time: (v: numb
     <ul className="mt-3">{parts.map((p) => <li key={p.name} className="flex min-h-9 items-center gap-3 text-lg"><span className="size-3 rounded-xs" style={{ background: p.color }} aria-hidden /><b className="figure min-w-12">{time(p.value)}</b><span className="text-soft">{p.name}</span></li>)}</ul></section>
 );
 
+/** Kopf der Trendansichten: Schnitt, Vergleich zum Zeitraum davor, Zeitraum wählen und blättern. */
+export function SpanHead({ name, value, pill, tabs, pick, choose, from, end, first, page, turn }: { name: string; value: string | null; pill: { way: number; tone?: string; text: string } | null; tabs: (readonly [short: string, name: string])[]; pick: number; choose: (i: number) => void; from: DayKey; end: DayKey; /** Ältester Tag mit Daten. */ first: DayKey; page: number; turn: (page: number) => void }) {
+  return (
+    <div className="mt-6 flex flex-wrap items-start justify-between gap-x-2 gap-y-4">
+      <div><p className="text-sm text-soft caps">{name}</p><p className="figure mt-1 text-5xl leading-none">{value === null ? "–" : <Value text={value} />}</p>
+        {pill && <p className="mt-3 flex w-fit items-center gap-1.5 rounded-md px-2 py-1 text-sm font-semibold" style={{ color: pill.tone ?? "var(--color-ink)", background: `color-mix(in srgb, ${pill.tone ?? "var(--color-soft)"} 24%, transparent)` }}><span aria-hidden className={pill.way ? "text-[0.65em]" : ""}>{pill.way > 0 ? "▲" : pill.way < 0 ? "▼" : "●"}</span><span className="sr-only">{pill.way > 0 ? "gestiegen um" : pill.way < 0 ? "gesunken um" : ""}</span>{pill.text}</p>}</div>
+      <div className="ml-auto"><div className="ml-auto flex w-fit rounded-xl bg-panel p-1">{tabs.map(([short, full], i) => <button key={short} type="button" aria-label={full} aria-pressed={pick === i} onClick={() => choose(i)} className={`min-h-11 min-w-12 rounded-lg px-3 text-sm ${pick === i ? "bg-raised font-semibold" : "text-soft"}`}>{short}</button>)}</div>
+        <div className="mt-2 flex items-center justify-end">
+          <button type="button" className="grid size-11 place-items-center disabled:opacity-35" aria-label="Früherer Zeitraum" disabled={from <= first} onClick={() => turn(page + 1)}><ChevronLeft className="size-6" strokeWidth={3} aria-hidden /></button>
+          <p className="text-center text-sm font-semibold whitespace-nowrap tabular-nums" aria-live="polite">{dateShort(from)} – {dateShort(end)}</p>
+          <button type="button" className="-mr-3 grid size-11 place-items-center disabled:opacity-35" aria-label="Späterer Zeitraum" disabled={page === 0} onClick={() => turn(page - 1)}><ChevronRight className="size-6" strokeWidth={3} aria-hidden /></button>
+        </div></div>
+    </div>
+  );
+}
+
 /** Verlauf eines Werts mit Schnitt, Vergleich zum Zeitraum davor und Aufteilung der Nächte. */
 export function MarkView({ id, day, days, go, open }: { id: MarkId; day: Day; days: Map<DayKey, Day>; go: (to: string) => void; /** Verlässt die Ansicht, zurück führt wieder hierher. */ open: (to: string) => void }) {
   const [pick, setPick] = useState(0), [page, setPage] = useState(0), m = MARKS[id], sum = m.total, span = sum && pick ? { ...SPANS[pick], days: pick === 1 ? 28 : 168 } : SPANS[pick], first = days.keys().next().value!, end = shiftDay(day.key, -page * span.days), from = shiftDay(end, 1 - span.days);
@@ -347,16 +363,8 @@ export function MarkView({ id, day, days, go, open }: { id: MarkId; day: Day; da
       <h1 className="sr-only">{m.name}</h1>
       <label className="relative mt-2 flex min-h-14 items-center gap-3 rounded-2xl bg-panel px-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink"><m.icon className="size-6 shrink-0 text-soft" aria-hidden /><span className="min-w-0 flex-1 caps" aria-hidden>{m.long ?? m.name}</span><ChevronDown className="size-5 shrink-0" aria-hidden />
         <select className="absolute inset-0 size-full cursor-pointer text-base opacity-0" aria-label="Wert wählen" value={id} onChange={(e) => go(`wert/${e.target.value}`)}>{(GROUPS[groupOf(id)] as MarkId[]).map((x) => <option key={x} value={x}>{MARKS[x].long ?? MARKS[x].name}</option>)}</select></label>
-      <div className="mt-6 flex flex-wrap items-start justify-between gap-x-2 gap-y-4">
-        <div><p className="text-sm text-soft caps">{sum ? (pick === 0 ? "Summe der Woche" : "Ø pro Woche") : m.meanName ?? "Schnitt"}</p><p className="figure mt-1 text-5xl leading-none">{mean === null ? "–" : <Value text={show(mean)} />}</p>
-          {diff !== null && <p className="mt-3 flex w-fit items-center gap-1.5 rounded-md px-2 py-1 text-sm font-semibold" style={{ color: tone ?? "var(--color-ink)", background: `color-mix(in srgb, ${tone ?? "var(--color-soft)"} 24%, transparent)` }}><span aria-hidden className={diff ? "text-[0.65em]" : ""}>{diff > 0 ? "▲" : diff < 0 ? "▼" : "●"}</span><span className="sr-only">{diff > 0 ? "gestiegen um" : diff < 0 ? "gesunken um" : ""}</span>{share} {span.pill}</p>}</div>
-        <div className="ml-auto"><div className="ml-auto flex w-fit rounded-xl bg-panel p-1">{SPANS.map((s, i) => <button key={s.tab} type="button" aria-label={s.name} aria-pressed={pick === i} onClick={() => { setPick(i); setPage(0); }} className={`min-h-11 min-w-12 rounded-lg px-3 text-sm ${pick === i ? "bg-raised font-semibold" : "text-soft"}`}>{s.tab}</button>)}</div>
-          <div className="mt-2 flex items-center justify-end">
-            <button type="button" className="grid size-11 place-items-center disabled:opacity-35" aria-label="Früherer Zeitraum" disabled={from <= first} onClick={() => setPage(page + 1)}><ChevronLeft className="size-6" strokeWidth={3} aria-hidden /></button>
-            <p className="text-center text-sm font-semibold whitespace-nowrap tabular-nums" aria-live="polite">{dateShort(from)} – {dateShort(end)}</p>
-            <button type="button" className="-mr-3 grid size-11 place-items-center disabled:opacity-35" aria-label="Späterer Zeitraum" disabled={page === 0} onClick={() => setPage(page - 1)}><ChevronRight className="size-6" strokeWidth={3} aria-hidden /></button>
-          </div></div>
-      </div>
+      <SpanHead name={sum ? (pick === 0 ? "Summe der Woche" : "Ø pro Woche") : m.meanName ?? "Schnitt"} value={mean === null ? null : show(mean)} pill={diff === null ? null : { way: Math.sign(diff), tone, text: `${share} ${span.pill}` }}
+        tabs={SPANS.map((s) => [s.tab, s.name])} pick={pick} choose={(i) => { setPick(i); setPage(0); }} from={from} end={end} first={first} page={page} turn={setPage} />
       <p className="mt-5 text-lg leading-snug text-pretty">{sum && mean !== null ? sumText(pick === 2 ? { is: weekMean(weeks.slice(-4)) ?? mean, was: mean, after: "dein Wochenschnitt im halben Jahr", when: page ? "In den letzten 4 dieser Wochen" : "In den letzten 4 Wochen", mean: true } : pick === 0 ? { is: mean, was, after: "in den 7 Tagen davor", when: "In diesen 7 Tagen" } : { is: weeks.at(-1)!.sum, was: mean, after: "dein Wochenschnitt aus vier Wochen", when: page ? "In der letzten dieser Wochen" : "In den letzten 7 Tagen" }, show) : id === "last" && pick === 0 && !page && weekSoFar(days, day.key) ? weekSoFar(days, day.key) : mean === null ? `In diesem Zeitraum gibt es keine Werte. ${m.missing}` : diff === null ? "Für einen Vergleich fehlen noch Werte aus dem Zeitraum davor."
         : diff === 0 ? `Dein Schnitt (${show(mean)}) ist gleich geblieben wie ${span.before}.` : `Dein Schnitt (${show(mean)}) liegt ${diff > 0 ? "über" : "unter"} dem Wert ${span.before} (${show(was!)}).`}</p>
       {mean !== null && <div className="mt-6">{sum && pick === 2 ? <HalfYearWeeks key={`${id}${end}`} id={id} weeks={weeks} /> : pick === 2 ? <HalfYear key={`${id}${end}`} id={id} slots={slots} /> : sum && pick === 1 ? <WeekChart key={`${id}${end}`} id={id} weeks={weeks} mean={mean} /> : <MarkChart key={`${id}${end}${pick}`} id={id} slots={slots} band={!!range} />}</div>}

@@ -34,6 +34,7 @@ import { Activities, AddPast, Back, Detail, Start } from "./views/activities";
 import { useNativeBar } from "./ui/native-bar";
 import { NoticeOffer } from "./views/app-settings";
 import { AgeView } from "./views/age";
+import { AgeTrend } from "./views/agetrend";
 import { CoachView } from "./views/coach";
 import { CoachSheet } from "./views/chat";
 import { Health, PlanView, StressView } from "./views/health";
@@ -282,14 +283,14 @@ export function App() {
   }
   const item = name === "training" ? [...days.values()].flatMap((d) => d.workouts).find((w) => w.workout.id === id) : undefined;
   const power = level ?? loadCharge(), battery = power === null ? null : `${power}%`;
-  const inside = DETAILS.includes(name) || (name === "wert" && id in MARKS);
+  const trend = name === "alter" && id === "trend", inside = DETAILS.includes(name) || trend || (name === "wert" && id in MARKS);
   const diary = name === "tagebuch" && !empty;
   const askable = !empty && !!current && !["coach", "mehr"].includes(name);
   const ask = (place: string) => <button type="button" className={`glass grid size-11 place-items-center rounded-full ${place}`} aria-label="Coach zu dieser Seite fragen" onClick={() => setAsking(path)}><Sparkles className="size-5.5" aria-hidden /></button>;
   return (
     <>
       <header className="mx-auto grid max-w-lg grid-cols-[1fr_auto_1fr] items-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        {diary ? <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label="Tagebuch schließen" onClick={back("")}><X className="size-7" aria-hidden /></button> : item ? <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label="Zurück" onClick={back("aktivitaeten")}><ChevronLeft className="size-7" aria-hidden /></button> : inside ? <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label={name === "wert" ? "Zurück" : "Zurück zur Übersicht"} onClick={back(name === "wert" ? groupOf(id as MarkId) : "")}><ChevronLeft className="size-7" aria-hidden /></button> : askable ? ask("justify-self-start -ml-1") : <span aria-hidden />}
+        {diary ? <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label="Tagebuch schließen" onClick={back("")}><X className="size-7" aria-hidden /></button> : item ? <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label="Zurück" onClick={back("aktivitaeten")}><ChevronLeft className="size-7" aria-hidden /></button> : inside ? <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label={name === "wert" || trend ? "Zurück" : "Zurück zur Übersicht"} onClick={back(name === "wert" ? groupOf(id as MarkId) : trend ? "alter" : "")}><ChevronLeft className="size-7" aria-hidden /></button> : askable ? ask("justify-self-start -ml-1") : <span aria-hidden />}
         <div>{dayView ? <DayNav day={current.key} first={days.keys().next().value!} onChange={setDay} pick={() => setPicking(path)} /> : item ? <div className="flex items-center gap-2.5" aria-hidden><SportIcon sport={item.workout.sport} className="size-7 shrink-0" /><div className="min-w-0"><p className="max-w-44 truncate text-sm leading-tight caps">{nameOf(item.workout)}</p><p className="text-xs text-soft tabular-nums">{dayName(dayKey(item.workout.start))}, {clock(item.workout.start)} bis {clock(item.workout.end)}</p></div></div> : diary ? <p className="text-sm caps" aria-hidden>Tagebuch</p> : <p className="font-medium">Pulswerk</p>}</div>
         {diary ? <button type="button" className="glass -mr-1 grid size-11 place-items-center justify-self-end rounded-full" aria-label="Auswählen, was das Tagebuch fragt" onClick={() => setChoosing(true)}><Pencil className="size-5" aria-hidden /></button> : item ? <div className="-mr-1 flex justify-self-end">{askable && ask("")}{!id.startsWith("demo-") && <button type="button" className="glass grid size-11 place-items-center rounded-full" aria-label="Aktivität bearbeiten" onClick={() => { const el = document.getElementById("verwalten"); el?.scrollIntoView({ block: "center" }); el?.focus({ preventScroll: true }); }}><Ellipsis className="size-6" aria-hidden /></button>}</div> : inside && askable ? ask("justify-self-end -mr-1") : <button type="button" className="glass flex min-h-11 min-w-11 items-center justify-end gap-1.5 justify-self-end rounded-full" onClick={() => go("mehr")} aria-label={`Strap ${phase === "on" ? `verbunden${battery ? `, Akku ${battery}` : ""}` : phase === "off" ? `nicht verbunden${battery ? `, Akku zuletzt ${battery}` : ""}` : "wird verbunden"}, Einstellungen öffnen`}>
           {battery && <span className={`figure ${power! <= 15 ? "text-warm" : phase === "on" ? "text-ink" : "text-soft"}`}>{battery}</span>}
@@ -317,7 +318,7 @@ export function App() {
             {name === "schlaf" && <SleepView ask={() => setAsking(path)} profile={profile} day={current} days={days} data={shown!} today={current.key === today} go={go} />}
             {name === "erholung" && <RecoveryView ask={() => setAsking(path)} day={current} days={days} data={shown!} today={current.key === today} go={go} />}
             {name === "belastung" && <StrainView ask={() => setAsking(path)} day={current} days={days} data={shown!} profile={profile} go={go} today={current.key === today} />}
-            {name === "alter" && <AgeView key={id ?? ""} detail={id === "einfluss"} back={back("alter")} day={current} days={days} profile={profile} go={go} />}
+            {name === "alter" && (id === "trend" && profile.age !== null ? <AgeTrend day={current} days={days} profile={profile} /> : <AgeView day={current} days={days} profile={profile} go={go} />)}
             {name === "gesundheit" && <Health day={current} days={days} weights={shown!.weights} today={today} go={go} />}
             {name === "stress" && <StressView day={current} days={days} data={shown!} today={current.key === today} back={back("")} />}
             {name === "wert" && id in MARKS && <MarkView id={id as MarkId} day={current} days={days} go={replace} open={go} />}

@@ -14,7 +14,6 @@ import { StressCurve } from "./health";
 import { before, vitalTone } from "./home";
 import { EfficiencyCard, formatOf, GROUPS, isVital, MARKS, NeedCard, RhythmCard, shortOf, StressCard, TrendCard, type Group, type MarkId } from "./marks";
 import { Hypnogram } from "./sleep";
-import { MuscleWeek } from "./strength";
 
 type Source = { day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean; go: (to: string) => void };
 type Extra = { name: string; group: Group; node: (s: Source & { past: Day[] }) => ReactNode };
@@ -36,7 +35,6 @@ const EXTRAS: Record<string, Extra> = {
   tagpuls: { name: "Puls über den Tag", group: "belastung", node: ({ day, data, profile, go }) => { const hr = data.minutes.pulse(day.start, day.end); return (
     <Panel title="Puls über den Tag" open={() => go("belastung")}>{hr.length > 1 ? <SignalChart key={day.key} from={day.start} to={day.end} points={hr} scale={pulseScale(hr)} color="var(--color-curve)" label="Puls über den Tag" idle={day.workouts.length ? "Aktivitäten hinterlegt" : "Heute ohne Aktivität"} format={(x) => `${num(x)} bpm`} edges={[]} hoursAt={[0, 0.25, 0.5, 0.75, 1].map((p) => day.start + p * (day.end - day.start))} spans={day.workouts.map(({ workout: w }) => ({ start: w.start, end: Math.min(w.end, day.end), color: "#fff" }))} steps={zoneSteps(zoneBounds(profile))} /> : <None>Für diesen Tag liegt kein Puls je Minute vor.</None>}</Panel>
   ); } },
-  muskeln: { name: "Muskeln der Woche", group: "belastung", node: ({ day, days }) => <div className="*:mt-3!"><MuscleWeek days={days} day={day.key} /></div> },
   stress: { name: "Stressmonitor", group: "erholung", node: ({ day, days, data, today, go }) => {
     const s = stressOf(day, data), v = today ? s.now?.value ?? null : s.average, band = v === null ? null : stressBand(v);
     return <Panel title="Stressmonitor" open={() => go("stress")}>{s.total > 0 ? <><p className="mb-2 flex items-baseline justify-between gap-3 text-sm text-soft"><span>{today && s.now ? `Zuletzt ${clock(s.now.time)}` : "Tagesschnitt"}</span>{band && <span className="caps" style={{ color: STRESS_COLOR[band] }}>{band}<b className="figure ml-2 text-xl text-ink">{num(v!, 1)}</b></span>}</p><StressCurve day={day} days={days} points={s.points} /></> : <None>Für diesen Tag hat der Strap keinen Stress gemessen.</None>}</Panel>;

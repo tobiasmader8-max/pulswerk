@@ -35,8 +35,6 @@ export const EXERCISES: Exercise[] = [
 ];
 const BY_ID = new Map(EXERCISES.map((e) => [e.id, e]));
 export const exerciseOf = (id: string) => BY_ID.get(id);
-/** Zwischen 10 und 20 Sätzen je Woche und Muskelgruppe gelten als guter Reiz für Muskelaufbau. */
-export const WEEKLY_SETS = [10, 20] as const;
 
 const SOME_WEIGHT = 75, MEMORY = 90 * 86400;
 /** Ein Satz bis ans Limit zählt bei einer großen Übung etwa so viel wie zwei Minuten im harten Pulsbereich. */

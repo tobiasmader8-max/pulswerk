@@ -39,8 +39,8 @@ async function change(stores: Store[], job: (store: (s: Store) => IDBObjectStore
 }
 const read = async <T,>(store: Store, query?: IDBKeyRange) => done((await database()).transaction(store).objectStore(store).getAll(query)) as Promise<T[]>;
 
-/** So viele Tage hält die App im Arbeitsspeicher. Älteres bleibt gespeichert. */
-const KEEP_DAYS = 120;
+/** So viele Tage hält die App im Arbeitsspeicher, genug für ein halbes Jahr und das davor. Älteres bleibt gespeichert. */
+const KEEP_DAYS = 370;
 const JOURNAL = "journal", WEIGHTS = "gewicht";
 
 export async function loadData(now = Date.now() / 1000): Promise<Data> {

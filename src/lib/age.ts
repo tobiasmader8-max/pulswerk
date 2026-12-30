@@ -14,7 +14,7 @@ export type AgeId = "sleep" | "rhythm" | "steps" | "easy" | "hard" | "strength" 
 /** Stützpunkte aus Wert und Jahren, dazwischen linear, außerhalb gleichbleibend. Weniger Jahre sind besser. */
 const CURVES: Record<Exclude<AgeId, "vo2max">, [number, number][]> = {
   sleep: [[300, 2], [360, 1], [420, 0], [450, -0.7], [480, -0.7], [540, 0.3], [600, 1]],
-  rhythm: [[20, -1], [45, 0], [90, 1.2], [150, 2]],
+  rhythm: [[50, 2], [70, 1], [80, 0], [90, -0.9], [95, -1]],
   steps: [[2000, 2.5], [5000, 0.8], [7000, 0], [10000, -1.2], [13000, -1.6]],
   easy: [[0, 1], [150, 0], [300, -0.8], [600, -1.2]],
   hard: [[0, 0.4], [30, 0], [75, -0.9], [150, -1.2]],
@@ -45,17 +45,13 @@ export function limits(id: AgeId): [best: number, worst: number] {
 /** Ab hier (bei der Schlafdauer: in diesem Bereich) ist ein Wert so günstig, wie er sein sollte. */
 export function goal(id: AgeId, p: Profile): readonly [number, number?] {
   if (id === "vo2max") return [curve(VO2[p.sex!], p.age!) + 3.5];
-  return ({ sleep: [440, 495], rhythm: [30], steps: [10000], easy: [300], hard: [75], strength: [60], rhr: [50] } as const)[id];
+  return ({ sleep: [440, 495], rhythm: [90], steps: [10000], easy: [300], hard: [75], strength: [60], rhr: [50] } as const)[id];
 }
 export function yearsOf(id: AgeId, v: number, p: Profile) {
   if (id !== "vo2max") return curve(CURVES[id], v);
   // Eine Stufe (3,5 ml/kg/min) über dem Üblichen für Alter und Geschlecht zählt 0,7 Jahre.
   return Math.max(-VO2_YEARS, Math.min(VO2_YEARS, ((curve(VO2[p.sex!], p.age!) - v) / 3.5) * 0.7));
 }
-
-const spread = (v: number[]) => { const m = average(v); return Math.sqrt(average(v.map((x) => (x - m) ** 2))); };
-/** Minuten seit Mittag, damit Zeiten um Mitternacht nebeneinander liegen. */
-const sinceNoon = (t: number) => { const d = new Date(t * 1000); return (d.getHours() * 60 + d.getMinutes() + 720) % 1440; };
 
 /** Der jüngste Wert, den der Strap zu einer Aktivität nennt. */
 const strapVo2 = (list: Day[]) => list.flatMap((d) => d.workouts).filter((w) => w.workout.vo2max).sort((a, b) => b.workout.start - a.workout.start)[0]?.workout.vo2max;
@@ -65,8 +61,10 @@ function measure(list: Day[], p: Profile): Partial<Record<AgeId, number>> {
   const out: Partial<Record<AgeId, number>> = {}, nights = list.flatMap((d) => d.sleep ?? []);
   if (nights.length >= LEAST) {
     out.sleep = average(nights.map((n) => n.asleep));
-    out.rhythm = (spread(nights.map((n) => sinceNoon(n.night.start))) + spread(nights.map((n) => sinceNoon(n.night.end)))) / 2;
   }
+  // Dieselbe Schlafkonstanz wie auf der Schlafseite.
+  const even = list.flatMap((d) => d.rhythm ?? []);
+  if (even.length >= LEAST) out.rhythm = average(even);
   // Nur Tage, an denen der Strap überwiegend getragen und abgerufen wurde. Sonst sähe eine Lücke wie Stillstand aus.
   const worn = list.filter((d) => d.seen >= 600), week = (f: (d: Day) => number) => average(worn.map(f)) * 7;
   if (worn.length >= LEAST) {

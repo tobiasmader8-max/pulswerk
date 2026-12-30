@@ -9,7 +9,6 @@ import { CoachCard, Hero, Lane, Lanes, Line, Lines, RangeKey, Sheet, Track, typi
 import { average } from "../ui/trend";
 import { before } from "./home";
 import { KeyRows, WeekTrends } from "./marks";
-import { MuscleWeek } from "./strength";
 
 const zoneColor = (z: number) => `var(--color-zone${z})`;
 /** Stunden und Minuten groß, Sekunden klein dahinter. */
@@ -68,7 +67,6 @@ export function StrainView({ day, days, data, profile, go, today, ask }: { /** �
           <Line {...row} name="Höchster Puls" mark={blue} pick={peak} format={(x) => num(x)} good={0} least={3} />
         </Lines>
       </Sheet></div>
-      <MuscleWeek days={days} day={day.key} />
     </>
   );
 }

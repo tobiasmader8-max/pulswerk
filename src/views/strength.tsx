@@ -1,11 +1,10 @@
 import { Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { num } from "../lib/format";
-import type { Day } from "../lib/metrics";
-import { shiftDay, type DayKey, type StrengthSet, type Workout } from "../lib/model";
-import { EFFORTS, EXERCISES, exerciseOf, GROUPS, validSet, WEEKLY_SETS, type MuscleLoad } from "../lib/muscles";
+import type { StrengthSet, Workout } from "../lib/model";
+import { EFFORTS, EXERCISES, exerciseOf, GROUPS, validSet, type MuscleLoad } from "../lib/muscles";
 import { Confirm, primary, secondary, Section } from "../ui/parts";
-import { RangeKey, Track } from "../ui/sheet";
+import { Track } from "../ui/sheet";
 
 type Row = { exercise: string; weight: string; reps: string };
 /** Angefangene Eingaben je Aktivität. Sie überstehen einen Seitenwechsel und auch, dass iOS die Seite schließt. */
@@ -75,18 +74,5 @@ function Editor({ id, first, last, save, close }: { id: string; first: StrengthS
       {error && <p role="alert" className="mt-3 text-bad">{error}</p>}
       <div className="mt-4 flex flex-wrap gap-3 [&>button]:flex-1">{same(list) ? <button type="button" className={secondary} onClick={leave}>Abbrechen</button> : <Confirm className={secondary} label="Abbrechen" question="Deine Eingaben verwerfen?" yes="Verwerfen" no="Weiter eintragen" run={leave} />}<button type="submit" className={primary} disabled={busy}>Speichern</button></div>
     </form>
-  );
-}
-
-/** Sätze je Muskelgruppe in den sieben Tagen bis `day`. */
-export function MuscleWeek({ days, day }: { days: Map<DayKey, Day>; day: DayKey }) {
-  const list = [...days.values()].filter((d) => d.key > shiftDay(day, -7) && d.key <= day).flatMap((d) => d.workouts.flatMap((w) => w.stats.muscle ?? []));
-  if (!list.length) return null;
-  const [lo, hi] = WEEKLY_SETS, of = (g: (typeof GROUPS)[number]) => list.reduce((n, m) => n + m.groups[g], 0), top = Math.max(hi * 1.2, ...GROUPS.map(of));
-  return (
-    <Section title="Muskeln in 7 Tagen">
-      <div className="rounded-2xl bg-panel p-4"><p className="text-sm text-soft"><RangeKey>Guter Reiz: {lo} bis {hi} Sätze pro Woche</RangeKey></p>
-        <ul className="mt-3 space-y-1.5">{GROUPS.map((g) => <li key={g} className="grid grid-cols-[5.5rem_1fr_2.5rem] items-center gap-3">{g}<Track share={of(g) / top} range={[lo / top, hi / top]} color="var(--color-muskel)" /><span className="figure text-right">{sets(of(g))}</span></li>)}</ul></div>
-    </Section>
   );
 }
