@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoData } from "../lib/demo";
-import { baseline, buildDays, nightStats, nightStress, nightStressOf, sleepRhythm, sleepScore, planProgress, pulseCurve, pulseTime, goalsOf, restingEnergy, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
+import { baseline, buildDays, nightStats, nightStress, nightStressOf, sleepRhythm, sleepScore, pulseDip, planProgress, pulseCurve, pulseTime, goalsOf, restingEnergy, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
 import { dayKey, dayStart, DEFAULT_PROFILE, emptyData, Minutes, shiftDay, type Workout } from "../lib/model";
 import { smooth } from "../lib/smooth";
 import { validZones } from "../lib/profile";
@@ -40,21 +40,28 @@ describe("Erholung", () => {
 });
 
 describe("Schlafwert und Muskelarbeit", () => {
-  const calm = { niedrig: 80, mittel: 15, hoch: 5 }, good = { asleep: 480, need: 480, efficiency: 95, rhythm: 90, stress: calm };
-  it("setzt sich aus vier Teilen zusammen", () => {
-    expect(sleepScore({ ...good, efficiency: 100, rhythm: 100, stress: { niedrig: 100, mittel: 0, hoch: 0 } })).toBe(100);
-    expect(sleepScore(good)).toBe(95);
-    // Mehr als der Bedarf bringt nichts dazu. Bei der Hälfte retten gute Zeiten und wenig Wachliegen den Wert nicht.
-    expect(sleepScore({ ...good, asleep: 600 })).toBe(95);
-    expect(sleepScore({ ...good, asleep: 240 })).toBe(31);
-    expect(sleepScore({ ...good, asleep: 400 })).toBe(84);
-    // Die ganze Skala: ein Viertel des Bedarfs ergibt 0, sehr ungewohnte Zeiten kosten rund 20 Punkte.
-    expect(sleepScore({ ...good, asleep: 120 })).toBe(0);
-    expect(sleepScore({ ...good, rhythm: 50 })).toBe(73);
+  const good = { asleep: 480, need: 480, deep: 80, rem: 125, dip: 32, efficiency: 95, rhythm: 90 };
+  it("zieht für jeden Mangel Punkte ab", () => {
+    expect(sleepScore(good)).toBe(100);
+    // Mehr als das Ziel bringt nichts dazu.
+    expect(sleepScore({ ...good, asleep: 600, deep: 140, rem: 200, dip: 45, efficiency: 100, rhythm: 100 })).toBe(100);
+    expect(sleepScore({ ...good, asleep: 420 })).toBe(91);
+    expect(sleepScore({ ...good, deep: 34 })).toBe(83);
+    expect(sleepScore({ ...good, dip: 16 })).toBe(88);
+    expect(sleepScore({ ...good, rem: 60 })).toBe(94);
+    expect(sleepScore({ ...good, rhythm: 50 })).toBe(75);
+    // Die ganze Skala: Zwei Stunden Schlaf mit wenig Tiefschlaf ergeben fast nichts.
+    expect(sleepScore({ ...good, asleep: 120, deep: 25, rem: 15, rhythm: 60 })).toBeLessThan(5);
     for (let a = 0; a < 480; a++) { const step = sleepScore({ ...good, asleep: a + 1 }) - sleepScore({ ...good, asleep: a }); expect(step).toBeGreaterThanOrEqual(0); expect(step).toBeLessThanOrEqual(1); }
-    expect(sleepScore({ ...good, rhythm: 40 })).toBeLessThan(sleepScore(good));
-    expect(sleepScore({ ...good, stress: { niedrig: 40, mittel: 20, hoch: 40 } })).toBeLessThan(sleepScore(good));
-    expect(sleepScore({ ...good, rhythm: null, stress: null })).toBe(100);
+    // Fehlt eine Messung, gilt eine übliche Nacht, keine perfekte.
+    expect(sleepScore({ ...good, dip: null, rem: null, rhythm: null })).toBe(89);
+  });
+  it("misst den Pulsabfall ohne Aktivitäten und Wachphasen", () => {
+    const start = T0, n: Night = { ...night(start, 480), stages: [{ kind: "leicht", start, end: start + 7 * 3600 }, { kind: "wach", start: start + 7 * 3600, end: start + 8 * 3600 }] }, m = new Minutes();
+    for (let t = start - 16 * 3600; t < n.end; t += 60) m.put(t, t < start - 10 * 3600 ? 80 : t < start - 9 * 3600 ? 160 : t < start ? 80 : t < start + 7 * 3600 ? 60 : 90, 0, true);
+    const run: Workout = { id: "x", sport: "run", start: start - 10 * 3600, end: start - 9 * 3600, pauses: [], hr: [], track: [], distance: null }, s = nightStats(n, m, []);
+    expect(pulseDip(s, start - 16 * 3600, m, [run])).toBe(25);
+    expect(pulseDip(s, start - 3 * 3600, m, [run])).toBeNull();
   });
   it("wiegt HRV im Tiefschlaf dreifach und lässt Wachzeit weg", () => {
     const n: Night = { ...night(T0, 120), stages: [{ kind: "tief", start: T0, end: T0 + 1800 }, { kind: "leicht", start: T0 + 1800, end: T0 + 5400 }, { kind: "wach", start: T0 + 5400, end: T0 + 7200 }] };
@@ -112,7 +119,7 @@ describe("Werte vom Strap", () => {
     for (let i = 0; i < 480; i++) d.minutes.put(nights[11].start + i * 60, 44, 0, true);
     const days = [...buildDays(d, DEFAULT_PROFILE, T0 + 11 * 86400 + 60000).values()];
     expect(days.map((x) => x.sleep!.rhr)).toEqual([50, 51, 50, 51, 50, null, 50, 51, 50, 51, 50, 51]);
-    expect(days.at(-1)).toMatchObject({ strapScore: 77, sleepScore: 95 });
+    expect(days.at(-1)).toMatchObject({ strapScore: 77, sleepScore: 86 });
     expect(days.map((x) => x.recovery!.score !== null)).toEqual([...Array(8).fill(false), true, true, true, true]);
     // Ohne Werte vom Strap zählt die eigene Messung, Nächte ohne Messung bleiben leer.
     const own = [...buildDays({ ...d, samples: [] }, DEFAULT_PROFILE, T0 + 11 * 86400 + 60000).values()];
@@ -122,8 +129,8 @@ describe("Werte vom Strap", () => {
     const n = { ...night(T0, 600), score: null, minutes: { tief: 60, leicht: 380, rem: 60, wach: 100 } }, d = { ...emptyData(), nights: [n] };
     const day = buildDays(d, DEFAULT_PROFILE, T0 + 60000).get(dayKey(n.end))!;
     expect(day.covered).toBe(104);
-    // Der Bedarf ist gedeckt, die 100 Minuten wach kosten über die Effizienz.
-    expect(day.sleepScore).toBe(90);
+    // Der Bedarf ist gedeckt, wenig Tiefschlaf und REM und 100 Minuten wach kosten trotzdem.
+    expect(day.sleepScore).toBe(77);
   });
   it("zählt nur die Phasen dieser Nacht und lässt Nächte auf dem Tisch weg", () => {
     const n: Night = { ...night(T0, 480), stages: [{ kind: "leicht", start: T0, end: T0 + 300 * 60 }, { kind: "wach", start: T0 + 300 * 60, end: T0 + 480 * 60 }] }, m = new Minutes();

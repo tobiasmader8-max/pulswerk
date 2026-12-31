@@ -14,7 +14,7 @@ import { MonthChart, WeeksChart } from "../ui/months";
 import { BLOCK, BLOCKS, niceTicks, monthOf, sumTicks } from "../lib/months";
 import { METRICS, vitalsOf, vitalTone } from "./home";
 
-export type MarkId = "schlafwert" | "dauer" | "bedarf" | "erholsam" | "konstanz" | "bett" | "effizienz" | "nachtstress" | "mangel" | "erholung" | "hrv" | "rhr" | "breath" | "temperature" | "spo2" | "last" | "zonen13" | "zonen45" | "kraft" | "training" | "steps" | "kalorien";
+export type MarkId = "schlafwert" | "dauer" | "bedarf" | "erholsam" | "konstanz" | "bett" | "effizienz" | "abfall" | "nachtstress" | "mangel" | "erholung" | "hrv" | "rhr" | "breath" | "temperature" | "spo2" | "last" | "zonen13" | "zonen45" | "kraft" | "training" | "steps" | "kalorien";
 type Mark = {
   name: string; icon: LucideIcon; /** 0 heißt: weder mehr noch weniger ist besser. */ good: 1 | -1 | 0; /** Grenzen zu ausreichend und optimal, nur bei Prozenten. */ steps?: [number, number];
   /** Name, wo ein zweiter Wert gleich heißt. */ long?: string;
@@ -40,13 +40,14 @@ const zoneMark = (name: string, icon: LucideIcon, zones: number[], about: string
 });
 /** Prozentwerte haben `steps`, alle ohne `own` und `steps` zählen in Minuten. */
 export const MARKS: Record<MarkId, Mark> = {
-  schlafwert: { name: "Schlafwert", icon: Star, good: 1, steps: [70, 85], pick: (d) => d.sleepScore, about: "Fasst die Nacht in einer Zahl zusammen: 45 % zählt, wie viel deines Bedarfs du geschlafen hast, 25 % die Schlafkonstanz, je 15 % die Schlafeffizienz und wie wenig hoher Stress in der Nacht war. Fehlt viel Schlaf, begrenzt das den Wert: Bei der Hälfte deines Bedarfs sind höchstens 31 % möglich.", missing: NO_NIGHT },
+  schlafwert: { name: "Schlafwert", icon: Star, good: 1, steps: [70, 85], pick: (d) => d.sleepScore, about: "Beginnt bei 100, jeder Mangel zieht ab. Am meisten zählt, wie viel deines Bedarfs du geschlafen hast: Eine Stunde weniger kostet rund 9 Punkte, dazu fehlen dann meist Tief- und REM-Schlaf. Bis zu 35 Punkte kostet zu wenig Tiefschlaf, je bis zu 25 ein geringer Pulsabfall und ungewohnte Schlafzeiten, bis zu 12 zu wenig REM und bis zu 10 langes Wachliegen.", missing: NO_NIGHT },
   dauer: { name: "Schlaf vs. Bedarf", long: "Schlaf vs. Bedarf (Stunden)", icon: BedDouble, good: 1, pick: (d) => d.sleep?.asleep ?? null, meanName: "Ø geschlafen", about: "Wie lange du geschlafen hast, neben dem, was du in dieser Nacht gebraucht hättest.", missing: NO_NIGHT },
   bedarf: { name: "Schlaf vs. Bedarf", long: "Schlaf vs. Bedarf (%)", icon: Clock3, good: 1, steps: [70, 85], pick: (d) => (d.covered === null ? null : Math.min(100, d.covered)), about: "Wie viel deines Schlafbedarfs du in der Nacht erreicht hast. Der Bedarf steigt mit Schlafmangel und Belastung und sinkt, wenn du am Tag geschlafen hast.", missing: NO_NIGHT },
   erholsam: { name: "Erholsamer Schlaf", icon: Sparkles, good: 1, pick: (d) => (d.sleep ? d.sleep.night.minutes.tief + (d.sleep.night.minutes.rem ?? 0) : null), about: "Tiefschlaf und REM-Schlaf zusammen. In diesen Phasen erholen sich Körper und Kopf am meisten.", missing: NO_NIGHT },
   konstanz: { name: "Schlafkonstanz", icon: Repeat, good: 1, steps: [70, 80], pick: (d) => d.rhythm, about: "Wie ähnlich du zu den vier Nächten davor ins Bett gehst und aufstehst. Immer dieselben Zeiten ergeben 100 %.", missing: "Dafür braucht es drei der vier Nächte davor." },
   bett: { name: "Zeit im Bett", icon: Timer, good: 0, pick: inBed, about: "Wann deine Nacht begann und endete, Wachphasen eingerechnet.", missing: NO_NIGHT },
   effizienz: { name: "Schlafeffizienz", icon: MoonStar, good: 1, steps: [80, 90], pick: (d) => d.sleep?.efficiency ?? null, about: "Der Anteil der Zeit im Bett, in der du wirklich geschlafen hast.", missing: NO_NIGHT },
+  abfall: { name: "Pulsabfall", icon: HeartPulse, good: 1, steps: [12, 20], pick: (d) => d.dip, about: "Wie viel niedriger dein Puls im Schlaf liegt als am Tag davor, Aktivitäten nicht mitgerechnet. Ein kräftiger Abfall zeigt, dass Herz und Kreislauf zur Ruhe kommen. Alkohol, spätes Essen und späte harte Einheiten verringern ihn.", missing: "Dafür braucht es genug Puls am Tag und in der Nacht." },
   nachtstress: { name: "Hoher Schlafstress", icon: Gauge, good: -1, steps: [20, 10], pick: (d) => d.nightStress && Math.round(d.nightStress.hoch), mean: (d) => d.nightStress && (d.nightStress.hoch / 100) * (inBed(d) ?? 0), meanName: "Ø hoher Stress", about: "Der Anteil der Nacht mit hohem Stress. Es gelten dieselben Grenzen wie im Stressmonitor: niedrig unter 1, mittel bis 2, hoch ab 2 von 3. Im Schlaf ist hoher Stress selten, mehr davon kommt oft nach Alkohol, spätem Essen oder hartem Training.", missing: "Für diese Nacht hat der Strap keine Stresswerte geliefert." },
   mangel: { name: "Schlafmangel", icon: Hourglass, good: -1, pick: (d) => d.shortfall, about: "Wie viel dir pro Nacht im Schnitt zum Schlafziel fehlt, aus den letzten zwei Wochen. Jüngere Nächte zählen mehr.", missing: "Dafür braucht es sieben Nächte aus zwei Wochen." },
   erholung: { name: "Erholung", icon: Activity, good: 1, steps: [34, 67], levels: [["Niedrig", BAND_COLOR.niedrig], ["Mittel", BAND_COLOR.mittel], ["Gut", BAND_COLOR.gut]], pick: (d) => d.recovery?.score ?? null, about: "Wie bereit dein Körper für Belastung ist, verglichen mit dir selbst. Rund 60 ist deine normale Nacht. Die HRV zählt etwa dreimal so viel wie Ruhepuls und Schlaf, im Tiefschlaf am stärksten. Atmung, Temperatur und Sauerstoff ziehen nur ab, wenn sie auffallen.", missing: "Dafür braucht es sieben Nächte mit HRV und Puls." },
@@ -66,12 +67,12 @@ export const MARKS: Record<MarkId, Mark> = {
 };
 export const VITALS = ["hrv", "rhr", "breath", "temperature", "spo2"], isVital = (id: MarkId) => VITALS.includes(id);
 /** Der Tag gehört in die Kategorie, in der sein Wert steht. Auf der Seite lässt sich nur darin wechseln. */
-export const GROUPS = { schlaf: ["schlafwert", "dauer", "bedarf", "erholsam", "konstanz", "bett", "effizienz", "nachtstress", "mangel"], erholung: ["erholung", "hrv", "rhr", "breath", "temperature", "spo2"], belastung: ["last", "zonen13", "zonen45", "steps", "kalorien", "kraft", "training"] } satisfies Record<string, MarkId[]>;
+export const GROUPS = { schlaf: ["schlafwert", "dauer", "bedarf", "erholsam", "konstanz", "bett", "effizienz", "abfall", "nachtstress", "mangel"], erholung: ["erholung", "hrv", "rhr", "breath", "temperature", "spo2"], belastung: ["last", "zonen13", "zonen45", "steps", "kalorien", "kraft", "training"] } satisfies Record<string, MarkId[]>;
 export type Group = keyof typeof GROUPS;
 export const groupOf = (id: MarkId) => (Object.keys(GROUPS) as Group[]).find((g) => (GROUPS[g] as MarkId[]).includes(id))!;
 export const formatOf = (m: Mark) => m.own?.format ?? (m.steps ? percent : (v: number) => `${hours(v)} h`), shortOf = (m: Mark) => m.own?.short ?? (m.steps ? (v: number) => `${num(v)}%` : hours);
 /** Der Bedarf fehlt hier, er hat auf der Schlafseite seine eigene Karte. */
-const GLANCE: MarkId[] = ["konstanz", "effizienz", "nachtstress"];
+const GLANCE: MarkId[] = ["konstanz", "effizienz", "abfall", "nachtstress"];
 const LEVELS: [string, string][] = [["Schlecht", "var(--color-warm)"], ["Ausreichend", "var(--color-soft)"], ["Optimal", "var(--color-gut)"]];
 /** 0 schlecht, 1 ausreichend, 2 optimal. */
 const levelOf = ([ok, best]: [number, number], v: number) => (best > ok ? (v >= best ? 2 : v >= ok ? 1 : 0) : v <= best ? 2 : v <= ok ? 1 : 0);
@@ -82,7 +83,7 @@ const percent = (v: number) => `${num(v)} %`;
 
 const Dashes = ({ level }: { level: number | null }) => <span className="flex shrink-0 gap-1" aria-hidden>{LEVELS.map(([, color], i) => <span key={i} className="h-1.5 w-4 rounded-xs max-[350px]:w-3" style={{ background: i === level ? color : "var(--color-line)" }} />)}</span>;
 
-/** Drei Werte der Nacht auf einen Blick. Antippen öffnet den Verlauf. */
+/** Vier Werte der Nacht auf einen Blick. Antippen öffnet den Verlauf. */
 export function SleepMarks({ day, go }: { day: Day; go: (to: string) => void }) {
   return (
     <section className="mt-4 rounded-2xl bg-panel px-4 pb-4" aria-label="Schlaf auf einen Blick">
@@ -190,7 +191,7 @@ function HalfYear({ id, slots }: { id: MarkId; slots: Slot[] }) {
 }
 
 /** Schon in der Woche eine Linie: Sie bewegen sich in einem engen Bereich oder zählen als Verlauf. */
-const LINES: MarkId[] = ["effizienz"];
+const LINES: MarkId[] = ["effizienz", "abfall"];
 /** Bleiben auch im Monat Säulen. */
 const COLUMNS: MarkId[] = ["last", "steps", "kalorien"];
 /** Ein Abschnitt der Zeitachse: ein Tag, ohne Daten leer. */
