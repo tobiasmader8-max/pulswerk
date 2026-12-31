@@ -62,5 +62,6 @@ export default defineConfig(({ mode }) => ({
   base: mode === "app" ? "./" : "/pulswerk/",
   plugins: [react(), tailwindcss(), csp, ...(mode === "app" ? [] : [offline, ...(FIBONACCI ? [spacing] : [])])],
   build: { target: "safari16", outDir: mode === "app" ? "dist-app" : "dist" },
-  test: { include: ["src/**/*.test.ts"] },
+  // Der Mac, der die App baut, rechnet oft zehnmal langsamer. Fünf Sekunden reichen dort nicht immer.
+  test: { include: ["src/**/*.test.ts"], testTimeout: 60_000 },
 }));
