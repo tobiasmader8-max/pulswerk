@@ -118,7 +118,13 @@ Du baust dir Wissen über die Person auf und nutzt es, ohne es aufzuzählen.
 /** Nur im Gespräch: Vorschläge zum Antippen. Die JSON-Antworten kämen damit durcheinander. */
 const NEXT = `
 
-Schreib als allerletzte Zeile immer "Weiter:" und dahinter drei kurze Sätze aus Sicht der Person, getrennt durch " | ". Es sind Fragen oder Antworten, die sie jetzt am ehesten schicken würde, je höchstens sechs Wörter.`;
+Schreib als allerletzte Zeile immer "Weiter:" und dahinter drei kurze Nachrichten, getrennt durch " | ", je höchstens sechs Wörter. Die Person tippt eine davon an und schickt sie dir. Es spricht also immer die Person, "ich" ist die Person und "du" bist du, der Coach.
+- Richtig sind Fragen und Bitten an dich, die zu deiner Antwort passen: "Wie schlafe ich heute besser?", "Gib mir Tipps dazu", "Vergleich das mit letzter Woche".
+- Hast du am Ende etwas gefragt, sind es mögliche Antworten der Person darauf: "Ja, heute Abend", "Nein, ich habe Ruhetag".
+- Falsch ist alles, was du die Person fragen würdest: "Brauchst du Tipps?", "Wie fühlst du dich?", "Möchtest du mehr wissen?".`;
+/** Vertauscht die KI doch einmal die Rollen, fällt der Vorschlag weg. */
+const ASKS = "brauchst|möchtest|magst|willst|bist|fühlst|planst|trainierst|schläfst|gehst|trinkst|isst|nimmst|warst|hattest|machst|spürst|interessiert";
+const swapped = (q: string) => new RegExp(`(^|\\s)(dich|dir|dein|deine[mnrs]?)(?![\\p{L}])|^(${ASKS}) (du|es)(?!\\p{L})|^(was|wie|wann|wo|warum|womit|wozu|welche[mnrs]?|wie viel|wie lange|wie oft)( \\S+)? (${ASKS}|hast) du(?!\\p{L})|^hast du (?!(ein|eine|einen|noch|mehr|andere|weitere|konkrete)?\\s?(ein|eine|einen)?\\s?(tipp|idee|vorschl|plan|beispiel|übung))`, "iu").test(q);
 
 export type Turn = { who: "du" | "coach"; text: string; /** Gefragt war seine Meinung zur offenen Seite. */ opinion?: boolean; /** Was er sich dabei gemerkt hat. */ learned?: string[]; /** Was sich als Nächstes antippen lässt. */ next?: string[]; note?: string; /** Es kam keine vollständige Antwort, die Frage lässt sich wiederholen. */ failed?: boolean };
 type Chat = { turns: Turn[]; busy: boolean; /** Kennung der Seite, um die es geht. */ about: string | null };
@@ -214,7 +220,7 @@ export function splitAnswer(raw: string): { text: string; next: string[]; learn:
     if (m) found[m[1]].push(...pointsIn(m[2])); else if (!(i === lines.length - 1 && last && HIDDEN.some((w) => `${w}:`.startsWith(last)))) keep.push(line);
   });
   const real = (x: string) => !/^(nichts|keine?s?|entfällt|-+)[.!]?$/i.test(x);
-  return { text: keep.length === lines.length ? raw : keep.join("\n").trimEnd(), next: found.Weiter.filter((x) => x.length <= 60).slice(0, 3), learn: found.Merken.filter(real).slice(0, 4), drop: found.Vergessen.filter((x) => /^[a-z0-9]{4,12}$/.test(x)) };
+  return { text: keep.length === lines.length ? raw : keep.join("\n").trimEnd(), next: found.Weiter.filter((x) => x.length <= 60 && !swapped(x)).slice(0, 3), learn: found.Merken.filter(real).slice(0, 4), drop: found.Vergessen.filter((x) => /^[a-z0-9]{4,12}$/.test(x)) };
 }
 
 /** Hängt an der Frage nach der Meinung zur offenen Seite. */

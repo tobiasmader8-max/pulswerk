@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ask, askAgain, BAD_KEY, chatNow, draftOf, forgetChats, keepDraft, switchChat } from "../lib/coach";
+import { ask, askAgain, BAD_KEY, chatNow, draftOf, forgetChats, keepDraft, splitAnswer, switchChat } from "../lib/coach";
 import { opinionOf } from "../lib/focus";
 import { MARKS } from "../views/marks";
 import { fill } from "../lib/meals";
@@ -46,4 +46,10 @@ describe("Gespräche je Seite", () => {
 it("übernimmt Antworten aus Tagwaage, ohne eigene zu überschreiben", () => {
   expect(fill(["alkohol"], ["!alkohol", "spaetessen"])).toEqual(expect.arrayContaining(["alkohol", "spaetessen"]));
   expect(fill(["alkohol"], ["!alkohol"])).not.toContain("!alkohol");
+});
+
+it("schlägt nur vor, was die Person den Coach fragen würde", () => {
+  const next = (q: string) => splitAnswer(`Gut.\nWeiter: ${q}`).next;
+  for (const q of ["Brauchst du Tipps?", "Wie fühlst du dich?", "Möchtest du mehr wissen?", "Was hast du heute vor?", "Hast du Schmerzen?", "Hast du gut geschlafen?", "Wie war dein Training?", "Soll ich dir helfen?", "Wie lange möchtest du trainieren?"]) expect(next(q), q).toEqual([]);
+  for (const q of ["Hast du Tipps?", "Hast du einen Tipp?", "Hast du noch Ideen?", "Was empfiehlst du?", "Was meinst du damit?", "Wie schlafe ich besser?", "Ja, heute Abend", "Soll ich heute trainieren?", "Gib mir Tipps dazu", "Woran erkennst du das?"]) expect(next(q), q).toEqual([q]);
 });
