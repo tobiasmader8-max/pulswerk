@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import { createHash } from "node:crypto";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+import { FIBONACCI, spacing } from "./spacing";
 
 /** Nur im Build: Erlaubt sind nur Satellitenbilder von Esri und Anfragen an Groq, die erst der eingeschaltete Coach stellt, und nach dem Koppeln der Zwischenspeicher für Tagwaage. An andere Server kann die Seite nichts schicken. */
 const csp: Plugin = {
@@ -59,7 +60,7 @@ const offline: Plugin = {
 export default defineConfig(({ mode }) => ({
   // "app" baut den Inhalt der iPhone-App, sonst entsteht die Website.
   base: mode === "app" ? "./" : "/pulswerk/",
-  plugins: [react(), tailwindcss(), csp, ...(mode === "app" ? [] : [offline])],
+  plugins: [react(), tailwindcss(), csp, ...(mode === "app" ? [] : [offline, ...(FIBONACCI ? [spacing] : [])])],
   build: { target: "safari16", outDir: mode === "app" ? "dist-app" : "dist" },
   test: { include: ["src/**/*.test.ts"] },
 }));
