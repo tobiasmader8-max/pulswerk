@@ -30,6 +30,12 @@ describe("Eichung der Erholung", () => {
     expect(share("gut")).toBeGreaterThan(0.15); expect(share("gut")).toBeLessThan(0.5);
     expect(share("niedrig")).toBeGreaterThan(0.06); expect(share("niedrig")).toBeLessThan(0.35);
   });
+  it("lässt eine etwas wärmere Haut oder schnellere Atmung eine gute Nacht nicht verderben", () => {
+    const old = Array.from({ length: 40 }, (_, i) => night(i, { hrv: 100 + ((i % 5) - 2) * 4, rhr: 47 + ((i % 3) - 1), breath: 14 + ((i % 5) - 2) * 0.3, temp: 34 + ((i % 7) - 3) * 0.15, score: 80 + (i % 5) * 3 })), at = (o: Off) => { const n = night(40, { hrv: 104, rhr: 46, breath: 14, score: 85, ...o }); return recovery(n, old, slept(n, old)).score!; };
+    expect(at({}) - at({ temp: 35 })).toBeLessThan(5);
+    expect(at({}) - at({ breath: 14.8 })).toBeLessThan(5);
+    expect(at({}) - at({ breath: 16 })).toBeGreaterThan(15);
+  });
   it("erkennt schlechte Nächte", () => {
     expect(Math.abs(of({}) - NORMAL)).toBeLessThan(5);
     expect(bandOf(of({ hrv: 32 }))).toBe("niedrig");

@@ -27,7 +27,7 @@ export function baseline(values: number[], floor: number): Baseline | null {
 /** So viele Punkte bringt ein ganz üblicher Wert. Jeder Teil der Erholung ist darauf geeicht, darüber ist er besser als sonst, darunter schlechter. */
 export const NORMAL = 50;
 /** `z` zählt in eigenen Streuungen: eine darunter ergibt 12 Punkte, eine darüber 88. Steilheit und Mitte sind so gewählt, dass die Erholung nah an der von Bevel liegt. */
-const toScore = (z: number) => 100 / (1 + Math.exp(-(2 * z + Math.log(NORMAL / (100 - NORMAL)))));
+const toScore = (z: number, steep = 2) => 100 / (1 + Math.exp(-(steep * z + Math.log(NORMAL / (100 - NORMAL)))));
 /** Kleine Abweichungen gelten als Rauschen. */
 const deadZone = (z: number) => Math.sign(z) * Math.max(0, Math.abs(z) - 0.5);
 
@@ -202,7 +202,7 @@ export type Band = "gut" | "mittel" | "niedrig";
 export const bandOf = (score: number): Band => (score >= 67 ? "gut" : score >= 34 ? "mittel" : "niedrig");
 
 /** Höher kann die Erholung mit diesem Teil nicht werden. Die Grenze sinkt gleitend, damit ein Hundertstel Grad nie viele Punkte kostet. */
-export const roofOf = (c: Pick<Contributor, "factor" | "score">) => (c.factor === "spo2" ? 100 : c.factor === "hrv" ? 25 + 1.5 * c.score : 45 + (55 / 35) * c.score);
+export const roofOf = (c: Pick<Contributor, "factor" | "score">) => (c.factor === "spo2" ? 100 : c.factor === "hrv" ? 25 + (75 / 34) * c.score : 45 + (55 / (c.factor === "temperature" || c.factor === "breath" ? 26 : 15)) * c.score);
 
 /**
  * Wie weit die Nacht vom eigenen Üblichen entfernt ist. `earlier` sind die Nächte davor, die älteste zuerst.
@@ -237,8 +237,8 @@ export function recovery(tonight: NightStats, earlier: NightStats[], sleep: { sc
   add("sleep", 16, sleep.score, own && own.center, toScore(own ? 0.5 * fixed + 0.5 * ((sleep.score - own.center) / own.spread) : fixed));
   for (const [factor, weight, floor] of [["temperature", 4, 0.15], ["breath", 4, 0.5]] as const) {
     const base = baseline(nums(earlier, (n) => n[factor]), floor), v = tonight[factor];
-    // Eine Änderung zählt in beide Richtungen.
-    if (base && v !== null) add(factor, weight, v, base.center, toScore(-Math.max(0, deadZone(Math.abs(v - base.center) / base.spread))));
+    // Eine Änderung zählt in beide Richtungen, aber sanfter als HRV und Puls: Ein warmes Zimmer soll eine gute Nacht nicht verderben.
+    if (base && v !== null) add(factor, weight, v, base.center, toScore(-Math.max(0, deadZone(Math.abs(v - base.center) / base.spread)), 1.2));
   }
   const oxygen = baseline(nums(earlier, (n) => n.spo2), 0.5);
   if (oxygen && tonight.spo2 !== null) add("spo2", 2, tonight.spo2, oxygen.center, NORMAL - 25 * Math.max(0, oxygen.center - tonight.spo2 - 1));

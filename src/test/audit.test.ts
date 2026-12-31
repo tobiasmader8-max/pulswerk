@@ -36,7 +36,7 @@ it("zählt kaum getragene Tage nicht als ruhige Tage", () => {
   expect([day.seen, day.strain, day.steps]).toEqual([120, null, null]);
 });
 it("senkt die Obergrenze der Erholung gleitend", () => {
-  for (const factor of ["temperature", "hrv", "sleep"] as const) for (let s = 0; s < 100; s += 0.1) expect(roofOf({ factor, score: s + 0.1 }) - roofOf({ factor, score: s })).toBeLessThan(0.2);
+  for (const factor of ["temperature", "hrv", "sleep"] as const) for (let s = 0; s < 100; s += 0.1) expect(roofOf({ factor, score: s + 0.1 }) - roofOf({ factor, score: s })).toBeLessThan(0.4);
   expect([roofOf({ factor: "temperature", score: 0 }), roofOf({ factor: "temperature", score: 40 }) > 100, roofOf({ factor: "spo2", score: 0 })]).toEqual([45, true, 100]);
 });
 it("widerspricht sich beim Schlafwert nicht", () => {

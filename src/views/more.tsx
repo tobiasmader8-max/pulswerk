@@ -225,8 +225,8 @@ const PAGES: Record<string, [string, (p: Props) => ReactNode]> = {
 /** Die letzten zehn Tage in Textform, mit dem, was der Strap selbst gemeldet hat. */
 function compare(days: Map<DayKey, Day>) {
   const v = (x: number | null | undefined, digits = 0) => (x == null ? "–" : num(x, digits));
-  return ["Tag | Schlaf von–bis | geschlafen/Bedarf | wach | Schlafwert (Strap) | HRV | Ruhepuls | Ø Puls Nacht | Erholung (Strap) | Belastung",
-    ...[...days.values()].slice(-10).map((d) => { const s = d.sleep; return `${d.key} | ${s ? `${clock(s.night.start)}–${clock(s.night.end)} | ${hours(s.asleep)}/${hours(d.need)} | ${hours(s.awake)} | ${v(d.sleepScore)} (${v(s.night.score)}) | ${v(s.hrv)} | ${v(s.rhr)} | ${v(s.night.heartRate)}` : "– | – | – | – | – | – | –"} | ${v(d.recovery?.score)} (${v(d.strapScore)}) | ${v(d.strain, 1)}`; })].join("\n");
+  return ["Tag | Schlaf von–bis | geschlafen/Bedarf | wach | Schlafwert (Strap) | HRV | Ruhepuls | Ø Puls Nacht | Erholung (Strap) | Belastung | Atmung | Hauttemperatur | Sauerstoff | Pulsabfall",
+    ...[...days.values()].slice(-10).map((d) => { const s = d.sleep; return `${d.key} | ${s ? `${clock(s.night.start)}–${clock(s.night.end)} | ${hours(s.asleep)}/${hours(d.need)} | ${hours(s.awake)} | ${v(d.sleepScore)} (${v(s.night.score)}) | ${v(s.hrv)} | ${v(s.rhr)} | ${v(s.night.heartRate)}` : "– | – | – | – | – | – | –"} | ${v(d.recovery?.score)} (${v(d.strapScore)}) | ${v(d.strain, 1)} | ${v(s?.breath, 1)} | ${v(s?.temperature, 1)} | ${v(s?.spo2, 1)} | ${v(d.dip)}`; })].join("\n");
 }
 
 const Field = ({ label, note, bad = false, children }: { label: string; note?: string; bad?: boolean; children: ReactNode }) => <label className="block"><span className="mb-1.5 block font-medium">{label}</span>{children}{note && <span role={bad ? "alert" : undefined} className={`mt-1 block text-sm ${bad ? "text-bad" : "text-soft"}`}>{note}</span>}</label>;
