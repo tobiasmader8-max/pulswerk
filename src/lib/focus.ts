@@ -1,7 +1,7 @@
 import { itemsOf } from "./activities";
 import { recordsOf, topStrain } from "./records";
 import { weekAge } from "./age";
-import { clock, dayName, fine, hours, num, span } from "./format";
+import { clock, dateShort, dayName, fine, hours, num, span } from "./format";
 import { stressOf, vitals, type Day } from "./metrics";
 import { shiftDay, type Data, type DayKey, type Profile } from "./model";
 import { describeWorkout } from "./readings";
@@ -30,6 +30,21 @@ const VALUES: Record<string, Show> = {
 function trend([name, pick, format]: Show, day: Day, days: Map<DayKey, Day>) {
   const past = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => days.get(shiftDay(day.key, -from - i))), say = (v: number | null | undefined) => (v == null ? "-" : format(v)), week = past(0, 6), v = pick(day);
   return `${name}: ${say(v)} am ${day.key}. Letzte 7 Tage, ältester zuerst: ${week.map((d) => say(d && pick(d))).reverse().join(", ")}. Schnitt 7 Tage ${say(mean(week.map((d) => d && pick(d))))}, 7 Tage davor ${say(mean(past(7, 13).map((d) => d && pick(d))))}, 30 Tage davor ${say(mean(past(1, 30).map((d) => d && pick(d))))}.`;
+}
+
+/** Wozu der Coach auf der offenen Seite seine Meinung sagt, im Satz nach „zu“. */
+const ABOUT: Record<string, string> = {
+  schlaf: "meinem Schlaf", erholung: "meiner Erholung", belastung: "meiner Belastung", stress: "meinem Stress", gesundheit: "meinen Nachtwerten", alter: "meinem Körperalter", gewicht: "meinem Gewicht", profil: "meinen Bestwerten", aktivitaeten: "meinen Aktivitäten", tagebuch: "meinem Tagebuch", einfluss: "meinen Gewohnheiten", plan: "meinem Plan", schlafplaner: "meinem Schlafplan", ausblick: "meinem Ausblick",
+  last: "meiner Belastung", zonen13: "meiner Zeit in Zone 1 bis 3", zonen45: "meiner Zeit in Zone 4 und 5", kraft: "meinem Krafttraining", training: "meiner Trainingszeit", hrv: "meiner HRV", rhr: "meinem Ruhepuls", breath: "meiner Atemfrequenz", spo2: "meinem Blutsauerstoff", temperature: "meiner Hauttemperatur", asleep: "meiner Schlafdauer", steps: "meinen Schritten", kalorien: "meinem Kalorienverbrauch",
+  schlafwert: "meinem Schlafwert", dauer: "meiner Schlafdauer", bedarf: "meinem Schlafbedarf", erholsam: "meinem erholsamen Schlaf", konstanz: "meiner Schlafkonstanz", bett: "meiner Zeit im Bett", effizienz: "meiner Schlafeffizienz", abfall: "meinem Pulsabfall", nachtstress: "meinem Stress im Schlaf", mangel: "meinem Schlafmangel",
+};
+const LASTING = ["gewicht", "profil", "aktivitaeten", "plan", "einfluss"];
+/** Der eine Vorschlag, der immer zur offenen Seite passt. `title` ist der Name der Aktivität. */
+export function opinionOf(path: string, title: string, day: DayKey, today: DayKey): string {
+  const [name, id = ""] = path.split("/"), when = day === today || LASTING.includes(name) ? "" : day === shiftDay(today, -1) ? " von gestern" : ` vom ${dateShort(day)}`;
+  if (name === "training" && id) return `Was sagst du zu dieser Aktivität: ${title}?`;
+  const what = ABOUT[name === "wert" ? id : name];
+  return what ? `Was sagst du zu ${what}${when}?` : when ? `Was sagst du zu dem Tag${when}?` : "Was sagst du zu meinem Tag?";
 }
 
 export function focusOf(path: string, day: Day, days: Map<DayKey, Day>, data: Data, p: Profile, today: DayKey): Focus {

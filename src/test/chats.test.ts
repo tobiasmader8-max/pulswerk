@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ask, BAD_KEY, chatNow, draftOf, forgetChats, keepDraft, switchChat } from "../lib/coach";
+import { ask, askAgain, BAD_KEY, chatNow, draftOf, forgetChats, keepDraft, switchChat } from "../lib/coach";
+import { opinionOf } from "../lib/focus";
+import { MARKS } from "../views/marks";
 import { fill } from "../lib/meals";
 
 const answer = (text: string) => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`, { status: 200 });
@@ -18,6 +20,21 @@ describe("Gespräche je Seite", () => {
     expect(draftOf("schlaf")).toBe("Und morgen");
     forgetChats(); switchChat("schlaf");
     expect(draftOf("schlaf")).toBe(""); expect(texts()).toEqual([]);
+  });
+  it("gliedert nur die Meinung zur offenen Seite, auch beim erneuten Fragen", async () => {
+    const sent: string[] = [], reply = [() => new Response("{}", { status: 500 }), () => answer("Gut."), () => answer("Ja.")];
+    vi.stubGlobal("fetch", vi.fn(async (_: string, o: RequestInit) => { sent.push((JSON.parse(o.body as string) as { messages: { content: string }[] }).messages.at(-1)!.content); return reply.shift()!(); }));
+    switchChat("schlaf"); expect(sent).toEqual([]);
+    await ask("Was sagst du zu meinem Schlaf?", { facts: () => "" }, true); askAgain({ facts: () => "" });
+    await vi.waitFor(() => expect(texts()).toEqual(["Was sagst du zu meinem Schlaf?", "Gut."]));
+    await ask("Sicher?", { facts: () => "" });
+    expect(sent.map((x) => x.includes("## Warum"))).toEqual([true, true, false]);
+  });
+  it("hat zu jeder Seite und jedem Tag eine passende Frage", () => {
+    expect(["schlaf", "wert/hrv", "", "mehr/strap"].map((p) => opinionOf(p, "", "2026-12-31", "2026-12-31"))).toEqual(["Was sagst du zu meinem Schlaf?", "Was sagst du zu meiner HRV?", "Was sagst du zu meinem Tag?", "Was sagst du zu meinem Tag?"]);
+    expect(opinionOf("erholung", "", "2026-12-30", "2026-12-31")).toBe("Was sagst du zu meiner Erholung von gestern?");
+    expect(opinionOf("training/a", "Laufen", "2026-12-30", "2026-12-31")).toContain("Laufen");
+    for (const id of Object.keys(MARKS)) expect(opinionOf(`wert/${id}`, "", "2026-12-31", "2026-12-31")).not.toContain("meinem Tag?");
   });
   it("erkennt einen abgelehnten Schlüssel", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 401 })));

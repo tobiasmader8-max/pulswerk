@@ -28,7 +28,7 @@ export function CoachView({ days, data, profile, today, demo, back, go, setup }:
   const send = (question: string) => { if (!question.trim() || busy) return; follow.current = true; void ask(question.trim(), source); };
   const plan = useMemo(() => briefing(days, data, profile, today), [days, data, profile, today]), chatting = turns.length > 0;
   if (setup) return <Setup renew={key !== ""} facts={source.facts} done={(k) => { saveCoachKey(k); clearErrors(); setKey(k); back(); }} />;
-  const composer = key && <Composer key={about} about={about} busy={busy} send={send} />, on = () => go("coach/einrichten");
+  const composer = key && <div className="mt-4"><Composer key={about} about={about} busy={busy} send={send} /></div>, on = () => go("coach/einrichten");
   const Asks = ({ list }: { list: string[] }) => <ul className="divide-y divide-line rounded-2xl bg-panel px-4">{list.map((q) => <li key={q}><button type="button" className="flex min-h-14 w-full items-center gap-3 py-2 text-left active:opacity-80" onClick={() => (key ? send(q) : on())}><span className="min-w-0 flex-1">{q}</span><ArrowUp className="size-5 shrink-0 rotate-45 text-soft" aria-hidden /></button></li>)}</ul>;
   return (
     <>

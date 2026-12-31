@@ -294,7 +294,7 @@ export function App() {
   const pressed = (to: string) => { feel("auswahl"); if (path === to && !to) setDay(today); if (path === to) scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); };
   const recording = !!rec && place.path === "aufnahme", ready = !rec && name === "bereit" && SPORTS.some((x) => x.id === id), full = recording || ready;
   /** Der Coach spricht über die offene Seite. Ohne eigene Werte dort öffnet sich seine eigene. */
-  const talk = () => { if (!empty && !!current && !!shown && !["coach", "mehr", "nachtragen"].includes(name)) setAsking(path);
+  const talk = () => { if (!empty && !!current && !!shown && name !== "coach") setAsking(path);
     else if (empty) { setNote("Der Coach braucht zuerst Werte von deinem Strap"); if (path !== "") go(""); }
     else if (name !== "coach" || id) go(id === "einrichten" && loadCoachKey() === "" ? path : "coach");
     else if (loadCoachKey() === "") go("coach/einrichten");

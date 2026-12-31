@@ -120,7 +120,7 @@ const NEXT = `
 
 Schreib als allerletzte Zeile immer "Weiter:" und dahinter drei kurze Sätze aus Sicht der Person, getrennt durch " | ". Es sind Fragen oder Antworten, die sie jetzt am ehesten schicken würde, je höchstens sechs Wörter.`;
 
-export type Turn = { who: "du" | "coach"; text: string; /** Was er sich dabei gemerkt hat. */ learned?: string[]; /** Was sich als Nächstes antippen lässt. */ next?: string[]; note?: string; /** Es kam keine vollständige Antwort, die Frage lässt sich wiederholen. */ failed?: boolean };
+export type Turn = { who: "du" | "coach"; text: string; /** Gefragt war seine Meinung zur offenen Seite. */ opinion?: boolean; /** Was er sich dabei gemerkt hat. */ learned?: string[]; /** Was sich als Nächstes antippen lässt. */ next?: string[]; note?: string; /** Es kam keine vollständige Antwort, die Frage lässt sich wiederholen. */ failed?: boolean };
 type Chat = { turns: Turn[]; busy: boolean; /** Kennung der Seite, um die es geht. */ about: string | null };
 let chat: Chat = { turns: [], busy: false, about: null }, history: Message[] = [], prompt = "", stop: (() => void) | null = null, round = 0, edits = 0, /** Wann die Messwerte im Gespräch zuletzt frisch waren. */ built = 0;
 const listeners = new Set<() => void>();
@@ -217,30 +217,23 @@ export function splitAnswer(raw: string): { text: string; next: string[]; learn:
   return { text: keep.length === lines.length ? raw : keep.join("\n").trimEnd(), next: found.Weiter.filter((x) => x.length <= 60).slice(0, 3), learn: found.Merken.filter(real).slice(0, 4), drop: found.Vergessen.filter((x) => /^[a-z0-9]{4,12}$/.test(x)) };
 }
 
-const OPENING = `Eröffne das Gespräch zu dem, was gerade offen ist. Zeile 1 sagt, was an genau diesen Werten auffällt. Dann "## Warum" mit ein bis zwei Punkten, was nach den Daten wahrscheinlich dahintersteckt, und "## Heute" mit ein bis zwei Punkten, was daraus folgt. Ist der Tag nach den Messwerten vorbei, heißt dieser Abschnitt "## Morgen". Zähl nicht auf, was ohnehin auf der Seite steht. Schließ mit einer kurzen Frage als eigener Zeile, wenn dir eine Angabe fehlt, die nur die Person kennt. Die drei Vorschläge sollen auch Antworten auf deine Frage sein können.`;
-/** Beginnt ein Gespräch zur offenen Seite. Läuft dazu schon eines, bleibt es stehen. */
-export function openChat(about: string, source: Source) {
-  // Eine bloße Eröffnung vom Vormittag passt abends nicht mehr.
-  switchChat(about);
-  if (chat.turns.length && (chat.busy || chat.turns.length > 1 || (!chat.turns[0].failed && Date.now() - built < 3600_000))) return;
-  newChat();
-  void ask(OPENING, source, true);
-}
+/** Hängt an der Frage nach der Meinung zur offenen Seite. */
+const OPINION = `Es geht um die Seite, die gerade offen ist. Sag deine ehrliche Meinung dazu. Zeile 1 sagt, was an genau diesen Werten auffällt. Dann "## Warum" mit ein bis zwei Punkten, was nach den Daten wahrscheinlich dahintersteckt, und "## Heute" mit ein bis zwei Punkten, was daraus folgt. Ist der Tag nach den Messwerten vorbei, heißt dieser Abschnitt "## Morgen". Zähl nicht auf, was ohnehin auf der Seite steht. Schließ mit einer kurzen Frage als eigener Zeile, wenn dir eine Angabe fehlt, die nur die Person kennt. Die drei Vorschläge sollen auch Antworten auf deine Frage sein können.`;
 
 /** Der feste Teil gilt eine Viertelstunde, damit Antworten kurz nacheinander auf demselben Stand beruhen und spätere die Uhrzeit und neue Werte kennen. */
 const FRESH = 900_000;
-export async function ask(question: string, source: Source, opening = false) {
+export async function ask(question: string, source: Source, /** Die Frage nach seiner Meinung zur offenen Seite bekommt eine gegliederte Antwort. */ opinion = false) {
   if (chat.busy) return;
   const id = ++round, before = chat.turns, control = new AbortController(), { signal } = control;
   let text = "", learned: string[] = [];
-  const show = (busy: boolean, note?: string, failed = false) => { if (id === round) { const { text: said, next } = splitAnswer(text); set({ turns: [...before, ...(opening ? [] : [{ who: "du" as const, text: question }]), { who: "coach", text: said, next, note, failed, ...(learned.length && { learned }) }], busy }); } };
+  const show = (busy: boolean, note?: string, failed = false) => { if (id === round) { const { text: said, next } = splitAnswer(text); set({ turns: [...before, { who: "du", text: question, ...(opinion && { opinion }) }, { who: "coach", text: said, next, note, failed, ...(learned.length && { learned }) }], busy }); } };
   show(true);
   stop = () => control.abort();
   try {
     const { look, tool } = source;
     if (!prompt || Date.now() - built > FRESH || edits !== knowledgeEdits()) { prompt = system(source.facts()) + SHAPE + TALK + (look ? LOOK : "") + (source.learn ? REMEMBER : "") + NEXT; built = Date.now(); edits = knowledgeEdits(); }
-    const asked: Message[] = [...history, { role: "user", content: question }], stamp = `(Gesendet um ${clock(Date.now() / 1000)} Uhr.${opening ? "" : ` ${REPLY}`})`;
-    let earlier = asked.slice(-MEMORY - 1, -1), looked: Message[] = [], able = !!look, looks = opening ? LOOKS : 0;
+    const asked: Message[] = [...history, { role: "user", content: question }], stamp = `(Gesendet um ${clock(Date.now() / 1000)} Uhr. ${opinion ? OPINION : REPLY})`;
+    let earlier = asked.slice(-MEMORY - 1, -1), looked: Message[] = [], able = !!look, looks = 0;
     const messages = (): Message[] => {
       // Ohne die Funktion steht das Nachgeschaute als Text bei der Frage.
       const found = able ? "" : looked.flatMap((m) => (m.role === "tool" ? [m.content] : [])).join("\n\n");
@@ -290,7 +283,7 @@ export async function ask(question: string, source: Source, opening = false) {
     if (id !== round) return;
     if (!splitAnswer(text).text.trim() || !end) return show(false, text.trim() ? "Die Antwort ist unterwegs abgebrochen." : "Es kam keine Antwort.", true);
     history = [...asked, { role: "assistant", content: text }];
-    if (source.learn && !opening && end !== "length") { const { learn: fresh, drop } = splitAnswer(text); forget(drop); learned = learn(fresh, dayKey(Date.now() / 1000)); }
+    if (source.learn && end !== "length") { const { learn: fresh, drop } = splitAnswer(text); forget(drop); learned = learn(fresh, dayKey(Date.now() / 1000)); }
     show(false, end === "length" ? "Die Antwort war zu lang und bricht hier ab." : undefined);
   } catch (e) {
     show(false, signal.aborted ? "Abgebrochen." : reasonOf(e), true);
@@ -300,9 +293,7 @@ export async function ask(question: string, source: Source, opening = false) {
 export function askAgain(source: Source) {
   const [question, answer] = chat.turns.slice(-2);
   if (chat.busy) return;
-  // Ist schon die Eröffnung gescheitert, gibt es davor keine Frage.
-  if (chat.turns.length === 1 && question.failed) { set({ turns: [] }); return void ask(OPENING, source, true); }
   if (!answer?.failed) return;
   set({ turns: chat.turns.slice(0, -2), busy: false });
-  void ask(question.text, source);
+  void ask(question.text, source, question.opinion);
 }
