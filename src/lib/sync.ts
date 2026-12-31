@@ -1,10 +1,10 @@
 import { DisconnectedError } from "../strap/ble";
-import { HistoryType as T, parseBreath, parseHrv, parseMinutes, parseResting, parseSleep, parseSpo2, parseStress, parseTemperature, type History } from "../strap/history";
+import { HistoryType as T, parseBreath, parseHrv, parseMinutes, parseResting, parseSleep, parseSpo2, parseStress, parseTemperature, type History, type Night } from "../strap/history";
 import type { Log } from "../strap/session";
 import { parseEffect, parsePulse, parseSummary } from "../strap/workouts";
 import { errorDetail } from "../errors";
-import { addStrapExtras, getCursor, getDeleted, getMeta, getWorkoutIds, saveMinutes, saveNights, saveSamples, saveStrapWorkout, setMeta, type StrapExtra } from "./db";
-import type { Data, SampleKind } from "./model";
+import { addStrapExtras, getCursor, getDeleted, getMeta, getNights, getWorkoutIds, saveMinutes, saveNights, saveSamples, saveStrapWorkout, setMeta, type StrapExtra } from "./db";
+import { dayKey, type Data, type SampleKind } from "./model";
 import { strapSport } from "./sports";
 
 const DAY = 86400;
@@ -16,7 +16,7 @@ const READINESS_CURSOR = 2049;
 /** Die erste Fassung ließ den Puls nach dem Ende einer Aktivität weg. Mit neuer Marke wird er einmal nachgeholt. */
 const WORKOUT_CURSOR = 1005, AFTER = 900;
 /** Von selbst erkannte Aktivitäten trägt der Strap manchmal erst nach, wenn schon eine spätere abgeholt ist. So weit zurück sucht jeder Abruf nach fehlenden. */
-const RECHECK = 3 * DAY, EXTRAS_READ = "zonen-und-vo2max-gelesen";
+const RECHECK = 3 * DAY, SLEEP_AGAIN = 4 * DAY, EXTRAS_READ = "zonen-und-vo2max-gelesen";
 const FIRST = { workouts: 60 * DAY, minutes: 2 * DAY, nights: 30 * DAY };
 
 const when = (t: number) => new Date(t * 1000).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -36,11 +36,15 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
   const last = (list: { time: number }[], step: number) => list.reduce((m, r) => Math.max(m, r.time), 0) + step;
 
   await part("Schlaf", T.SLEEP, FIRST.nights, async (since) => {
-    const list = await history.all(T.SLEEP, since, parseSleep);
+    // Eine Nacht wächst im Strap weiter, manchmal unter derselben Zeit. Wer nur Neueres holt, behielte die halbe, darum kommen die letzten Tage jedes Mal mit.
+    const list = await history.all(T.SLEEP, Math.min(since, now - SLEEP_AGAIN), parseSleep);
     // Der Strap ergänzt eine Nacht mehrmals, der neueste Eintrag steht hinten und gewinnt.
-    const nights = list.sort((a, b) => a.time - b.time).flatMap((r) => (r.night ? [r.night] : []));
-    if (list.length) await saveNights(nights, [T.SLEEP, last(list, 1)]);
-    return nights.length;
+    const nights = new Map(list.sort((a, b) => a.time - b.time).flatMap((r) => (r.night ? [[dayKey(r.night.end), r.night] as const] : [])));
+    const old = new Map((await getNights()).map((n) => [n.day, JSON.stringify(n.night)])), fresh = [...nights].filter(([day, n]) => old.get(day) !== JSON.stringify(n)).map(([, n]) => n);
+    if (fresh.length || last(list, 1) > since) await saveNights(fresh, [T.SLEEP, Math.max(since, last(list, 1))]);
+    const newest = [...nights.values()].reduce<Night | null>((a, n) => (a && a.end > n.end ? a : n), null);
+    if (newest) log(`Letzte Nacht im Strap: ${when(newest.start)} bis ${when(newest.end)}, ${fresh.includes(newest) ? "neu" : "schon"} gespeichert`);
+    return fresh.length;
   });
   const samples = (label: string, kind: SampleKind, type: number, fetch: (since: number) => Promise<{ time: number; value: number }[]>) =>
     part(label, type, FIRST.nights, async (since) => {

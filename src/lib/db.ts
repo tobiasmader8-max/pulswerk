@@ -183,6 +183,7 @@ export async function addStrapExtras(found: Map<string, StrapExtra>) {
 }
 const DELETED = "geloescht";
 export const getDeleted = async () => (await getMeta<string[]>(DELETED)) ?? [];
+export const getNights = () => read<{ day: string; night: Night }>("nights");
 export const getWorkoutIds = async () => (await read<Workout>("workouts")).map((w) => w.id);
 /** Löscht auch die Fassung des Straps, sonst käme sie an derselben Stelle wieder zum Vorschein. */
 export async function deleteWorkout(id: string) {

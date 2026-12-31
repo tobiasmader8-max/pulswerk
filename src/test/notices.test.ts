@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoData } from "../lib/demo";
-import { buildDays, tonight, type Day } from "../lib/metrics";
+import { buildDays, sleepPlan, type Day } from "../lib/metrics";
 import { dayKey, dayStart, DEFAULT_PROFILE } from "../lib/model";
 import { KINDS, notices, type Kind, type Seen } from "../lib/notices";
 import { describeWorkout, fits, parseReading, workoutOf } from "../lib/readings";
@@ -31,7 +31,7 @@ describe("Mitteilungen", () => {
     expect([late.list.filter((n) => n.at === null), late.seen]).toEqual([[], seen]);
   });
   it("plant Bettzeit, Abruf und Ablauf zu erträglichen Zeiten", () => {
-    const { list } = run({ expires: noon + 3 * 86400 + 15 * 3600 }), plan = tonight([...days.values()].flatMap((d) => d.sleep ?? []), DEFAULT_PROFILE.sleepGoal, day.strain ?? 0, null)!, timed = list.filter((n) => n.at !== null);
+    const { list } = run({ expires: noon + 3 * 86400 + 15 * 3600 }), plan = sleepPlan(days, DEFAULT_PROFILE, {}, today)!, timed = list.filter((n) => n.at !== null);
     expect(timed.map((n) => n.id)).toEqual([1, 2, 3, 4]);
     expect(at(timed[0].at!)).toBe((plan.bed - 30 + 1440) % 1440);
     expect(timed[1].at! - timed[0].at!).toBeGreaterThan(20 * 3600);
