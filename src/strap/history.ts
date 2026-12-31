@@ -8,6 +8,8 @@ export const HistoryType = { MINUTES: 1, WORKOUT: 5, WORKOUT_DETAIL: 6, STRESS: 
 const START = 1, TRANSFER = 2, ACK = 3;
 const OK = 1, FAILED = 4, GAP = 6, BAD_CRC = 8, INFLATE_FAILED = 13, BAD_SIZE = 14;
 const TIMEOUT = 20_000, TRAILING = 300;
+/** Auf dem Strap ist noch ein Abruf offen, etwa weil die App mittendrin beendet wurde. Danach wird abgeschlossen und nach diesen Pausen neu gefragt. */
+const STILL_OPEN = 5, PAUSES = [500, 2000, 5000];
 
 export class HistoryError extends Error {
   constructor(readonly code: number, message: string) { super(message); }
@@ -43,8 +45,27 @@ export class History {
     return this.session.request(Endpoint.HISTORY, payload, (p) => p.length >= 3 && p[0] === 0x10 && p[1] === payload[0], TIMEOUT);
   }
 
-  /** Ein Block ab `since`, oder null, wenn es nichts Neueres gibt. Jeder Abruf endet mit einer Bestätigung, auch ein gescheiterter. */
-  async fetch(type: number, since: number): Promise<Block | null> {
+  /** Der Strap kann immer nur einen Abruf. Wer dazukommt, wartet, bis der laufende bestätigt ist. */
+  private turn: Promise<unknown> = Promise.resolve();
+  /** Ein Block ab `since`, oder null, wenn es nichts Neueres gibt. */
+  fetch(type: number, since: number): Promise<Block | null> {
+    const job = this.turn.then(() => this.patient(type, since));
+    this.turn = job.catch(() => {});
+    return job;
+  }
+  private async patient(type: number, since: number): Promise<Block | null> {
+    for (const pause of PAUSES) {
+      try { return await this.once(type, since); } catch (e) {
+        if (!(e instanceof HistoryError) || e.code !== STILL_OPEN) throw e;
+        this.log("Auf dem Strap war noch ein Abruf offen, neuer Versuch");
+        await new Promise((ok) => setTimeout(ok, pause));
+      }
+    }
+    return this.once(type, since);
+  }
+
+  /** Jeder Abruf endet mit einer Bestätigung, auch ein gescheiterter. */
+  private async once(type: number, since: number): Promise<Block | null> {
     let code = OK;
     try {
       const start = await this.command(concat(bytes(START, type), encodeTime(since), bytes(1)));
@@ -101,7 +122,7 @@ export class History {
       }
       const raw = concat(...parts);
       this.log(`${parts.length} Pakete, ${raw.length} Byte, längstes Paket ${Math.max(0, ...parts.map((p) => p.length + 1))}`);
-      if (end[2] !== OK || end.length !== 7) throw new HistoryError(FAILED, `Übertragung endete mit Status ${end[2]}`);
+      if (end[2] !== OK || end.length !== 7) throw new HistoryError(end[2] === STILL_OPEN ? STILL_OPEN : FAILED, `Übertragung endete mit Status ${end[2]}`);
       if (readU32(end, 3) !== crc32(raw)) throw new HistoryError(BAD_CRC, "Prüfsumme der Daten stimmt nicht");
       const payload = compressed ? await inflate(raw).catch(() => { throw new HistoryError(INFLATE_FAILED, "Daten nicht entpackbar"); }) : raw;
       if (payload.length < size) throw new HistoryError(BAD_SIZE, `Nur ${payload.length} von ${size} Byte erhalten`);
@@ -119,6 +140,8 @@ export class History {
       const block = await this.fetch(type, cursor);
       const records = block ? parse(block.data, block) : [];
       const newest = Math.max(...records.map((r) => r.time));
+      // Liest noch eine App vom Strap, kann ihre Antwort hier landen. Als falsche Art gelesen ergibt sie unmögliche Zeiten.
+      if (records.length && newest > Date.now() / 1000 + 86400) throw new HistoryError(FAILED, "Antwort gehört zu einem anderen Abruf");
       if (!records.length || newest < cursor) break;
       out.push(...records);
       cursor = newest + 1;

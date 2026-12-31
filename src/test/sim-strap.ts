@@ -78,6 +78,8 @@ export class SimStrap implements StrapLink {
   loseNextEncrypted = false;
   dropPacket = -1;
   refuseLive = false;
+  /** So oft lehnt er einen Abruf noch ab, weil ein früherer offen ist. */
+  stubborn = 0;
 
   private readonly keys = generateKeyPair();
   private readonly challenge = Uint8Array.from({ length: 16 }, (_, i) => i * 5 + 1);
@@ -148,6 +150,7 @@ export class SimStrap implements StrapLink {
 
   private respondHistory(p: Uint8Array, reply: (...b: number[]) => void) {
     if (p[0] === 1) {
+      if (this.stubborn > 0) { this.stubborn--; return reply(0x10, 1, 5); }
       if (this.open) return reply(0x10, 1, 5); // Der vorige Abruf wurde nicht bestätigt.
       const tz = (p[9] << 24) >> 24;
       const since = Date.UTC(readU16(p, 2), p[4] - 1, p[5], p[6], p[7], p[8]) / 1000 - tz * 900;

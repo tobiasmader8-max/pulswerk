@@ -5,7 +5,7 @@ import { buildDays } from "../lib/metrics";
 import { dayKey, dayStart, DEFAULT_PROFILE } from "../lib/model";
 import { syncAll } from "../lib/sync";
 import { fromHex } from "../strap/bytes";
-import { History, HistoryType } from "../strap/history";
+import { History, HistoryType, parseSleep } from "../strap/history";
 import { Session } from "../strap/session";
 import { SimStrap, sleepRecord, TEST_KEY } from "./sim-strap";
 
@@ -28,4 +28,30 @@ it("holt eine Nacht nach, die der Strap erst nach dem ersten Abruf fertig hat", 
   expect(log[0]).toMatch(/^Letzte Nacht im Strap: .* bis .*, neu gespeichert$/);
   await sync();
   expect(log.slice(0, 2)).toEqual([expect.stringMatching(/schon gespeichert$/), "Schlaf: 0 neu"]);
+}, 30_000);
+
+const start = async () => {
+  const strap = new SimStrap(fromHex(TEST_KEY)), session = new Session(strap);
+  await session.handshake(fromHex(TEST_KEY));
+  strap.records[HistoryType.SLEEP] = [1, 2, 3].map((i) => sleepRecord({ time: 1e9 + i, belongs: 1e9, stages: [[1410, 1859, 4]] }));
+  return { strap, history: new History(session, strap.history) };
+};
+it("lässt zwei Abrufe zugleich nacheinander laufen", async () => {
+  const { history } = await start(), all = () => history.all(HistoryType.SLEEP, 1e9, parseSleep);
+  expect((await Promise.all([all(), all(), all()])).map((r) => r.length)).toEqual([3, 3, 3]);
+}, 30_000);
+it("fragt neu, wenn auf dem Strap noch ein Abruf offen ist, und gibt irgendwann auf", async () => {
+  const { strap, history } = await start();
+  strap.stubborn = 2;
+  expect(await history.all(HistoryType.SLEEP, 1e9, parseSleep)).toHaveLength(3);
+  strap.stubborn = 4;
+  await expect(history.fetch(HistoryType.SLEEP, 1e9)).rejects.toMatchObject({ code: 5 });
+  // Danach geht es normal weiter.
+  expect(await history.fetch(HistoryType.SLEEP, 1e9)).not.toBeNull();
+}, 30_000);
+it("holt am Ende nach, was beim ersten Versuch gestört war", async () => {
+  const { strap, history } = await start(), log: string[] = [];
+  strap.stubborn = 4;
+  expect(await syncAll(history, await loadData(), (l) => log.push(l), () => {})).toEqual([]);
+  expect(log.filter((l) => /^Schlaf|^Zweiter/.test(l))).toEqual([expect.stringContaining("Schlaf nicht abrufbar"), "Zweiter Versuch für das, was fehlte", expect.stringMatching(/^Schlaf: \d neu$/)]);
 }, 30_000);

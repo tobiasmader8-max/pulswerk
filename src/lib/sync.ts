@@ -1,5 +1,6 @@
 import { DisconnectedError } from "../strap/ble";
-import { HistoryType as T, parseBreath, parseHrv, parseMinutes, parseResting, parseSleep, parseSpo2, parseStress, parseTemperature, type History, type Night } from "../strap/history";
+import { TimeoutError } from "../strap/emitter";
+import { HistoryError, HistoryType as T, parseBreath, parseHrv, parseMinutes, parseResting, parseSleep, parseSpo2, parseStress, parseTemperature, type History, type Night } from "../strap/history";
 import type { Log } from "../strap/session";
 import { parseEffect, parsePulse, parseSummary } from "../strap/workouts";
 import { errorDetail } from "../errors";
@@ -20,18 +21,25 @@ const RECHECK = 3 * DAY, SLEEP_AGAIN = 4 * DAY, EXTRAS_READ = "zonen-und-vo2max-
 const FIRST = { workouts: 60 * DAY, minutes: 2 * DAY, nights: 30 * DAY };
 
 const when = (t: number) => new Date(t * 1000).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
-/** Holt alles Neue. Scheitert eine Art, laufen die übrigen weiter. Liefert, was gescheitert ist. */
+/** Holt alles Neue. Scheitert eine Art, laufen die übrigen weiter, und am Ende bekommt sie einen zweiten Versuch. Liefert, was gescheitert ist. */
 export async function syncAll(history: History, data: Data, log: Log, progress: (label: string) => void): Promise<string[]> {
   const now = Math.floor(Date.now() / 1000), failed: string[] = [];
+  const later: (() => Promise<void>)[] = [];
   const part = async (label: string, cursor: number, first: number, job: (since: number) => Promise<number>) => {
-    progress(label);
-    try {
-      log(`${label}: ${await job((await getCursor(cursor)) ?? now - first)} neu`);
-    } catch (e) {
-      if (e instanceof DisconnectedError) throw e;
-      log(`${label} nicht abrufbar: ${errorDetail(e)}`);
-      failed.push(label);
-    }
+    const run = async () => {
+      progress(label);
+      try {
+        log(`${label}: ${await job((await getCursor(cursor)) ?? now - first)} neu`);
+        return null;
+      } catch (e) {
+        if (e instanceof DisconnectedError) throw e;
+        log(`${label} nicht abrufbar: ${errorDetail(e)}`);
+        return e;
+      }
+    };
+    const e = await run();
+    // Nur wenn die Übertragung gestört war. Was der Strap lesbar geschickt hat, wird beim zweiten Mal nicht anders.
+    if (e instanceof HistoryError || e instanceof TimeoutError) later.push(async () => { if (await run()) failed.push(label); }); else if (e) failed.push(label);
   };
   const last = (list: { time: number }[], step: number) => list.reduce((m, r) => Math.max(m, r.time), 0) + step;
 
@@ -144,5 +152,7 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
     if (list.length) await saveMinutes(data.minutes, [T.STRESS, last(list, 60)]);
     return list.length;
   });
+  if (later.length) log("Zweiter Versuch für das, was fehlte");
+  for (const run of later) await run();
   return failed;
 }

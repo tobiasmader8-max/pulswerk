@@ -23,6 +23,7 @@ export function errorText(e: unknown): string {
   if (e instanceof RadioError) return RADIO[e.reason];
   if (e instanceof DisconnectedError) return "Die Verbindung ist abgebrochen. Halte den Strap ans iPhone, beende Zepp ganz und verbinde neu.";
   if (e instanceof TimeoutError) return "Der Strap antwortet nicht. Beende Zepp ganz und verbinde neu.";
+  if (e instanceof HistoryError && e.code === 5) return "Der Strap ist noch mit einem anderen Abruf beschäftigt. Beende Zepp ganz, warte eine Minute und verbinde neu.";
   if (e instanceof HistoryError) return `Der Abruf hat nicht geklappt: ${e.message}.`;
   if (e instanceof ProtocolError) return `${e.message}.`;
   const name = e instanceof Error ? e.name : "";
