@@ -15,7 +15,7 @@ const csp: Plugin = {
       injectTo: "head-prepend",
       attrs: {
         "http-equiv": "Content-Security-Policy",
-        content: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://server.arcgisonline.com; font-src 'self'; connect-src https://api.groq.com https://training-bruecke.netlify.app; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'",
+        content: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://server.arcgisonline.com; font-src 'self'; connect-src 'self' https://api.groq.com https://training-bruecke.netlify.app; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'",
       },
     },
   ],
@@ -37,10 +37,10 @@ self.addEventListener("activate", (e) => e.waitUntil((async () => {
 })()));
 self.addEventListener("fetch", (e) => {
   const { request } = e;
-  if (request.method !== "GET" || new URL(request.url).origin !== location.origin) return;
+  if (request.method !== "GET" || request.cache === "reload" || new URL(request.url).origin !== location.origin) return;
   if (request.mode !== "navigate") return e.respondWith(caches.match(request, { ignoreVary: true }).then((hit) => hit ?? fetch(request)));
   e.respondWith((async () => {
-    const saved = await caches.match("./", { ignoreVary: true }), live = fetch(request);
+    const saved = await caches.match("./", { ignoreVary: true }), live = fetch(request.url, { cache: "no-cache" });
     if (!saved) return live;
     live.catch(() => {});
     return Promise.race([live.catch(() => saved), new Promise((ok) => setTimeout(ok, 1000, saved))]);
