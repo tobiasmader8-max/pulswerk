@@ -63,7 +63,7 @@ export function Ready({ sport: id, bpm, connected, connecting, day, days, last, 
         <Card className="mt-3" title="Passt das heute?">
           <p className="font-medium">{advice.title}</p>
           <p className="mt-1 text-soft">{score !== null && <><b className="figure text-base" style={{ color: BAND_COLOR[bandOf(score)] }}>{score}%</b> Erholung. </>}{advice.text}</p>
-          <Track className="mt-3" share={strain / 21} range={[target[0] / 21, target[1] / 21]} color="var(--color-strain)" />
+          <Track className="mt-3" share={strain / 21} range={[target[0] / 21, target[1] / 21]} mark={(target[0] + target[1]) / 42} color="var(--color-strain)" />
         </Card>
       )}
 

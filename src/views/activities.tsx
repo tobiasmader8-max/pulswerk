@@ -1,9 +1,11 @@
-import { ChevronLeft, HeartPulse, Hourglass, MapPin, Pencil, Play, Plus, Zap } from "lucide-react";
+import { Activity, ChevronLeft, ChevronRight, FileUp, FileX, HeartPulse, Hourglass, MapPin, Pencil, Play, Plus, Share, Trash2, Zap } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { climb, legs, splits } from "../lib/geo";
 import { applyFilter, byWeek, itemsOf, NO_FILTER, slots, sportsOf, totals, type Filter, type Item, type Slot } from "../lib/activities";
 import { clock, dateShort, dayName, exact, hours, km, num, shortDay, span, speed, speedUnit, timer } from "../lib/format";
 import { removeFit, type FitRide } from "../lib/fit";
+import { fitName, writeFit } from "../lib/fitout";
+import { handOver } from "../lib/export";
 import { fallText, type Cooldown } from "../lib/cooldown";
 import { profileAt, pulseCurve, weekOf, zoneBounds, zoneOf, zoneRange, type Day, type WorkoutStats } from "../lib/metrics";
 import { dayKey, dayStart, shiftDay, type DayKey, type Minutes, type Profile, type Workout } from "../lib/model";
@@ -11,6 +13,7 @@ import { feel } from "../lib/haptics";
 import { nameOf, SPORTS, sportOf } from "../lib/sports";
 import { BarChart, LineChart, fitScale, SignalChart, zoneSteps, type Signal } from "../ui/charts";
 import { Arrow, Confirm, Empty, primary, secondary, Section, SportIcon, Value } from "../ui/parts";
+import { Drawer } from "../ui/drawer";
 import { TrackMap } from "../ui/map";
 import { RangeKey, Track, typical } from "../ui/sheet";
 import { average } from "../ui/trend";
@@ -215,12 +218,38 @@ export function usePulse({ workout: w, stats: s }: Day["workouts"][number], minu
   return { curve, pulse, scale: fitScale(pulse), pad };
 }
 
-export function Detail({ reading, item, days, minutes, profile: now, remove, change }: { minutes: Minutes; /** Einordnung durch die KI. */ reading: ReactNode; item: Day["workouts"][number]; days: Map<DayKey, Day>; profile: Profile; /** Beides fehlt bei erfundenen Aktivitäten. */ remove?: () => Promise<void>; change?: (w: Workout) => Promise<void> }) {
+const ROW = "relative flex min-h-15 w-full items-center gap-3 border-t border-line text-left first:border-t-0";
+/** Alles, was sich mit einer Aktivität machen lässt, hinter den drei Punkten. */
+function Manage({ item: { workout: w, stats: s }, change, remove, told, edit }: { item: Day["workouts"][number]; change: (w: Workout) => Promise<void>; remove: () => Promise<void>; told: (text: string) => void; /** Nur bei nachgetragenen Aktivitäten. */ edit?: () => void }) {
+  const [error, setError] = useState(""), [adding, setAdding] = useState(false), sport = sportOf(w.sport);
+  const attempt = (job: Promise<void>, text: string) => { setError(""); job.catch(() => setError(`${text} Versuche es gleich noch einmal.`)); };
+  const share = async () => { if (await handOver(new File([writeFit(w, s)], fitName(nameOf(w), w.start), { type: "application/vnd.ant.fit" }))) told("FIT-Datei exportiert"); };
+  return (
+    <div>
+      <button type="button" className={ROW} onClick={() => attempt(share(), "Die Datei ließ sich nicht exportieren.")}><Share className="size-5 shrink-0 text-soft" aria-hidden /><span className="flex-1">Als FIT-Datei exportieren<span className="block text-sm text-soft">{s.source === null ? "Mit Zeiten, ohne Puls" : w.track.length > 1 ? "Mit Puls und Strecke" : s.ride ? "Mit Puls und Leistung" : "Mit Puls"}, zum Beispiel für Strava</span></span></button>
+      <label className={`${ROW} focus-within:outline-2`}><Activity className="size-5 shrink-0 text-soft" aria-hidden /><span className="flex-1">Sportart ändern</span><span className="text-soft" aria-hidden>{nameOf(w)}</span><ChevronRight className="size-5 shrink-0 text-soft" aria-hidden />
+        {/* Die ganze Zeile öffnet die Auswahl des iPhones. */}
+        <select className="absolute inset-0 w-full cursor-pointer appearance-none text-base opacity-0" value={w.name ? "" : w.sport} onChange={(e) => attempt(change({ ...w, sport: e.target.value, name: undefined }).then(() => told("Sportart geändert")), "Die Sportart ließ sich nicht speichern.")}>
+          {w.name && <option value="" disabled>{w.name}</option>}
+          {SPORTS.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+        </select>
+      </label>
+      {edit && <button type="button" className={ROW} onClick={edit}><Pencil className="size-5 shrink-0 text-soft" aria-hidden /><span className="flex-1">Beginn oder Dauer ändern</span><ChevronRight className="size-5 shrink-0 text-soft" aria-hidden /></button>}
+      {w.fit ? <Ask icon={<FileX className="size-5 shrink-0 text-soft" aria-hidden />} label="FIT-Datei entfernen" question={w.fit.before.hr ? "Alles aus der Datei wieder entfernen? Auch der Puls kam daher, die Belastung wird dann neu berechnet." : "Strecke, Karte und Leistung aus der Datei wieder entfernen? Puls und Belastung bleiben."} yes="Entfernen" run={() => attempt(change(removeFit(w)).then(() => told("FIT-Datei entfernt")), "Die Datei ließ sich nicht entfernen.")} />
+        : (sport.gps || sport.speed) && (adding ? <div className="border-t border-line pt-4 pb-4"><FitImport workout={w} change={(x) => change(x).then(() => told("FIT-Datei übernommen"))} /></div>
+          : <button type="button" className={ROW} onClick={() => setAdding(true)}><FileUp className="size-5 shrink-0 text-soft" aria-hidden /><span className="flex-1">FIT-Datei vom Radcomputer hinzufügen</span><ChevronRight className="size-5 shrink-0 text-soft" aria-hidden /></button>)}
+      <Ask icon={<Trash2 className="size-5 shrink-0" aria-hidden />} danger label="Aktivität löschen" question="Diese Aktivität endgültig löschen?" yes="Löschen" run={() => attempt(remove(), "Die Aktivität ließ sich nicht löschen.")} />
+      {error && <p role="alert" className="mt-3 text-bad">{error}</p>}
+    </div>
+  );
+}
+const Ask = ({ icon, danger, label, ...rest }: { icon: ReactNode; danger?: boolean; label: string; question: string; yes: string; run: () => void }) => <div className={`border-t border-line ${danger ? "text-bad" : ""} [&>[role=group]]:my-3 [&>[role=group]]:text-ink`}><Confirm className="flex min-h-15 w-full items-center gap-3 text-left" label={<>{icon}{label}</>} {...rest} /></div>;
+
+export function Detail({ reading, item, days, minutes, profile: now, menu, closeMenu, remove, change }: { /** Das Fenster hinter den drei Punkten ist offen. */ menu: boolean; closeMenu: () => void; minutes: Minutes; /** Einordnung durch die KI. */ reading: ReactNode; item: Day["workouts"][number]; days: Map<DayKey, Day>; profile: Profile; /** Beides fehlt bei erfundenen Aktivitäten. */ remove?: () => Promise<void>; change?: (w: Workout) => Promise<void> }) {
   const profile = profileAt(now, dayKey(item.workout.start));
-  const { workout: w, stats: s } = item, sport = sportOf(w.sport), added = w.id.startsWith("m-"), [editing, setEditing] = useState(false), [error, setError] = useState(""), [note, setNote] = useState(""), title = useRef<HTMLHeadingElement>(null), [zone, setZone] = useState<number | null>(null);
+  const { workout: w, stats: s } = item, sport = sportOf(w.sport), added = w.id.startsWith("m-"), [editing, setEditing] = useState(false), [note, setNote] = useState(""), title = useRef<HTMLHeadingElement>(null), [zone, setZone] = useState<number | null>(null);
   /** Oben steht jetzt anderes, darum führt der Fokus dorthin. */
-  const told = (text: string) => { feel("erfolg"); setNote(text); scrollTo({ top: 0 }); title.current?.focus({ preventScroll: true }); };
-  const attempt = (job: Promise<void>, text: string) => { setError(""); job.catch(() => setError(text)); };
+  const told = (text: string) => { closeMenu(); feel("erfolg"); setNote(text); scrollTo({ top: 0 }); title.current?.focus({ preventScroll: true }); };
   const { curve, pulse, scale, pad } = usePulse(item, minutes), bounds = zoneBounds(profile);
   // Auf der Rolle nennt der Radcomputer nur gespielte Höhenmeter.
   const track = useMemo(() => legs(w.track, w.fit?.pauses ?? w.pauses), [w]), up = !sport.gps || w.track.length < 2 ? null : w.fit ? w.fit.ascent : climb(w.track), parts = sport.speed === "pace" ? splits(w.track, w.fit?.pauses ?? w.pauses) : [];
@@ -292,23 +321,7 @@ export function Detail({ reading, item, days, minutes, profile: now, remove, cha
         <TrackMap legs={track} />
         <dl className="mt-4 flex justify-between gap-3 text-center">{facts.filter(([k]) => ["Strecke", "Tempo", "Schnitt", "Aufstieg"].includes(k)).map(([k, v, unit]) => <div key={k} className="flex-1"><dd className="figure text-xl">{v}<span className="ml-1 text-sm font-medium text-soft">{unit}</span></dd><dt className="text-sm text-soft caps">{k}</dt></div>)}</dl>
       </section>}
-      <div id="verwalten" tabIndex={-1} className="scroll-mt-6" />
-      {change && (w.fit
-        ? <div className="mt-10"><Confirm label="FIT-Datei entfernen" question={w.fit.before.hr ? "Alles aus der Datei wieder entfernen? Auch der Puls kam daher, die Belastung wird dann neu berechnet." : "Strecke, Karte und Leistung aus der Datei wieder entfernen? Puls und Belastung bleiben."} yes="Entfernen" run={() => attempt(change(removeFit(w)).then(() => told("FIT-Datei entfernt")), "Die Datei ließ sich nicht entfernen. Versuche es gleich noch einmal.")} /></div>
-        : (sport.gps || sport.speed) && (
-          <FitImport workout={w} change={(x) => change(x).then(() => told("FIT-Datei übernommen"))} />
-        ))}
-      {change && added && <button type="button" className={`${secondary} mt-10 w-full`} onClick={() => setEditing(true)}><Pencil className="size-4" aria-hidden />Sportart, Beginn oder Dauer ändern</button>}
-      {change && !added && (
-        <label className="mt-10 block">Sportart ändern
-          <select className="mt-1.5 block min-h-12 w-full appearance-none rounded-xl border border-field bg-ground px-3" value={w.name ? "" : w.sport} onChange={(e) => attempt(change({ ...w, sport: e.target.value, name: undefined }), "Die Sportart ließ sich nicht speichern. Versuche es gleich noch einmal.")}>
-            {w.name && <option value="" disabled>{w.name}</option>}
-            {SPORTS.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </select>
-        </label>
-      )}
-      {error && <p role="alert" className="mt-4 text-bad">{error}</p>}
-      {remove && <div className="mt-6"><Confirm label="Aktivität löschen" question="Diese Aktivität endgültig löschen?" yes="Löschen" run={() => attempt(remove(), "Die Aktivität ließ sich nicht löschen. Versuche es gleich noch einmal.")} /></div>}
+      {menu && change && remove && <Drawer title="Aktivität" close={closeMenu}><Manage item={item} change={change} remove={remove} told={told} edit={added ? () => { closeMenu(); setEditing(true); } : undefined} /></Drawer>}
     </>
   );
 }

@@ -31,7 +31,7 @@ const EXTRAS: Record<string, Extra> = {
     if (!a) return null;
     return <Panel title="Tagesziel Belastung" open={() => go("belastung")}>{!a.target ? <None>{a.text}</None> : <>
       <p className="flex items-baseline justify-between"><span className="figure text-3xl">{a.target[0] ? `${a.target[0]} bis ${a.target[1]}` : `Bis ${a.target[1]}`}</span><span className="text-soft">bisher <b className="figure text-xl text-ink">{num(day.strain ?? 0, 1)}</b></span></p>
-      <Track className="mt-3" share={(day.strain ?? 0) / 21} range={[a.target[0] / 21, a.target[1] / 21]} color="var(--color-strain)" /><p className="mt-2 text-soft">{a.text}</p></>}</Panel>;
+      <Track className="mt-3" share={(day.strain ?? 0) / 21} range={[a.target[0] / 21, a.target[1] / 21]} mark={(a.target[0] + a.target[1]) / 42} color="var(--color-strain)" /><p className="mt-2 text-soft">{a.text}</p></>}</Panel>;
   } },
   tagpuls: { name: "Puls über den Tag", group: "belastung", node: ({ day, data, profile, go }) => { const hr = data.minutes.pulse(day.start, day.end); return (
     <Panel title="Puls über den Tag" open={() => go("belastung")}>{hr.length > 1 ? <SignalChart key={day.key} from={day.start} to={day.end} points={hr} scale={pulseScale(hr)} color="var(--color-curve)" label="Puls über den Tag" idle={day.workouts.length ? "Aktivitäten hinterlegt" : "Heute ohne Aktivität"} format={(x) => `${num(x)} bpm`} edges={[]} hoursAt={[0, 0.25, 0.5, 0.75, 1].map((p) => day.start + p * (day.end - day.start))} spans={day.workouts.map(({ workout: w }) => ({ start: w.start, end: Math.min(w.end, day.end), color: "#fff" }))} steps={zoneSteps(zoneBounds(profile))} /> : <None>Für diesen Tag liegt kein Puls je Minute vor.</None>}</Panel>

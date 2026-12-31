@@ -24,7 +24,7 @@ export function FitImport({ workout: w, change }: { workout: Workout; change: (w
     finally { setBusy(false); }
   };
   return (
-    <section className="mt-10">
+    <section>
       <h2 className="text-base font-medium">FIT-Datei hinzufügen</h2>
       <p className="mt-1 text-sm text-soft">Vom Radcomputer, zum Beispiel Wahoo ELEMNT. Strecke, Karte, Tempo und Leistung kommen dann aus der Datei, {w.hr.length ? "der Puls bleibt vom Strap." : "auch der Puls, denn vom Strap gibt es hier keinen."}{IN_APP && " Am schnellsten: Teile die Datei in der Wahoo-App und wähle Pulswerk, sie landet von selbst bei der richtigen Aktivität."}</p>
       <div className="mt-3 grid grid-cols-2 gap-2">

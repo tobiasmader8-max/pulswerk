@@ -45,7 +45,7 @@ export function DayMark({ done, part, size = "size-7", check = "size-4" }: { don
 }
 
 /** Was sich nicht zurückholen lässt, fragt an Ort und Stelle nach. Ja und Nein liegen woanders als der erste Knopf, damit ein Doppeltipp nichts löscht. */
-export function Confirm({ label, question, yes, no = "Behalten", run, className = quiet }: { label: string; question: string; yes: string; no?: string; run: () => void; className?: string }) {
+export function Confirm({ label, question, yes, no = "Behalten", run, className = quiet }: { label: ReactNode; question: string; yes: string; no?: string; run: () => void; className?: string }) {
   const [asking, setAsking] = useState(false), first = useRef<HTMLButtonElement>(null), kept = useRef(false);
   useEffect(() => { if (!asking && kept.current) { kept.current = false; first.current?.focus({ preventScroll: true }); } }, [asking]);
   if (!asking) return <button ref={first} type="button" className={className} onClick={() => { feel("warnung"); setAsking(true); }}>{label}</button>;
@@ -85,7 +85,7 @@ export function DayNav({ day, first, onChange, pick }: { day: DayKey; first: Day
 export const STRESS_COLOR: Record<StressBand, string> = { niedrig: "var(--color-curve)", mittel: "var(--color-gut)", hoch: "var(--color-warm)" };
 export const BAND_COLOR: Record<Band, string> = { gut: "var(--color-gut)", mittel: "var(--color-mittel)", niedrig: "var(--color-niedrig)" };
 
-/** Voller Ring ab oben. `share` geht von 0 bis 1, `target` markiert einen empfohlenen Bereich. */
+/** Voller Ring ab oben. `share` geht von 0 bis 1, `target` markiert einen empfohlenen Bereich, der weiße Strich seine Mitte. */
 export function Ring({ share, color, size, width, target, children, label }: { share: number | null; color: string; size: number; width: number; target?: readonly [number, number]; children?: ReactNode; label: string }) {
   const r = (size - width) / 2, around = 2 * Math.PI * r;
   const circle = { cx: size / 2, cy: size / 2, r, fill: "none", strokeWidth: width, transform: `rotate(-90 ${size / 2} ${size / 2})` };
@@ -95,6 +95,7 @@ export function Ring({ share, color, size, width, target, children, label }: { s
         <circle {...circle} stroke="var(--color-raised)" />
         {target && <circle {...circle} stroke="var(--color-field)" strokeDasharray={`${around * (target[1] - target[0])} ${around}`} strokeDashoffset={-around * target[0]} />}
         {share !== null && share > 0 && <circle {...circle} className="gauge" stroke={color} strokeDasharray={`${around} ${around}`} strokeDashoffset={around * (1 - Math.min(1, share))} />}
+        {target && <line x1={size / 2} x2={size / 2} y1={0} y2={width} stroke="var(--color-ink)" strokeWidth={width > 10 ? 3 : 2.5} transform={`rotate(${180 * (target[0] + target[1])} ${size / 2} ${size / 2})`} />}
       </svg>
       <div className="absolute inset-0 grid place-content-center text-center" aria-hidden>{children}</div>
     </div>
