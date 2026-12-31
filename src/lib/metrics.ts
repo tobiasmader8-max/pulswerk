@@ -270,7 +270,7 @@ export function shortfall(nights: NightStats[], goal: number): number | null {
 }
 
 /** Was ein belastender Tag an Schlaf zusätzlich kostet: ab Belastung 8 vier Minuten je Punkt, höchstens 45. Eine eigene, vorsichtige Schätzung. */
-const strainNeed = (strain: number) => Math.round(clamp((strain - 8) * 4, 0, 45));
+export const strainNeed = (strain: number) => Math.round(clamp((strain - 8) * 4, 0, 45));
 export type Need = { goal: number; debt: number; strain: number; /** Schon am Tag geschlafen, wird abgezogen. */ nap: number; total: number; /** Der Grundbedarf ist aus eigenen Nächten berechnet, nicht das Schlafziel. */ own?: boolean };
 /** Eigener Bedarf, dazu die Hälfte dessen, was zuletzt im Schnitt fehlte (höchstens eine Stunde), dazu die Belastung des Tages davor, ohne den Schlaf am Tag (höchstens 90 Minuten). */
 export function sleepNeed(earlier: NightStats[], goal: number, strain = 0, nap = 0): Need {

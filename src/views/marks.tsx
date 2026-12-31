@@ -2,8 +2,9 @@ import { Activity, BedDouble, ChevronDown, ChevronLeft, ChevronRight, ClipboardC
 import { useState } from "react";
 import { clock, dateShort, dayName, exact, fine, hours, num, shortDay } from "../lib/format";
 import { nameOf } from "../lib/sports";
-import { bedSpan, weekOf, type Day, type StressBand } from "../lib/metrics";
-import { dayKey, shiftDay, type Data, type DayKey } from "../lib/model";
+import { meaning } from "../lib/meaning";
+import { bedSpan, type Day, type StressBand } from "../lib/metrics";
+import { dayKey, shiftDay, type Data, type DayKey, type Journal } from "../lib/model";
 import { ColumnChart } from "../ui/columns";
 import { SignalChart, useWidth, type Signal } from "../ui/charts";
 import { Arrow, BAND_COLOR, OpenCard, STRESS_COLOR, Value } from "../ui/parts";
@@ -198,13 +199,6 @@ type Slot = { key: DayKey; tick: string; sub?: string; label: string; day: Day |
 const settled = (id: MarkId, key: DayKey) => (id !== "last" && id !== "kalorien") || key !== dayKey(Date.now() / 1000);
 const EFFORT: { name: string; range: string; over: number; color: string }[] = [["Alles gegeben", "über 18", 18, 100], ["Hoch", "14,1 bis 18", 14, 80], ["Mittel", "10,1 bis 14", 10, 62], ["Leicht", "bis 10", -1, 45]].map(([name, range, over, share]) => ({ name: name as string, range: range as string, over: over as number, color: `color-mix(in srgb, var(--color-strain) ${share}%, #0f1518)` }));
 const effortOf = (v: number) => EFFORT.find((e) => Math.round(v * 10) / 10 > e.over)!;
-/** So weit ist die laufende Woche, verglichen mit der ganzen davor. Leer, solange noch kein Tag fertig ist. */
-function weekSoFar(days: Map<DayKey, Day>, key: DayKey) {
-  const mean = (keys: DayKey[]) => average(keys.filter((d) => settled("last", d)).flatMap((d) => days.get(d)?.strain ?? [])), now = mean(weekOf(key).filter((d) => d <= key)), was = mean(weekOf(shiftDay(key, -7)));
-  if (now === null || was === null) return "";
-  const a = num(now, 1), b = num(was, 1), kind = { "Alles gegeben": "extremer", Hoch: "hoher", Mittel: "mittlerer", Leicht: "leichter" }[effortOf(now).name];
-  return `Seit Montag liegt dein Schnitt (${a}) ${a === b ? "gleichauf mit der" : now > was ? "über dem der" : "unter dem der"} Vorwoche${a === b ? "" : ` (${b})`}. Das läuft auf eine Woche mit ${kind} Belastung hinaus.`;
-}
 /** So breit ist das graue Band um den Schnitt, in der Einheit des Werts. */
 const AROUND: Partial<Record<MarkId, number>> = { hrv: 5, rhr: 3, breath: 0.6, temperature: 0.3, spo2: 1 };
 
@@ -320,13 +314,8 @@ export function WeekTrends({ group, day, days, go }: { group: Group; day: Day; d
   );
 }
 
-const SPANS = [{ days: 7, tab: "W", name: "Woche", pill: "zur Vorwoche", before: "in der Woche davor" }, { days: 30, tab: "M", name: "Monat", pill: "zum Vormonat", before: "in den 30 Tagen davor" }, { days: BLOCK * BLOCKS, tab: "6M", name: "Sechs Monate", pill: "zum Halbjahr davor", before: "im halben Jahr davor" }];
+const SPANS = [{ days: 7, tab: "W", name: "Woche", pill: "zur Vorwoche" }, { days: 30, tab: "M", name: "Monat", pill: "zum Vormonat" }, { days: BLOCK * BLOCKS, tab: "6M", name: "Sechs Monate", pill: "zum Halbjahr davor" }];
 
-/** Vergleich zweier Summen in einem Satz. */
-function sumText({ is, was, after, when, mean = false }: { /** `is` ist selbst ein Wochenschnitt. */ mean?: boolean; is: number; was: number | null; after: string; when: string }, show: (v: number) => string) {
-  const start = `${when} waren es ${mean ? `im Schnitt ${show(is)} pro Woche` : show(is)}.`;
-  return was === null ? `${start} Für einen Vergleich fehlen noch Werte aus dem Zeitraum davor.` : Math.round(is) === Math.round(was) ? `${start} Das ist gleich viel wie ${after}.` : `${start} Das ist ${is > was ? "mehr" : "weniger"} als ${after} (${show(was)}).`;
-}
 const Note = ({ children }: { children: string }) => <p className="mt-3 flex items-start gap-2 text-sm text-soft"><Info className="mt-0.5 size-4 shrink-0" aria-hidden />{children}</p>;
 /** Anteile einer Summe als Balken, darunter jeder Teil mit seiner Zeit. */
 const Breakdown = ({ title, time, parts, note }: { title: string; time: (v: number) => string; parts: { name: string; color: string; value: number }[]; note: string }) => (
@@ -352,24 +341,23 @@ export function SpanHead({ name, value, pill, tabs, pick, choose, from, end, fir
 }
 
 /** Verlauf eines Werts mit Schnitt, Vergleich zum Zeitraum davor und Aufteilung der Nächte. */
-export function MarkView({ id, day, days, go, open }: { id: MarkId; day: Day; days: Map<DayKey, Day>; go: (to: string) => void; /** Verlässt die Ansicht, zurück führt wieder hierher. */ open: (to: string) => void }) {
+export function MarkView({ id, day, days, journal, today, go, open }: { id: MarkId; day: Day; days: Map<DayKey, Day>; journal: Journal; today: DayKey; go: (to: string) => void; /** Verlässt die Ansicht, zurück führt wieder hierher. */ open: (to: string) => void }) {
   const [pick, setPick] = useState(0), [page, setPage] = useState(0), m = MARKS[id], sum = m.total, span = sum && pick ? { ...SPANS[pick], days: pick === 1 ? 28 : 168 } : SPANS[pick], first = days.keys().next().value!, end = shiftDay(day.key, -page * span.days), from = shiftDay(end, 1 - span.days);
   const slots = slotsOf(days, end, span.days), list = slots.flatMap((s) => s.day ?? []), values = list.flatMap((d) => m.pick(d) ?? []), headline = m.mean ?? m.pick;
   // Summen: in der Woche alles zusammen, sonst der Schnitt der Wochen.
   const weeks = sum && pick ? weeksOf(m, slots) : [], gather = (part: Slot[]) => { const v = part.flatMap((s) => (s.day && settled(id, s.key) ? headline(s.day) ?? [] : [])); return !sum ? average(v) : !v.length ? null : pick === 0 ? v.reduce((a, b) => a + b, 0) : weekMean(weeksOf(m, part)) ?? average(v)! * 7; }, mean = gather(slots);
   const earlier = slotsOf(days, shiftDay(from, -1), span.days), old = earlier.flatMap((s) => (s.day ? headline(s.day) ?? [] : [])), was = old.length >= (sum && pick === 0 ? 5 : Math.min(7, span.days / 2)) ? gather(earlier) : null;
   const inTime = !m.own && (!m.steps || !!m.mean), show = inTime ? (v: number) => `${hours(v)} h` : formatOf(m), pow = 10 ** (m.own?.digits ?? 0), range = rangeOf(id, day, days), levels = m.levels ?? LEVELS;
-  const diff = mean === null || was === null ? null : (Math.round(mean * pow) - Math.round(was * pow)) / pow, /** Wie im Vergleich üblich als Anteil. Bei Grad und Werten nahe null sagt der Abstand mehr. */ plain = id === "temperature" || id === "last" || !was || (inTime && was < 5), size = Math.abs(diff ?? 0), share = !diff ? "0 %" : plain ? show(size) : `${Math.max(1, Math.round((size / was!) * 100))} %`;
-  const tone = !diff || !m.good ? undefined : Math.sign(diff) === m.good ? "var(--color-gut)" : "var(--color-warm)", counts = m.steps ? [2, 1, 0].map((l) => ({ l, n: values.filter((v) => levelOf(m.steps!, v) === l).length })) : [];
+  const diff = mean === null || was === null ? null : (Math.round(mean * pow) - Math.round(was * pow)) / pow, /** Wie im Vergleich üblich als Anteil. Bei Grad und Werten nahe null sagt der Abstand mehr. */ plain = id === "temperature" || id === "last" || !was || (inTime && was < 5), size = Math.abs(diff ?? 0), rel = was ? size / Math.abs(was) : 1, /** Unter einem Prozent ist der Unterschied Rauschen. */ same = !diff || (!plain && rel < 0.01), share = !diff ? "0 %" : same ? "unter 1 %" : plain ? show(size) : `${Math.round(rel * 100)} %`;
+  const text = page ? "" : meaning(id, { day, days, vitals: vitalsOf(day, days), journal, today: day.key === today }), tone = same || !m.good ? undefined : Math.sign(diff) === m.good ? "var(--color-gut)" : "var(--color-warm)", counts = m.steps ? [2, 1, 0].map((l) => ({ l, n: values.filter((v) => levelOf(m.steps!, v) === l).length })) : [];
   return (
     <>
       <h1 className="sr-only">{m.name}</h1>
       <label className="relative mt-2 flex min-h-14 items-center gap-3 rounded-2xl bg-panel px-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink"><m.icon className="size-6 shrink-0 text-soft" aria-hidden /><span className="min-w-0 flex-1 caps" aria-hidden>{m.long ?? m.name}</span><ChevronDown className="size-5 shrink-0" aria-hidden />
         <select className="absolute inset-0 size-full cursor-pointer text-base opacity-0" aria-label="Wert wählen" value={id} onChange={(e) => go(`wert/${e.target.value}`)}>{(GROUPS[groupOf(id)] as MarkId[]).map((x) => <option key={x} value={x}>{MARKS[x].long ?? MARKS[x].name}</option>)}</select></label>
-      <SpanHead name={sum ? (pick === 0 ? "Summe der Woche" : "Ø pro Woche") : m.meanName ?? "Schnitt"} value={mean === null ? null : show(mean)} pill={diff === null ? null : { way: Math.sign(diff), tone, text: `${share} ${span.pill}` }}
+      <SpanHead name={sum ? (pick === 0 ? "Summe der Woche" : "Ø pro Woche") : m.meanName ?? "Schnitt"} value={mean === null ? null : show(mean)} pill={diff === null ? null : { way: same ? 0 : Math.sign(diff), tone, text: `${share} ${span.pill}` }}
         tabs={SPANS.map((s) => [s.tab, s.name])} pick={pick} choose={(i) => { setPick(i); setPage(0); }} from={from} end={end} first={first} page={page} turn={setPage} />
-      <p className="mt-5 text-base leading-snug text-pretty">{sum && mean !== null ? sumText(pick === 2 ? { is: weekMean(weeks.slice(-4)) ?? mean, was: mean, after: "dein Wochenschnitt im halben Jahr", when: page ? "In den letzten 4 dieser Wochen" : "In den letzten 4 Wochen", mean: true } : pick === 0 ? { is: mean, was, after: "in den 7 Tagen davor", when: "In diesen 7 Tagen" } : { is: weeks.at(-1)!.sum, was: mean, after: "dein Wochenschnitt aus vier Wochen", when: page ? "In der letzten dieser Wochen" : "In den letzten 7 Tagen" }, show) : id === "last" && pick === 0 && !page && weekSoFar(days, day.key) ? weekSoFar(days, day.key) : mean === null ? `In diesem Zeitraum gibt es keine Werte. ${m.missing}` : diff === null ? "Für einen Vergleich fehlen noch Werte aus dem Zeitraum davor."
-        : diff === 0 ? `Dein Schnitt (${show(mean)}) ist gleich geblieben wie ${span.before}.` : `Dein Schnitt (${show(mean)}) liegt ${diff > 0 ? "über" : "unter"} dem Wert ${span.before} (${show(was!)}).`}</p>
+      {text ? <p className="mt-5 text-base leading-snug text-pretty"><b className="font-semibold">{dayName(day.key)}: </b>{text}</p> : <p className="mt-5 text-base leading-snug text-pretty text-soft">{mean === null ? "In diesem Zeitraum gibt es keine Werte." : page ? "" : `${dayName(day.key)} gibt es keinen Wert.`} {(mean === null || !page) && m.missing}</p>}
       {mean !== null && <div className="mt-6">{sum && pick === 2 ? <HalfYearWeeks key={`${id}${end}`} id={id} weeks={weeks} /> : pick === 2 ? <HalfYear key={`${id}${end}`} id={id} slots={slots} /> : sum && pick === 1 ? <WeekChart key={`${id}${end}`} id={id} weeks={weeks} mean={mean} /> : <MarkChart key={`${id}${end}${pick}`} id={id} slots={slots} band={!!range} />}</div>}
       {sum && mean !== null && <>
         <Note>{sum.note}</Note>

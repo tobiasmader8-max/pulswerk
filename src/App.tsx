@@ -40,7 +40,7 @@ import { NoticeOffer } from "./views/app-settings";
 import { AgeView } from "./views/age";
 import { AgeTrend } from "./views/agetrend";
 import { FIRST, napOf } from "./lib/behaviors";
-import { fetchMeals, loadMeals, tagsOf, type Meals } from "./lib/meals";
+import { fetchMeals, journalOf, loadMeals, tagsOf, type Meals } from "./lib/meals";
 import { CoachView } from "./views/coach";
 import { OutlookView } from "./views/outlook";
 import { COMPOSER, CoachSheet } from "./views/chat";
@@ -379,7 +379,7 @@ export function App() {
             {name === "alter" && (id === "trend" && profile.age !== null ? <AgeTrend day={current} days={days} profile={profile} /> : <AgeView day={current} days={days} profile={profile} weights={shown!.weights} today={today} go={go} />)}
             {name === "gesundheit" && <Health day={current} days={days} go={go} />}
             {name === "stress" && <StressView day={current} days={days} data={shown!} today={current.key === today} />}
-            {name === "wert" && id in MARKS && <MarkView id={id as MarkId} day={current} days={days} go={replace} open={go} />}
+            {name === "wert" && id in MARKS && <MarkView id={id as MarkId} day={current} days={days} journal={journalOf(shown!)} today={today} go={replace} open={go} />}
             {name === "wert" && id === "steps" && <StepsView day={current} days={days} data={shown!} profile={profile} today={current.key === today} />}
           </>
         )}
