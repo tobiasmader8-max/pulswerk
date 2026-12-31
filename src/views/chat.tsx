@@ -53,17 +53,17 @@ export function Turns({ source, send, renew, always }: { source: Source; send: (
 }
 
 export const COMPOSER = "nachricht";
-/** Das Feld wächst mit, damit auch Diktiertes vor dem Senden ganz zu sehen ist. Der Entwurf bleibt beim Schließen erhalten. `children` stehen links in der Knopfreihe. */
+/** Das Feld wächst mit, damit auch Diktiertes vor dem Senden ganz zu sehen ist. Der Entwurf bleibt beim Schließen erhalten. `children` stehen links daneben. */
 export function Composer({ busy, about, send, children }: { busy: boolean; about: string | null; send: (question: string) => void; children?: ReactNode }) {
   const [text, setText] = useState(() => draftOf(about)), field = useRef<HTMLTextAreaElement>(null), sent = useRef(0), write = (t: string) => { setText(t); keepDraft(about, t); }, idle = !busy && !text.trim();
   const done = () => { if (busy || !text.trim()) return; sent.current = Date.now(); send(text); write(""); };
   useLayoutEffect(() => { const f = field.current!; f.style.height = "auto"; f.style.height = `${f.scrollHeight}px`; }, [text]);
   return (
-    <form className="chat-glass rounded-[1.75rem] focus-within:border-soft" onSubmit={(e) => { e.preventDefault(); done(); }}>
-      <textarea ref={field} id={COMPOSER} rows={1} value={text} aria-label="Deine Nachricht" placeholder="Frag den Coach etwas" onChange={(e) => write(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); done(); } }} className="block max-h-38 w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-[1.0625rem] leading-6 outline-none placeholder:text-soft" />
-      <div className="flex items-center gap-1 px-2 pb-2">{children}<span className="flex-1" />
-        {/* Ein Knopf für beides, so behält er den Fokus. Ein Doppeltipp beim Senden bricht nichts ab. */}
-        <button type="button" className="grid size-11 shrink-0 place-items-center" aria-label={busy ? "Antwort abbrechen" : "Nachricht senden"} aria-disabled={idle || undefined} onClick={() => { if (!busy) done(); else if (Date.now() - sent.current > 600) stopCoach(); }}><span className={`grid size-9 place-items-center rounded-full ${busy ? "bg-raised" : "bg-ink text-ground"} ${idle ? "opacity-50" : ""}`}>{busy ? <Square className="size-4 fill-current" aria-hidden /> : <ArrowUp className="size-5" strokeWidth={2.5} aria-hidden />}</span></button></div>
+    <form className={`chat-glass flex items-end rounded-[1.75rem] p-1.5 focus-within:border-soft ${children ? "" : "pl-4"}`} onSubmit={(e) => { e.preventDefault(); done(); }}>
+      {children}
+      <textarea ref={field} id={COMPOSER} rows={1} value={text} aria-label="Deine Nachricht" placeholder="Frag den Coach etwas" onChange={(e) => write(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); done(); } }} className="block max-h-38 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-[1.0625rem] leading-6 outline-none placeholder:text-soft" />
+      {/* Ein Knopf für beides, so behält er den Fokus. Ein Doppeltipp beim Senden bricht nichts ab. */}
+      <button type="button" className="grid size-11 shrink-0 place-items-center" aria-label={busy ? "Antwort abbrechen" : "Nachricht senden"} aria-disabled={idle || undefined} onClick={() => { if (!busy) done(); else if (Date.now() - sent.current > 600) stopCoach(); }}><span className={`grid size-9 place-items-center rounded-full ${busy ? "bg-raised" : "bg-ink text-ground"} ${idle ? "opacity-50" : ""}`}>{busy ? <Square className="size-4 fill-current" aria-hidden /> : <ArrowUp className="size-5" strokeWidth={2.5} aria-hidden />}</span></button>
     </form>
   );
 }
@@ -93,7 +93,7 @@ export function CoachSheet({ path, day, days, data, profile, today, demo, go, cl
     o.observe(e);
     return () => o.disconnect();
   }, [turns.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
-  const round = "chat-glass grid size-11 shrink-0 place-items-center rounded-full", plus = "min-h-11 rounded-full";
+  const round = "chat-glass grid size-11 shrink-0 place-items-center rounded-full";
   return (
     <Drawer title="Coach" close={close} tall
       top={<>{!demo && on && <button type="button" className={round} aria-label="Was der Coach über dich weiß" onClick={() => { close(); go("coach/wissen"); }}><Brain className="size-5" aria-hidden /></button>}
@@ -101,10 +101,9 @@ export function CoachSheet({ path, day, days, data, profile, today, demo, go, cl
         {on && turns.length > 0 && !busy && <button type="button" className={round} aria-label="Neu beginnen" onClick={() => { setOpened(null); newChat(); }}><SquarePen className="size-5" aria-hidden /></button>}</>}
       foot={on && <div className="relative space-y-2">
         {below && turns.length > 0 && !shown && <button type="button" className={`${round} absolute! -top-13 left-1/2 -translate-x-1/2`} aria-label="Zum Ende" onClick={() => { free(); end.current?.scrollIntoView({ block: "end", behavior: calm() ? "auto" : "smooth" }); }}><ArrowDown className="size-5" aria-hidden /></button>}
-        {shown && <ul className="chat-glass max-h-[max(3.5rem,calc(var(--seen,100dvh)-15rem))] divide-y divide-line overflow-y-auto rounded-[1.75rem] px-4 py-1" aria-label="Vorschläge">{ideas.map((q, i) => <li key={q}><button type="button" className="flex min-h-12 w-full items-center gap-3 py-2 text-left active:opacity-80" onClick={() => send(q)}>{i ? <span className="w-5 shrink-0" /> : <Sparkles className="size-5 shrink-0" aria-hidden />}<span className={`min-w-0 flex-1 ${i ? "" : "font-medium"}`}>{q}</span></button></li>)}</ul>}
+        {shown && <ul className="max-h-[max(3.5rem,calc(var(--seen,100dvh)-13rem))] space-y-2 overflow-y-auto" aria-label="Vorschläge">{ideas.map((q, i) => <li key={q}><button type="button" className="chat-glass flex min-h-12 w-full items-center gap-3 rounded-[1.375rem] px-4 py-2.5 text-left active:opacity-80" onClick={() => send(q)}>{!i && <Sparkles className="size-5 shrink-0" aria-hidden />}<span className={`min-w-0 flex-1 ${i ? "" : "font-medium"}`}>{q}</span></button></li>)}</ul>}
         <Composer key={about} about={about} busy={busy} send={send}>
-          <button type="button" className={`${plus} grid w-11 place-items-center`} aria-label="Vorschläge" aria-expanded={shown} onClick={() => setOpened(!shown)}><Plus className={`size-6 transition-transform ${shown ? "rotate-45" : ""}`} aria-hidden /></button>
-          <button type="button" className={`${plus} bg-raised px-4 text-base font-medium disabled:opacity-50`} disabled={busy} aria-label={opinion} onClick={() => send(opinion)}>Meinung</button>
+          <button type="button" className="grid size-11 shrink-0 place-items-center" aria-label="Vorschläge" aria-expanded={shown} onClick={() => setOpened(!shown)}><Plus className={`size-6 transition-transform ${shown ? "rotate-45" : ""}`} aria-hidden /></button>
         </Composer></div>}>
       {!on ? <><p className="text-[1.0625rem] leading-6 text-pretty">Der Coach ordnet dir ein, was du gerade siehst, und beantwortet Fragen dazu. Dafür braucht er eine KI, die du einmal einschaltest.</p><button type="button" className={`${primary} mt-5 w-full`} onClick={setup}>Coach einschalten</button></>
         : turns.length ? <div ref={list} onWheel={free} onTouchMove={free}><Turns source={source} send={send} renew={setup} always={opinion} /><div ref={end} className="h-px" /></div>
