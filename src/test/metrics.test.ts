@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoData } from "../lib/demo";
-import { baseline, buildDays, nightStats, nightStress, nightStressOf, sleepRhythm, sleepScore, pulseDip, planProgress, pulseCurve, pulseTime, goalsOf, restingEnergy, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
+import { baseline, buildDays, nightStats, nightStress, nightStressOf, sleepRhythm, sleepScore, dayNightPulse, pulseDip, planProgress, pulseCurve, pulseTime, goalsOf, restingEnergy, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
 import { dayKey, dayStart, DEFAULT_PROFILE, emptyData, Minutes, shiftDay, type Workout } from "../lib/model";
 import { smooth } from "../lib/smooth";
 import { validZones } from "../lib/profile";
@@ -19,15 +19,15 @@ describe("Erholung", () => {
     expect(recovery(stat(20), usual.slice(0, 6), slept)).toMatchObject({ score: null, nights: 6 });
     expect(recovery(stat(14), usual, slept).score).not.toBeNull();
   });
-  it("bewertet eine übliche Nacht mit rund 60 und eine schlechte klar niedriger", () => {
+  it("bewertet eine übliche Nacht mit rund 50 und eine schlechte klar niedriger", () => {
     const normal = recovery(stat(14), usual, slept).score!, bad = recovery(stat(14, { hrv: 32, rhr: 61 }), usual, slept).score!;
-    expect(normal).toBeGreaterThan(54);
-    expect(normal).toBeLessThan(70);
+    expect(normal).toBeGreaterThan(45);
+    expect(normal).toBeLessThan(60);
     expect(bad).toBeLessThan(25);
   });
-  it("wiegt HRV, Ruhepuls und Schlaf wie 60 zu 20 zu 20", () => {
+  it("wiegt HRV, Ruhepuls und Schlaf wie 58 zu 24 zu 18", () => {
     const w = Object.fromEntries(recovery(stat(14), usual, slept).contributors.map((c) => [c.factor, c.weight]));
-    expect([w.hrv / w.rhr, w.hrv / w.sleep, w.hrv + w.rhr + w.sleep]).toEqual([3, 3, 90]);
+    expect([w.hrv, w.rhr, w.sleep]).toEqual([52, 22, 16]);
   });
   it("nimmt die HRV im Tiefschlaf, sobald sie ein Übliches hat, und zeigt weiter die der Nacht", () => {
     const deep = usual.map((n) => ({ ...n, hrvDeep: n.hrv! + 10 })), of = (hrvDeep: number, past: NightStats[] = deep) => recovery(stat(14, { hrvDeep }), past, slept);
@@ -60,8 +60,11 @@ describe("Schlafwert und Muskelarbeit", () => {
     const start = T0, n: Night = { ...night(start, 480), stages: [{ kind: "leicht", start, end: start + 7 * 3600 }, { kind: "wach", start: start + 7 * 3600, end: start + 8 * 3600 }] }, m = new Minutes();
     for (let t = start - 16 * 3600; t < n.end; t += 60) m.put(t, t < start - 10 * 3600 ? 80 : t < start - 9 * 3600 ? 160 : t < start ? 80 : t < start + 7 * 3600 ? 60 : 90, 0, true);
     const run: Workout = { id: "x", sport: "run", start: start - 10 * 3600, end: start - 9 * 3600, pauses: [], hr: [], track: [], distance: null }, s = nightStats(n, m, []);
-    expect(pulseDip(s, start - 16 * 3600, m, [run])).toBe(25);
-    expect(pulseDip(s, start - 3 * 3600, m, [run])).toBeNull();
+    expect(dayNightPulse(s, start - 16 * 3600, m, [run])).toEqual({ awake: 80, asleep: 60 });
+    expect(dayNightPulse(s, start - 3 * 3600, m, [run])).toEqual({ awake: null, asleep: 60 });
+    // Der Bezug ist der Schnitt mehrerer Tage, ein Tag ohne Puls stört nicht.
+    expect(pulseDip([{ awake: 80, asleep: 60 }, { awake: null, asleep: 60 }])).toBe(25);
+    expect([pulseDip([{ awake: 80, asleep: null }]), pulseDip([{ awake: null, asleep: 60 }]), pulseDip([])]).toEqual([null, null, null]);
   });
   it("wiegt HRV im Tiefschlaf dreifach und lässt Wachzeit weg", () => {
     const n: Night = { ...night(T0, 120), stages: [{ kind: "tief", start: T0, end: T0 + 1800 }, { kind: "leicht", start: T0 + 1800, end: T0 + 5400 }, { kind: "wach", start: T0 + 5400, end: T0 + 7200 }] };

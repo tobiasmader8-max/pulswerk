@@ -27,15 +27,15 @@ describe("Eichung der Erholung", () => {
     const list = Array.from({ length: 1500 }, (_, i) => random(i)), scores = list.slice(60).map((n, i) => recovery(n, list.slice(i, i + 60), slept(n, list.slice(i, i + 60))).score!).sort((a, b) => a - b), share = (b: string) => scores.filter((s) => bandOf(s) === b).length / scores.length;
     if (import.meta.env.VITE_ZEIGEN) console.log(share("gut"), share("mittel"), share("niedrig"), scores[scores.length >> 1], scores[Math.floor(scores.length * 0.05)], scores[Math.floor(scores.length * 0.95)], { normal: of({}), hrv52: of({ hrv: 52 }), hrv48: of({ hrv: 48 }), hrv44: of({ hrv: 44 }), hrv32: of({ hrv: 32 }), rhr54: of({ rhr: 54 }), beides: of({ hrv: 48, rhr: 54 }), schlaf5: of({ asleep: 300, score: 55 }), schlaf4: of({ asleep: 240, score: 31 }), gut: of({ hrv: 72, rhr: 48, score: 87 }) });
     expect(Math.abs(scores[scores.length >> 1] - NORMAL)).toBeLessThan(6);
-    expect(share("gut")).toBeGreaterThan(0.25); expect(share("gut")).toBeLessThan(0.5);
-    expect(share("niedrig")).toBeGreaterThan(0.06); expect(share("niedrig")).toBeLessThan(0.25);
+    expect(share("gut")).toBeGreaterThan(0.15); expect(share("gut")).toBeLessThan(0.5);
+    expect(share("niedrig")).toBeGreaterThan(0.06); expect(share("niedrig")).toBeLessThan(0.35);
   });
   it("erkennt schlechte Nächte", () => {
     expect(Math.abs(of({}) - NORMAL)).toBeLessThan(5);
     expect(bandOf(of({ hrv: 32 }))).toBe("niedrig");
     expect(bandOf(of({ hrv: 44, rhr: 54 }))).toBe("niedrig");
     expect(bandOf(of({ asleep: 240, score: 31 }))).toBe("mittel");
-    expect(of({ asleep: 240, score: 31 })).toBeLessThan(of({}) - 10);
+    expect(of({ asleep: 240, score: 31 })).toBeLessThan(of({}) - 6);
     expect(bandOf(of({ hrv: 72, rhr: 48, score: 87 }))).toBe("gut");
   });
 });

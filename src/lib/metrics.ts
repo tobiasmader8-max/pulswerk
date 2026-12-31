@@ -25,9 +25,9 @@ export function baseline(values: number[], floor: number): Baseline | null {
 }
 
 /** So viele Punkte bringt ein ganz üblicher Wert. Jeder Teil der Erholung ist darauf geeicht, darüber ist er besser als sonst, darunter schlechter. */
-export const NORMAL = 60;
-/** `z` zählt in eigenen Streuungen: eine darunter ergibt 31 Punkte, eine darüber 83. */
-const toScore = (z: number) => 100 / (1 + Math.exp(-(1.2 * z + Math.log(NORMAL / (100 - NORMAL)))));
+export const NORMAL = 50;
+/** `z` zählt in eigenen Streuungen: eine darunter ergibt 12 Punkte, eine darüber 88. Steilheit und Mitte sind so gewählt, dass die Erholung nah an der von Bevel liegt. */
+const toScore = (z: number) => 100 / (1 + Math.exp(-(2 * z + Math.log(NORMAL / (100 - NORMAL)))));
 /** Kleine Abweichungen gelten als Rauschen. */
 const deadZone = (z: number) => Math.sign(z) * Math.max(0, Math.abs(z) - 0.5);
 
@@ -131,15 +131,19 @@ function stageMinutes({ stages, minutes }: Night): Night["minutes"] {
   return { tief: sum("tief"), leicht: sum("leicht"), wach: sum("wach"), rem: minutes.rem === null ? null : sum("rem") };
 }
 
-/**
- * Pulsabfall in Prozent: wie weit der mittlere Puls im Schlaf unter dem der Wachzeit davor liegt. Aktivitäten zählen nicht mit, sonst sähe jede Nacht nach dem Training besser aus.
- * Braucht vier Stunden Puls am Tag und zwei in der Nacht.
- */
-export function pulseDip({ night }: NightStats, before: number | null, minutes: Minutes, workouts: Workout[]): number | null {
+/** Mittlerer Puls im Schlaf und in der Wachzeit davor, ohne Aktivitäten. Braucht zwei Stunden Puls in der Nacht und vier am Tag. */
+export function dayNightPulse({ night }: NightStats, before: number | null, minutes: Minutes, workouts: Workout[]): { awake: number | null; asleep: number | null } {
   const from = Math.max(before ?? 0, night.start - 18 * 3600), busy = [...workouts.filter((w) => w.end > from && w.start < night.start), ...night.stages.filter((s) => s.kind === "wach")];
-  const pulse = (a: number, b: number) => minutes.pulse(a, b).flatMap(([t, v]) => (busy.some((x) => t >= x.start && t < x.end) ? [] : v));
-  const awake = pulse(from, night.start - 60), asleep = pulse(night.start, night.end - 60);
-  return awake.length < 240 || asleep.length < 120 ? null : Math.round((1 - mean(asleep)! / mean(awake)!) * 100);
+  const pulse = (a: number, b: number, least: number) => { const v = minutes.pulse(a, b).flatMap(([t, hr]) => (busy.some((x) => t >= x.start && t < x.end) ? [] : hr)); return v.length < least ? null : mean(v); };
+  return { awake: pulse(from, night.start - 60, 240), asleep: pulse(night.start, night.end - 60, 120) };
+}
+/**
+ * Pulsabfall in Prozent: wie weit der Puls im Schlaf unter dem üblichen am Tag liegt, dem Schnitt der letzten 14 Tage.
+ * Gegen den Tag davor allein sähe die Nacht nach einem aufregenden Tag besser aus, obwohl das Herz nicht ruhiger schlug.
+ */
+export function pulseDip(pulses: { awake: number | null; asleep: number | null }[]): number | null {
+  const usual = mean(pulses.slice(-14).flatMap((p) => p.awake ?? [])), asleep = pulses.at(-1)?.asleep ?? null;
+  return usual === null || asleep === null ? null : Math.round((1 - asleep / usual) * 100);
 }
 
 export type SleepInput = { asleep: number; need: number; deep: number; rem: number | null; dip: number | null; efficiency: number; rhythm: number | null };
@@ -202,7 +206,7 @@ export const roofOf = (c: Pick<Contributor, "factor" | "score">) => (c.factor ==
 
 /**
  * Wie weit die Nacht vom eigenen Üblichen entfernt ist. `earlier` sind die Nächte davor, die älteste zuerst.
- * Die Gewichte folgen dem, was über WHOOP bekannt ist: HRV, Ruhepuls und Schlaf stehen 60 zu 20 zu 20. Atmung, Temperatur und Sauerstoff können nur abziehen,
+ * Die Gewichte sind nach Werten von Bevel geschätzt, das nur seine Teile nennt: HRV, Ruhepuls und Schlaf stehen 58 zu 24 zu 18. Schlaf zählt etwas mehr als dort, damit eine sehr kurze Nacht spürbar bleibt. Atmung, Temperatur und Sauerstoff können nur abziehen,
  * denn eine übliche Temperatur macht niemanden erholter als sonst. Die Belastung gestern zählt nicht selbst, sie wirkt über HRV, Ruhepuls und Schlafbedarf.
  */
 export function recovery(tonight: NightStats, earlier: NightStats[], sleep: { score: number; /** Schlafwerte der Nächte davor. */ earlier: number[] }): Recovery {
@@ -221,16 +225,16 @@ export function recovery(tonight: NightStats, earlier: NightStats[], sleep: { sc
       const week = nums([...valid.filter((n) => n.night.end > since), tonight], (n) => { const v = pick(n); return v ? Math.log(v) : null; });
       // Es zählt die letzte Nacht. Die Woche dämpft nur ein wenig, damit ein einzelner Messfehler nicht alles bestimmt.
       const mixed = week.length >= 3 ? 0.8 * z(Math.log(now)) + 0.2 * z(mean(week)!) : z(Math.log(now));
-      add("hrv", 54, tonight.hrv, Math.exp(shown.center), toScore(mixed));
+      add("hrv", 52, tonight.hrv, Math.exp(shown.center), toScore(mixed));
     }
     const rhr = baseline(nums(valid, (n) => n.rhr), 1.5);
-    if (rhr && tonight.rhr) add("rhr", 18, tonight.rhr, rhr.center, toScore((rhr.center - tonight.rhr) / rhr.spread));
+    if (rhr && tonight.rhr) add("rhr", 22, tonight.rhr, rhr.center, toScore((rhr.center - tonight.rhr) / rhr.spread));
   }
   // Ohne HRV gibt es keinen Wert, sonst wären die Tage untereinander nicht vergleichbar.
   const core = list.some((c) => c.factor === "hrv");
   // Zur Hälfte zählt der Vergleich mit den eigenen Nächten, zur Hälfte der Schlafwert selbst: Wer immer zu kurz schläft, ist deshalb nicht erholt.
   const own = baseline(sleep.earlier, 8), fixed = (sleep.score - 73) / 17;
-  add("sleep", 18, sleep.score, own && own.center, toScore(own ? 0.5 * fixed + 0.5 * ((sleep.score - own.center) / own.spread) : fixed));
+  add("sleep", 16, sleep.score, own && own.center, toScore(own ? 0.5 * fixed + 0.5 * ((sleep.score - own.center) / own.spread) : fixed));
   for (const [factor, weight, floor] of [["temperature", 4, 0.15], ["breath", 4, 0.5]] as const) {
     const base = baseline(nums(earlier, (n) => n[factor]), floor), v = tonight[factor];
     // Eine Änderung zählt in beide Richtungen.
@@ -469,7 +473,7 @@ function energy(hr: number, p: Profile): number | null {
 export type Day = {
   /** VO₂max, die der Strap nach einer Aktivität an diesem Tag nennt. */ vo2max: number | null;
   /** Letzte Einzelmessung des Sauerstoffs an diesem Tag, wie Zepp sie groß zeigt. */ oxygen: { time: number; value: number } | null;
-  key: DayKey; start: number; end: number; /** Minuten mit gemessenem Puls. */ seen: number; sleep: NightStats | null; /** Wie gleichmäßig die Schlafzeiten sind, in Prozent. */ rhythm: number | null; /** Um so viel Prozent liegt der Puls im Schlaf unter dem am Tag davor. */ dip: number | null; /** Anteile der Nacht mit niedrigem, mittlerem und hohem Stress, zusammen 100. */ nightStress: Record<StressBand, number> | null; /** Punkte von 0 bis 100 für Dauer und Güte. */ sleepScore: number | null; /** Schlafbedarf in Minuten und wie viel Prozent davon erreicht sind. */ need: number; /** Der Bedarf nach Gründen. */ needs: Need; covered: number | null; /** Erholungswert des Straps zum Vergleich. */ strapScore: number | null; shortfall: number | null; recovery: Recovery | null;
+  key: DayKey; start: number; end: number; /** Minuten mit gemessenem Puls. */ seen: number; sleep: NightStats | null; /** Wie gleichmäßig die Schlafzeiten sind, in Prozent. */ rhythm: number | null; /** Um so viel Prozent liegt der Puls im Schlaf unter dem üblichen am Tag. */ dip: number | null; /** Anteile der Nacht mit niedrigem, mittlerem und hohem Stress, zusammen 100. */ nightStress: Record<StressBand, number> | null; /** Punkte von 0 bis 100 für Dauer und Güte. */ sleepScore: number | null; /** Schlafbedarf in Minuten und wie viel Prozent davon erreicht sind. */ need: number; /** Der Bedarf nach Gründen. */ needs: Need; covered: number | null; /** Erholungswert des Straps zum Vergleich. */ strapScore: number | null; shortfall: number | null; recovery: Recovery | null;
   load: number; strain: number | null; steps: number | null; /** Geschätzter Gesamtverbrauch, am laufenden Tag bis jetzt. */ kcal: number | null; zones: number[]; workouts: { workout: Workout; stats: WorkoutStats }[];
 };
 
@@ -560,6 +564,7 @@ export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<
   // Schlaf am Tag gehört zur Nacht danach.
   for (const s of stats) { const nap = napOf(data.journal[shiftDay(dayKey(s.night.end), -1)]); if (nap) s.nap = nap; }
   const tense = stats.map((s) => nightStressOf(s, data.minutes));
+  const pulses = stats.map((s, i) => dayNightPulse(s, stats[i - 1]?.night.end ?? null, data.minutes, data.workouts));
   const byDay = new Map(stats.map((s, i) => [dayKey(s.night.end), i]));
 
   const loads: { key: DayKey; load: number }[] = [], slept: { end: number; score: number }[] = [], idle = restingEnergy(p);
@@ -579,7 +584,7 @@ export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<
     const i = byDay.get(key), sleep = i === undefined ? null : stats[i], earlier = i === undefined ? [] : stats.slice(0, i);
     const before = shiftDay(key, -1), yesterday = loads.at(-1)?.key === before ? loads.at(-1)!.load : null;
     const nights = i === undefined ? stats.slice(0, known) : earlier, goal = ownNeed(nights, p), needs = { ...sleepNeed(earlier, goal, yesterday === null ? 0 : strainOf(yesterday), sleep?.nap), own: knowsNeed(nights, p) }, need = needs.total;
-    const rhythm = sleep && sleepRhythm(sleep, earlier), stress = sleep && nightStress(tense[i!]), dip = sleep && pulseDip(sleep, earlier.at(-1)?.night.end ?? null, data.minutes, data.workouts), score = sleep && sleepScore(sleepInput(sleep, { need, dip, rhythm }));
+    const rhythm = sleep && sleepRhythm(sleep, earlier), stress = sleep && nightStress(tense[i!]), dip = sleep && pulseDip(pulses.slice(0, i! + 1)), score = sleep && sleepScore(sleepInput(sleep, { need, dip, rhythm }));
     out.set(key, {
       key, start, end, sleep, rhythm, dip, nightStress: stress, sleepScore: score,
       need, needs, covered: sleep && Math.round((sleep.asleep / need) * 100), strapScore: scores?.get(key) ?? null,

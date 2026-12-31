@@ -94,7 +94,7 @@ function sleepText(id: string, of: Of): string {
     const d = day.dip, usual = mean(back(days, day.key, 30).flatMap((x) => x.dip ?? []));
     if (d === null) return "";
     const low = d < 15 || (usual !== null && d < usual - 5);
-    return `Im Schlaf lag dein Puls im Schnitt ${num(d)} % niedriger als am Tag davor${usual === null ? "" : `, üblich sind bei dir ${num(usual)} %`}. ${lost(day, "dip")}${low ? ` ${why(of, ["alkohol", "spaet", "essen", "krank", "last", "stress"], "Alkohol, spätes Essen, spätes Training oder ein warmes Zimmer")}` : ""}`;
+    return `Im Schlaf lag dein Puls im Schnitt ${num(d)} % niedriger als sonst am Tag${usual === null ? "" : `, üblich sind bei dir ${num(usual)} %`}. ${lost(day, "dip")}${low ? ` ${why(of, ["alkohol", "spaet", "essen", "krank", "last", "stress"], "Alkohol, spätes Essen, spätes Training oder ein warmes Zimmer")}` : ""}`;
   }
   if (id === "konstanz") {
     if (day.rhythm === null) return "";
