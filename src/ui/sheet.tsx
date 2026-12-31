@@ -1,7 +1,7 @@
 import { ArrowRight, ChevronRight, Info } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Day, Vital } from "../lib/metrics";
-import { Arrow, Ring, Value } from "./parts";
+import { Arrow, enough, Ring, spanText, Value } from "./parts";
 import { average } from "./trend";
 
 /** Bausteine der drei Tagesseiten Schlaf, Erholung und Belastung: oben der Ring mit der Kernzahl, darunter Karten. */
@@ -16,13 +16,13 @@ export function Hero({ title, name, value, unit, share, color, target, usual }: 
   );
 }
 
-export function Sheet({ title, value, usual, format, good, least, info, children }: { title: string; /** Fehlt er, steht der Wert schon im Ring darüber. */ value?: number | null; usual: number | null; format: (v: number) => string; good: 1 | -1 | 0; least: number; info: string; children: ReactNode }) {
+export function Sheet({ title, value, usual, count = 30, format, good, least, info, children }: { title: string; /** Fehlt er, steht der Wert schon im Ring darüber. */ value?: number | null; usual: number | null; /** So viele Tage stecken im Schnitt. */ count?: number; format: (v: number) => string; good: 1 | -1 | 0; least: number; info: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <section className="mt-4 rounded-2xl bg-panel p-4">
       <div className="flex items-center justify-between"><h2 className="text-sm caps">{title}</h2><button type="button" className="-m-2.5 grid size-11 place-items-center text-soft" aria-label={`${title} erklärt`} aria-expanded={open} onClick={() => setOpen(!open)}><Info className="size-6" /></button></div>
-      {value !== undefined && <p className="figure mt-1 flex items-center gap-3 text-6xl leading-none">{value === null ? "–" : <Value text={format(value)} />}{value !== null && usual !== null && <Arrow value={value} usual={usual} good={good} least={least} />}</p>}
-      {value !== undefined && usual !== null && <p className="mt-1.5 text-sm text-soft">Ø 30 Tage <span className="figure text-base">{format(usual)}</span></p>}
+      {value !== undefined && <p className="figure mt-1 flex items-center gap-3 text-6xl leading-none">{value === null ? "–" : <Value text={format(value)} />}{value !== null && usual !== null && <Arrow value={value} usual={usual} good={good} least={least} young={!enough(count)} />}</p>}
+      {value !== undefined && usual !== null && <p className="mt-1.5 text-sm text-soft">Ø {spanText(count)} <span className="figure text-base">{format(usual)}</span></p>}
       {open && <p className="mt-3 text-soft">{info}</p>}
       {children}
     </section>
@@ -82,7 +82,7 @@ export function Lane({ name, note, word, said, color, share, range, value, on, o
   );
 }
 
-export const Lines = ({ children }: { children: ReactNode }) => <div className="mt-5 border-t border-line pt-3"><p className="text-right text-sm text-soft">Ø letzte 30 Tage</p><ul>{children}</ul></div>;
+export const Lines = ({ count, children }: { /** Tage im Schnitt. */ count: number; children: ReactNode }) => <div className="mt-5 border-t border-line pt-3"><p className="text-right text-sm text-soft">Ø {spanText(count)}</p><ul>{children}</ul></div>;
 
 /** Wert des Tages, darunter der Schnitt der Tage davor. */
 export function Line({ name, mark, day, past, pick, format, good, least, onClick }: { onClick?: () => void; name: string; mark: string; day: Day; past: Day[]; pick: (d: Day) => number | null; format: (v: number) => string; good: 1 | -1 | 0; least: number }) {
@@ -90,7 +90,7 @@ export function Line({ name, mark, day, past, pick, format, good, least, onClick
   const row = "flex min-h-18 w-full items-center gap-3 text-left", inner = (
     <>
       <span className="size-4 shrink-0 rounded-xs" style={{ background: mark }} aria-hidden /><span className="min-w-0 flex-1 text-sm caps">{name}</span>
-      {v !== null && usual !== null && <Arrow value={v} usual={usual} good={good} least={least} />}
+      {v !== null && usual !== null && <Arrow value={v} usual={usual} good={good} least={least} young={!enough(past.length)} />}
       <span className="figure text-right"><span className="block text-xl leading-tight">{v === null ? "–" : <Value text={format(v)} />}</span>{usual !== null && <span className="block text-sm text-soft">Ø {format(usual)}</span>}</span>
     </>
   );

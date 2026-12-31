@@ -133,14 +133,17 @@ function stageMinutes({ stages, minutes }: Night): Night["minutes"] {
 
 /** Wie viel die vier Teile des Schlafwerts zählen. WHOOP nennt die Teile, aber keine Gewichte. Diese sind geschätzt. */
 export const SLEEP_WEIGHTS = { enough: 60, rhythm: 15, efficiency: 15, calm: 10 };
+/** So viele Punkte darf der Schlafwert über dem Anteil am Bedarf liegen. Das greift erst bei sehr kurzen Nächten. */
+const SHORT_ROOM = 8;
 /**
  * Schlafwert von 0 bis 100 wie die Sleep Performance von WHOOP: genug Schlaf für den Bedarf dieser Nacht, gleichmäßige Zeiten, Anteil der Bettzeit im Schlaf und wenig hoher Stress.
  * Fehlt ein Teil, etwa in den ersten Nächten, teilen sich die übrigen sein Gewicht.
+ * Gute Zeiten und wenig Wachliegen ersetzen keinen Schlaf: Höher als der gedeckte Anteil des Bedarfs und ein wenig dazu wird der Wert nicht.
  */
 export function sleepScore(s: { asleep: number; need: number; efficiency: number; rhythm: number | null; stress: Record<StressBand, number> | null }): number {
-  const parts: [number, number | null][] = [[SLEEP_WEIGHTS.enough, clamp((s.asleep / s.need) * 100, 0, 100)], [SLEEP_WEIGHTS.rhythm, s.rhythm], [SLEEP_WEIGHTS.efficiency, s.efficiency], [SLEEP_WEIGHTS.calm, s.stress && clamp(100 - 2 * s.stress.hoch, 0, 100)]];
+  const parts: [number, number | null][] = [[SLEEP_WEIGHTS.enough, clamp((s.asleep / s.need) * 100, 0, 100)], [SLEEP_WEIGHTS.rhythm, s.rhythm], [SLEEP_WEIGHTS.efficiency, s.efficiency], [SLEEP_WEIGHTS.calm, s.stress && calmness(s.stress)]];
   const known = parts.flatMap(([w, v]) => (v === null ? [] : [[w, v]]));
-  return Math.round(known.reduce((n, [w, v]) => n + w * v, 0) / known.reduce((n, [w]) => n + w, 0));
+  return Math.round(Math.min(known.reduce((n, [w, v]) => n + w * v, 0) / known.reduce((n, [w]) => n + w, 0), (s.asleep / s.need) * 100 + SHORT_ROOM));
 }
 
 /** Einschlafen und Aufstehen in Minuten ab Mittag, damit Mitternacht eine Nacht nicht teilt. */
@@ -164,27 +167,14 @@ export function nightStressOf({ night }: NightStats, minutes: Minutes): number[]
   for (let t = night.start; t < night.end; t += 300) { const v = [0, 60, 120, 180, 240].flatMap((s) => (t + s < night.end ? minutes.stress(t + s) ?? [] : [])); if (v.length) out.push(mean(v)!); }
   return out.length < 6 ? [] : out;
 }
-const STRESS_NIGHTS = 30, STRESS_LEAST = 5;
-/**
- * Ab wann Stress im Schlaf für diese Person mittel und hoch ist, von 0 bis 100. Maßstab sind die eigenen Nächte: Rund ein Fünftel der Zeit
- * liegt über der ersten Grenze, ein Zwanzigstel über der zweiten. Die Ränder verhindern, dass sehr ruhiger Schlaf als Stress gilt oder dauerhaft hoher als normal.
- */
-export function stressZones(nights: number[][]): readonly [number, number] {
-  const known = nights.filter((n) => n.length);
-  if (known.length < STRESS_LEAST) return [30, 45];
-  // Zahlenfelder sortieren sich um ein Vielfaches schneller als Listen mit Vergleichsfunktion, und das läuft für jeden Tag.
-  const all = new Float64Array(known.reduce((n, x) => n + x.length, 0));
-  known.reduce((n, x) => { all.set(x, n); return n + x.length; }, 0);
-  all.sort();
-  const at = (share: number) => all[Math.floor(share * (all.length - 1))], middle = clamp(at(0.8), 20, 60);
-  return [middle, clamp(at(0.95), middle + 8, 80)];
-}
-/** Wie sich der Stress auf die Nacht verteilt, in Prozent. */
-export function nightStress(values: number[], [middle, high]: readonly [number, number]): Record<StressBand, number> | null {
+/** Wie sich der Stress auf die Nacht verteilt, in Prozent. Es gelten dieselben Grenzen wie im Stressmonitor. */
+export function nightStress(values: number[]): Record<StressBand, number> | null {
   if (!values.length) return null;
-  const share = (f: (v: number) => boolean) => (values.filter(f).length / values.length) * 100;
-  return { niedrig: share((v) => v < middle), mittel: share((v) => v >= middle && v < high), hoch: share((v) => v >= high) };
+  const share = (band: StressBand) => (values.filter((v) => stressBand((v * 3) / 100) === band).length / values.length) * 100;
+  return { niedrig: share("niedrig"), mittel: share("mittel"), hoch: share("hoch") };
 }
+/** Wie ruhig die Nacht war, 0 bis 100. Hoher Stress zählt viermal so viel wie mittlerer. */
+export const calmness = (s: Record<StressBand, number>) => clamp(100 - 2 * s.hoch - 0.5 * s.mittel, 0, 100);
 
 // ---------- Erholung ----------
 
@@ -193,6 +183,9 @@ export type Contributor = { factor: Factor; score: number; weight: number; value
 export type Recovery = { score: number | null; contributors: Contributor[]; nights: number };
 export type Band = "gut" | "mittel" | "niedrig";
 export const bandOf = (score: number): Band => (score >= 67 ? "gut" : score >= 34 ? "mittel" : "niedrig");
+
+/** Höher kann die Erholung mit diesem Teil nicht werden. Die Grenze sinkt gleitend, damit ein Hundertstel Grad nie viele Punkte kostet. */
+export const roofOf = (c: Pick<Contributor, "factor" | "score">) => (c.factor === "spo2" ? 100 : c.factor === "hrv" ? 25 + 1.5 * c.score : 45 + (55 / 35) * c.score);
 
 /**
  * Wie weit die Nacht vom eigenen Üblichen entfernt ist. `earlier` sind die Nächte davor, die älteste zuerst.
@@ -237,7 +230,7 @@ export function recovery(tonight: NightStats, earlier: NightStats[], sleep: { sc
   const total = list.reduce((n, c) => n + c.weight, 0);
   let score = list.reduce((n, c) => n + c.score * c.weight, 0) / total;
   // Ein sehr auffälliges Körpersignal soll ein guter Schlafwert nicht verdecken, und eine sehr schlechte Nacht nicht eine gute HRV.
-  for (const c of list) if (c.score < 20 && c.factor !== "spo2") score = Math.min(score, c.score + (c.factor === "hrv" ? 25 : 45));
+  for (const c of list) score = Math.min(score, roofOf(c));
   return { score: Math.round(score), contributors: list, nights };
 }
 
@@ -418,6 +411,9 @@ export function strapZones(w: Workout, bounds: number[], own: number[]): number[
   return list.every((v, i) => Math.abs(v - own[i]) <= room) ? list : null;
 }
 
+/** Ab so vielen Minuten in Zone 3 oder höher sagt die Pulserholung etwas aus. Nach einem Spaziergang misst sie nur den Alltag. */
+const HARD_ENOUGH = 5;
+
 /** Puls je Minute: zuerst aus der Aufzeichnung, sonst aus den Minutenwerten des Straps. Zonen und Belastung zählen jede einzelne Messung. */
 export function workoutStats(w: Workout, minutes: Minutes, p: Profile, rest: number, next?: number): WorkoutStats {
   const max = maxHr(p), bounds = zoneBounds(p), count = Math.max(1, Math.ceil((w.end - w.start) / 60));
@@ -446,7 +442,7 @@ export function workoutStats(w: Workout, minutes: Minutes, p: Profile, rest: num
   return {
     active, moving: w.fit?.active ?? active, hr, load, ride, zones: counted ?? zones, zonesFromStrap: counted !== null, hard: hardShare, average: covered ? Math.round(weighted / covered) : null, peak: values.length ? Math.round(values.reduce((a, b) => Math.max(a, b))) : null,
     strain: covered ? strainOf(load) : null, kcal: w.strap?.kcal ?? ride?.kcal ?? (covered && energy(120, p) !== null ? Math.round(kcal) : null),
-    source: w.hr.length ? "live" : covered ? "minuten" : null, cooldown: cooldown(w, minutes, rest, max, next),
+    source: w.hr.length ? "live" : covered ? "minuten" : null, cooldown: (counted ?? zones).slice(3).reduce((a, b) => a + b, 0) >= HARD_ENOUGH ? cooldown(w, minutes, rest, max, next) : null,
   };
 }
 
@@ -460,7 +456,7 @@ function energy(hr: number, p: Profile): number | null {
 export type Day = {
   /** VO₂max, die der Strap nach einer Aktivität an diesem Tag nennt. */ vo2max: number | null;
   /** Letzte Einzelmessung des Sauerstoffs an diesem Tag, wie Zepp sie groß zeigt. */ oxygen: { time: number; value: number } | null;
-  key: DayKey; start: number; end: number; /** Minuten mit gemessenem Puls. */ seen: number; sleep: NightStats | null; /** Wie gleichmäßig die Schlafzeiten sind, in Prozent. */ rhythm: number | null; /** Anteile der Nacht mit niedrigem, mittlerem und hohem Stress, zusammen 100. */ nightStress: Record<StressBand, number> | null; /** Die eigenen Grenzen zu mittel und hoch, von 0 bis 100. */ nightZones: readonly [number, number]; /** Punkte von 0 bis 100 für Dauer und Güte. */ sleepScore: number | null; /** Schlafbedarf in Minuten und wie viel Prozent davon erreicht sind. */ need: number; /** Der Bedarf nach Gründen. */ needs: Need; covered: number | null; /** Erholungswert des Straps zum Vergleich. */ strapScore: number | null; shortfall: number | null; recovery: Recovery | null;
+  key: DayKey; start: number; end: number; /** Minuten mit gemessenem Puls. */ seen: number; sleep: NightStats | null; /** Wie gleichmäßig die Schlafzeiten sind, in Prozent. */ rhythm: number | null; /** Anteile der Nacht mit niedrigem, mittlerem und hohem Stress, zusammen 100. */ nightStress: Record<StressBand, number> | null; /** Punkte von 0 bis 100 für Dauer und Güte. */ sleepScore: number | null; /** Schlafbedarf in Minuten und wie viel Prozent davon erreicht sind. */ need: number; /** Der Bedarf nach Gründen. */ needs: Need; covered: number | null; /** Erholungswert des Straps zum Vergleich. */ strapScore: number | null; shortfall: number | null; recovery: Recovery | null;
   load: number; strain: number | null; steps: number | null; /** Geschätzter Gesamtverbrauch, am laufenden Tag bis jetzt. */ kcal: number | null; zones: number[]; workouts: { workout: Workout; stats: WorkoutStats }[];
 };
 
@@ -565,19 +561,19 @@ export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<
     const load = base.load + workouts.reduce((n, w) => n + w.stats.load, 0);
     // Ohne genug Puls fehlt ein Teil des Tages, dann bleibt der Verbrauch offen.
     const worn = base.seen >= (key === today ? 1 : 480), kcal = idle === null || !worn ? null : Math.round((Math.min(now, end) - start) / 60 * idle + base.extra + workouts.reduce((n, w) => n + Math.max(0, (w.stats.kcal ?? 0) - (w.stats.active / 60) * idle), 0));
-    const measured = base.seen > 0 || workouts.some((w) => w.stats.strain !== null);
+    // Kurz getragen heißt nicht ruhig: Unter acht Stunden Puls bleibt die Belastung offen, statt mit 0 in den Schnitt zu gehen. Heute zählt, was da ist.
+    const measured = base.seen >= (key === today ? 1 : 480) || workouts.some((w) => w.stats.strain !== null), few = !measured && !workouts.length && (base.steps ?? 0) < 1000;
     const i = byDay.get(key), sleep = i === undefined ? null : stats[i], earlier = i === undefined ? [] : stats.slice(0, i);
-    const zones = stressZones(i === undefined ? [] : tense.slice(Math.max(0, i + 1 - STRESS_NIGHTS), Math.max(i + 1, STRESS_LEAST)));
     const before = shiftDay(key, -1), yesterday = loads.at(-1)?.key === before ? loads.at(-1)!.load : null;
     const nights = i === undefined ? stats.slice(0, known) : earlier, goal = ownNeed(nights, p), needs = { ...sleepNeed(earlier, goal, yesterday === null ? 0 : strainOf(yesterday), sleep?.nap), own: knowsNeed(nights, p) }, need = needs.total;
-    const rhythm = sleep && sleepRhythm(sleep, earlier), stress = sleep && nightStress(tense[i!], zones), score = sleep && sleepScore({ asleep: sleep.asleep, need, efficiency: sleep.efficiency, rhythm, stress });
+    const rhythm = sleep && sleepRhythm(sleep, earlier), stress = sleep && nightStress(tense[i!]), score = sleep && sleepScore({ asleep: sleep.asleep, need, efficiency: sleep.efficiency, rhythm, stress });
     out.set(key, {
-      key, start, end, sleep, rhythm, nightStress: stress, nightZones: zones, sleepScore: score,
+      key, start, end, sleep, rhythm, nightStress: stress, sleepScore: score,
       need, needs, covered: sleep && Math.round((sleep.asleep / need) * 100), strapScore: scores?.get(key) ?? null,
       shortfall: sleep && shortfall([...earlier, sleep], goal),
       recovery: sleep && recovery(sleep, earlier.filter((n) => sleep.night.end - n.night.end < 61 * 86400), { score: score!, earlier: slept.filter((n) => sleep.night.end - n.end < 61 * 86400).map((n) => n.score) }),
       oxygen: latest("oxygen"), vo2max: latest("vo2max")?.value ?? null,
-      load, strain: measured ? strainOf(load) : null, steps: base.steps, kcal, seen: base.seen, zones: base.zones.map((z, k) => z + workouts.reduce((n, w) => n + w.stats.zones[k], 0)), workouts,
+      load, strain: measured ? strainOf(load) : null, steps: few ? null : base.steps, kcal, seen: base.seen, zones: base.zones.map((z, k) => z + workouts.reduce((n, w) => n + w.stats.zones[k], 0)), workouts,
     });
     if (sleep) slept.push({ end: sleep.night.end, score: score! });
     // Tage ohne ausreichend Puls sagen nichts über das Übliche aus.

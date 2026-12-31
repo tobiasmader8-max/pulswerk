@@ -2,9 +2,10 @@ import { Activity, BedDouble, Check, ChevronDown, ChevronRight, Droplets, Footpr
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { clock, fine, hours, num, shortDay, span } from "../lib/format";
 import { bandOf, goalsOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, sleepPlan, vitals, weekOf, type Day } from "../lib/metrics";
-import { adviceFor, dayOver } from "../lib/rest";
+import { adviceFor, counsel, dayOver } from "../lib/rest";
 import { isQuiet, type Reminder } from "../lib/care";
 import { signsOf, signText } from "../lib/signs";
+import { isSunday, reviewOf } from "../lib/review";
 import { shiftDay, type Data, type DayKey, type Profile } from "../lib/model";
 import { Arrow, Events, Ring, button, scores, Stat, STRESS_COLOR, DayMark, OpenCard } from "../ui/parts";
 import { vitalLook } from "../ui/sheet";
@@ -32,7 +33,8 @@ export const METRICS: Record<MetricId, { name: string; icon: LucideIcon; unit: s
 /** Ob ein Nachtwert günstig ist, entscheidet die normale Spanne. Der Pfeil zeigt nur die Richtung zum Schnitt. */
 export function vitalTone(id: MetricId, day: Day, days: Map<DayKey, Day>) {
   const m = METRICS[id], v = m.pick(day), usual = average(before(days, day.key, 30).map(m.pick)), vital = vitalsOf(day, days).find((x) => x.id === id);
-  return !vital?.state ? undefined : vital.state !== "gut" ? vitalLook(vital)[1] : v !== null && usual !== null && Math.sign(v - usual) === m.good ? undefined : "var(--color-soft)";
+  // Ohne eigene Spanne gibt es noch kein Urteil.
+  return !vital?.state ? "var(--color-soft)" : vital.state !== "gut" ? vitalLook(vital)[1] : v !== null && usual !== null && Math.sign(v - usual) === m.good ? undefined : "var(--color-soft)";
 }
 export function MetricRow({ id, day, days, go }: { id: MetricId; day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
   const m = METRICS[id], v = m.pick(day), usual = average(before(days, day.key, 30).map(m.pick)), tone = vitalTone(id, day, days);
@@ -41,7 +43,7 @@ export function MetricRow({ id, day, days, go }: { id: MetricId; day: Day; days:
 }
 
 function insights(d: Day, days: Map<DayKey, Day>, today: boolean): { title: string; text: string; to: string }[] {
-  const out: { title: string; text: string; to: string }[] = [], r = d.recovery, s = d.sleep, usual = average(before(days, d.key, 30).map((x) => x.sleep?.hrv));
+  const out: { title: string; text: string; to: string }[] = [], r = d.recovery, s = d.sleep, lately = before(days, d.key, 30).flatMap((x) => x.sleep?.hrv ?? []), usual = average(lately);
   if (!s) return [{ title: "Keine Nacht aufgezeichnet", text: today ? "Für die letzte Nacht liegen noch keine Schlafdaten vor. Verbinde den Strap, um sie abzurufen." : "Für diese Nacht liegen keine Schlafdaten vor.", to: "schlaf" }];
   const signs = signsOf(d, days);
   if (signs.length) out.push({ title: "Mehrere Werte weichen ab", text: signText(signs), to: "gesundheit" });
@@ -50,7 +52,7 @@ function insights(d: Day, days: Map<DayKey, Day>, today: boolean): { title: stri
     const color = { gut: "Deine Erholung ist insgesamt im grünen Bereich.", mittel: "Deine Erholung ist insgesamt im gelben Bereich.", niedrig: "Deine Erholung ist insgesamt im roten Bereich." }[bandOf(r.score)];
     const hrv = vitalsOf(d, days).find((v) => v.id === "hrv")!, high = hrv.range && s.hrv !== null && s.hrv > (hrv.range[0] + 3 * hrv.range[1]) / 4;
     const title = hrv.state === "auffällig" ? "Auffällig niedrige HRV" : hrv.state === "rand" ? "HRV am unteren Rand" : high ? "Hohe HRV" : "HRV im normalen Bereich";
-    out.push({ title, text: `${s.hrv === null ? "" : `Sie lag bei ${num(s.hrv)} ms${usual === null ? "" : `, im Schnitt der letzten 30 Tage bei ${num(usual)} ms`}. `}${color}`, to: "erholung" });
+    out.push({ title, text: `${s.hrv === null ? "" : `Sie lag bei ${num(s.hrv)} ms${usual === null ? "" : `, im Schnitt ${lately.length >= 21 ? "der letzten 30 Tage" : `der ${lately.length} Nächte davor`} bei ${num(usual)} ms`}. `}${color}`, to: "erholung" });
   }
   const gap = d.need - s.asleep;
   out.push(gap > 20 ? { title: "Schlaf fehlt", text: `Du hast ${hours(s.asleep)} Stunden geschlafen, gebraucht hättest du ${hours(d.need)}.`, to: "schlaf" } : { title: "Genug geschlafen", text: `Mit ${hours(s.asleep)} Stunden hast du deinen Bedarf von ${hours(d.need)} gedeckt.`, to: "schlaf" });
@@ -66,7 +68,7 @@ const loadRead = (): Read => { try { return JSON.parse(localStorage.getItem(READ
 const saveRead = (r: Read) => { try { localStorage.setItem(READ, JSON.stringify(Object.fromEntries(Object.entries(r).sort().slice(-30)))); } catch { /* gilt nur jetzt */ } };
 
 /** Teile der Übersicht, die sich in den Einstellungen abwählen lassen. */
-export const HOME_PARTS: [string, string][] = [["hinweise", "Hinweise des Tages"], ["monitore", "Health Monitor und Stressmonitor"], ["aktivitaeten", "Aktivitäten"], ["einblicke", "Einblicke der KI"], ["coach", "Tagesausblick"], ["tag", "Schlaf heute Nacht und Tagebuch"], ["plan", "Mein Plan"], ["werte", "Mein Dashboard"]];
+export const HOME_PARTS: [string, string][] = [["rat", "Rat des Tages"], ["rueckblick", "Rückblick am Sonntag"], ["hinweise", "Hinweise des Tages"], ["monitore", "Health Monitor und Stressmonitor"], ["aktivitaeten", "Aktivitäten"], ["einblicke", "Einblicke der KI"], ["coach", "Tagesausblick"], ["tag", "Schlaf heute Nacht und Tagebuch"], ["plan", "Mein Plan"], ["werte", "Mein Dashboard"]];
 
 export function Home({ day, days, data, profile, today, demo, hidden, recording, board, reminders, go }: { /** Abruf und Sicherung, die anstehen. */ reminders: Reminder[]; /** Das eigene Dashboard. */ board: ReactNode; demo: boolean; /** Es läuft gerade eine Aktivität. */ recording: boolean; /** Abgewählte Teile. */ hidden: string[]; day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean; go: (to: string) => void }) {
   const [seen, setSeen] = useState(loadRead), [wide, setWide] = useState(false), head = useRef<HTMLHeadingElement>(null), ticks = useRef<HTMLDivElement>(null);
@@ -75,7 +77,7 @@ export function Home({ day, days, data, profile, today, demo, hidden, recording,
   const r = day.recovery?.score ?? null, advice = useMemo(() => (today ? adviceFor(day, days, Date.now() / 1000) : null), [today, day, days]), target = advice?.target ?? null;
   const week = Array.from({ length: 7 }, (_, i) => shiftDay(day.key, -i));
   const three = scores(day, advice ? target : r === null ? null : strainTarget(r, day.key, days)), read = seen[day.key] ?? [], cards = !show("hinweise") ? [] : [...(today ? reminders.filter((c) => !isQuiet(seen, week, c.title)) : []), ...insights(day, days, today)].filter((c) => !read.includes(c.title));
-  const checks = vitalsOf(day, days), known = checks.filter((v) => v.state), fine = known.filter((v) => v.state !== "auffällig").length;
+  const checks = vitalsOf(day, days), word = today && show("rat") ? counsel(day, days, Date.now() / 1000, checks) : null, week7 = show("rueckblick") && isSunday(day.key) ? reviewOf(days, day.key, Date.now() / 1000) : null, known = checks.filter((v) => v.state), fine = known.filter((v) => v.state !== "auffällig").length;
   const stress = stressOf(day, data), stressValue = today ? stress.now?.value ?? null : stress.average, band = stressValue === null ? null : stressBand(stressValue);
   const plan = planProgress(days, day.key, goalsOf(profile, days)), left = 6 - weekOf(day.key).indexOf(day.key);
   const latest = day.workouts.reduce<Day["workouts"][number] | null>((a, b) => (a && a.workout.end > b.workout.end ? a : b), null);
@@ -95,7 +97,11 @@ export function Home({ day, days, data, profile, today, demo, hidden, recording,
         ))}
       </div>
 
-      <div ref={ticks}><Stack key={day.key} className="mt-7" items={cards.map((card) => ({ id: card.title, node: (
+      {word && <button type="button" className="mt-7 flex w-full items-center gap-3 rounded-2xl bg-panel p-4 text-left active:opacity-80" onClick={() => go("ausblick")}><span className="min-w-0 flex-1"><span className="block text-xl leading-snug font-semibold text-balance">{word.title}</span><span className="mt-1 block text-base leading-snug text-pretty text-soft">{word.text}</span></span><ChevronRight className="size-5 shrink-0 text-soft" aria-hidden /></button>}
+      {week7 && <section className={`${word ? "mt-3" : "mt-7"} rounded-2xl bg-panel p-4`}><h2 className="text-sm caps">Rückblick auf deine Woche</h2>
+        <dl className="mt-3 space-y-3">{([["Besser", week7.better], ["Schlechter", week7.worse], ["Nächste Woche", week7.hint]] as const).map(([name, text]) => <div key={name}><dt className="font-medium">{name}</dt><dd className="leading-snug text-pretty text-soft">{text}</dd></div>)}</dl></section>}
+
+      <div ref={ticks}><Stack key={day.key} className={word || week7 ? "mt-3" : "mt-7"} items={cards.map((card) => ({ id: card.title, node: (
         <div className="flex items-start gap-3 rounded-2xl bg-panel p-4">
           <button type="button" className="flex-1 text-left" onClick={() => go(card.to)}><span className="block text-base font-medium">{card.title}</span><span className="block text-base leading-snug text-pretty text-soft">{card.text}</span></button>
           <button type="button" data-tick className="grid min-h-14 w-11 shrink-0 place-items-center rounded-xl bg-raised py-1.5" aria-label={`Gelesen, noch ${cards.length}`} onClick={() => { const next = { ...seen, [day.key]: [...read, card.title] }; setSeen(next); saveRead(next); requestAnimationFrame(() => (ticks.current?.querySelector<HTMLElement>("[data-tick]") ?? head.current)?.focus({ preventScroll: true })); }}><Check className="size-5" strokeWidth={3} /><span className="figure text-sm">{cards.length}</span></button>

@@ -17,7 +17,7 @@ import { Drawer } from "../ui/drawer";
 import { TrackMap } from "../ui/map";
 import { RangeKey, Track, typical } from "../ui/sheet";
 import { average } from "../ui/trend";
-import { readyText, restAfter, waitText } from "../lib/rest";
+import { restAfter, restLines } from "../lib/rest";
 import { standText } from "../ui/status";
 import { FitImport } from "./fit";
 import { Zones } from "./strain";
@@ -28,7 +28,7 @@ const monthName = (key: string) => new Date(dayStart(`${key}-01`) * 1000).toLoca
 const chip = (on: boolean) => `inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium whitespace-nowrap ${on ? "bg-ink text-ground" : "bg-panel text-ink"}`;
 
 /** Läuft mit der Uhr mit und rechnet nach jedem Abruf neu, aus allen Einheiten der letzten Tage. */
-function RestBanner({ days, stand }: { days: Map<DayKey, Day>; stand: number | null }) {
+function RestBanner({ days, today, stand }: { days: Map<DayKey, Day>; today: DayKey; stand: number | null }) {
   const rest = useMemo(() => restAfter(days), [days]), [now, setNow] = useState(() => Date.now() / 1000);
   useEffect(() => {
     const tick = () => setNow(Date.now() / 1000), t = setInterval(tick, 30_000);
@@ -37,12 +37,12 @@ function RestBanner({ days, stand }: { days: Map<DayKey, Day>; stand: number | n
   }, []);
   if (!rest) return null;
   // Fehlt der letzte Abruf, kann ein Training des Straps noch nicht mitgezählt sein.
-  const open = rest.ready > now, old = stand !== null && now - stand > 12 * 3600;
+  const { title, text, go } = restLines(rest, days.get(today)?.recovery?.score ?? null, now), old = stand !== null && now - stand > 12 * 3600;
   return (
     <section className="mt-4 flex items-center gap-3 rounded-2xl bg-panel px-4 py-3" aria-label="Nächste harte Einheit">
-      {open ? <Hourglass className="size-5 shrink-0 text-warm" aria-hidden /> : <Zap className="size-5 shrink-0 text-gut" aria-hidden />}
-      <div className="min-w-0"><p className="font-medium">{open ? `Sehr harte Einheit in ${waitText(rest.ready, now)}` : "Sehr harte Einheit wieder möglich"}</p>
-        <p className="text-sm text-soft">{open ? `Geschätzt ${readyText(rest.ready, now)}, normales Training passt` : "Geschätzt aus deinen letzten Trainings"}</p>
+      {go ? <Zap className="size-5 shrink-0 text-gut" aria-hidden /> : <Hourglass className="size-5 shrink-0 text-warm" aria-hidden />}
+      <div className="min-w-0"><p className="font-medium">{title}</p>
+        <p className="text-sm text-soft">{text}</p>
         {old && <p className="mt-1 text-sm text-warm">{standText(stand)}. Ruf den Strap ab, damit alles mitzählt.</p>}</div>
     </section>
   );
@@ -71,7 +71,7 @@ export function Activities({ stand, waiting, days, go, recording, today, filter,
   return (
     <>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2"><h1 className="text-3xl font-medium">Aktivitäten</h1><button type="button" className={`${secondary} min-h-11 text-sm`} onClick={() => go("nachtragen")}><Plus className="size-4" aria-hidden />Nachtragen</button></div>
-      <RestBanner days={days} stand={stand} />
+      <RestBanner days={days} today={today} stand={stand} />
       {waiting && <FitWaiting {...waiting} />}
       {recording && <button type="button" className={`${primary} mt-4 w-full`} onClick={() => go("aufnahme")}><Play className="size-5 fill-current" aria-hidden />Zur laufenden Aktivität</button>}
       {!all.length ? <div className="mt-6"><Empty>Hier erscheinen deine Aktivitäten mit Strecke, Puls und Belastung. Was der Strap selbst aufgezeichnet hat, kommt beim nächsten Abruf dazu.</Empty></div> : (

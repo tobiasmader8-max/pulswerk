@@ -1,7 +1,7 @@
 import { Activity, Bike, Check, ChevronLeft, ChevronRight, CircleDot, Dumbbell, Flower2, Footprints, Moon, Mountain, MountainSnow, PersonStanding, Shapes, Ship, Timer, Waves, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { clock, dayName, shortDay, span } from "../lib/format";
-import { bandOf, type Band, type StressBand, type Day } from "../lib/metrics";
+import { bandOf, NIGHTS_NEEDED, type Band, type StressBand, type Day } from "../lib/metrics";
 import { dayKey, shiftDay, type DayKey } from "../lib/model";
 import { feel } from "../lib/haptics";
 import { nameOf } from "../lib/sports";
@@ -142,17 +142,21 @@ export function Events({ day, go, sleep = true, workouts = true }: { day: Day; g
   );
 }
 
-/** Ob ein Wert über oder unter dem Schnitt liegt. `good` sagt, welche Richtung günstig ist, `tone` ersetzt die Farbe. */
-export function Arrow({ value, usual, good, least, tone }: { value: number; usual: number; good: 1 | -1 | 0; least: number; tone?: string }) {
+/** So viele Tage braucht ein Schnitt, bevor ein Pfeil urteilt. Davor ist er grau. */
+export const enough = (count: number) => count >= NIGHTS_NEEDED;
+/** Wie viele Tage im Schnitt stecken: anfangs die echte Zahl, später der ganze Zeitraum. */
+export const spanText = (count: number) => (count >= 21 ? "letzte 30 Tage" : `aus ${count} ${count === 1 ? "Tag" : "Tagen"}`);
+/** Ob ein Wert über oder unter dem Schnitt liegt. `good` sagt, welche Richtung günstig ist, `tone` ersetzt die Farbe, `young` heißt, der Schnitt steht noch auf zu wenigen Tagen. */
+export function Arrow({ value, usual, good, least, tone, young }: { value: number; usual: number; good: 1 | -1 | 0; least: number; tone?: string; young?: boolean }) {
   const d = value - usual;
   if (Math.abs(d) < least) return null;
-  const color = !good ? "text-soft" : Math.sign(d) === good ? "text-gut" : "text-warm";
+  const color = !good || young ? "text-soft" : Math.sign(d) === good ? "text-gut" : "text-warm";
   return <svg viewBox="0 0 12 7" className={`h-[7px] w-3 ${color} ${d > 0 ? "" : "rotate-180"}`} style={{ color: tone }} role="img" aria-label={d > 0 ? "über dem Schnitt" : "unter dem Schnitt"}><path d="M6 0l6 7H0z" fill="currentColor" /></svg>;
 }
 
 /** Kennzahl als Karte: Name links, rechts der Wert und darunter das Übliche. */
-export function Stat({ icon: Icon, name, value, usual, arrow, onClick }: { icon: LucideIcon; name: string; value: string; usual?: string; arrow?: ReactNode; onClick?: () => void }) {
-  const inner = <><Icon className="size-5 shrink-0 text-soft" aria-hidden /><span className="min-w-0 flex-1 text-left text-sm caps">{name}</span><span className="text-right"><span className="figure flex items-center justify-end gap-1 text-xl leading-tight"><Value text={value} /><span className="grid w-4 place-items-center">{arrow}</span></span>{usual && <span className="figure mr-5 block text-sm text-soft">Ø {usual}</span>}</span></>;
+export function Stat({ icon: Icon, name, value, usual, arrow, trend, onClick }: { icon: LucideIcon; name: string; value: string; usual?: string; arrow?: ReactNode; /** Pfeil am Schnitt statt am Wert. */ trend?: ReactNode; onClick?: () => void }) {
+  const inner = <><Icon className="size-5 shrink-0 text-soft" aria-hidden /><span className="min-w-0 flex-1 text-left text-sm caps">{name}</span><span className="text-right"><span className="figure flex items-center justify-end gap-1 text-xl leading-tight"><Value text={value} /><span className="grid w-4 place-items-center">{arrow}</span></span>{usual && <span className="figure mr-5 flex items-center justify-end gap-1.5 text-sm text-soft">{trend}Ø {usual}</span>}</span></>;
   const look = "flex min-h-18 w-full items-center gap-3 rounded-2xl bg-panel px-4 py-2";
   return onClick ? <button type="button" className={`${look} active:opacity-80`} onClick={onClick}>{inner}</button> : <div className={look}>{inner}</div>;
 }

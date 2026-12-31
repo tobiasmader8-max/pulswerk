@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoData } from "../lib/demo";
-import { baseline, buildDays, nightStats, nightStress, nightStressOf, stressZones, sleepRhythm, sleepScore, planProgress, pulseCurve, pulseTime, goalsOf, restingEnergy, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
+import { baseline, buildDays, nightStats, nightStress, nightStressOf, sleepRhythm, sleepScore, planProgress, pulseCurve, pulseTime, goalsOf, restingEnergy, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
 import { dayKey, dayStart, DEFAULT_PROFILE, emptyData, Minutes, shiftDay, type Workout } from "../lib/model";
 import { smooth } from "../lib/smooth";
 import { validZones } from "../lib/profile";
@@ -43,10 +43,11 @@ describe("Schlafwert und Muskelarbeit", () => {
   const calm = { niedrig: 80, mittel: 15, hoch: 5 }, good = { asleep: 480, need: 480, efficiency: 95, rhythm: 90, stress: calm };
   it("setzt sich aus vier Teilen zusammen", () => {
     expect(sleepScore({ ...good, efficiency: 100, rhythm: 100, stress: { niedrig: 100, mittel: 0, hoch: 0 } })).toBe(100);
-    expect(sleepScore(good)).toBe(97);
-    // Mehr als der Bedarf bringt nichts dazu, die Hälfte kostet 30 Punkte.
-    expect(sleepScore({ ...good, asleep: 600 })).toBe(97);
-    expect(sleepScore({ ...good, asleep: 240 })).toBe(67);
+    expect(sleepScore(good)).toBe(96);
+    // Mehr als der Bedarf bringt nichts dazu. Bei der Hälfte retten gute Zeiten und wenig Wachliegen den Wert nicht.
+    expect(sleepScore({ ...good, asleep: 600 })).toBe(96);
+    expect(sleepScore({ ...good, asleep: 240 })).toBe(58);
+    expect(sleepScore({ ...good, asleep: 400 })).toBe(86);
     expect(sleepScore({ ...good, rhythm: 40 })).toBeLessThan(sleepScore(good));
     expect(sleepScore({ ...good, stress: { niedrig: 40, mittel: 20, hoch: 40 } })).toBeLessThan(sleepScore(good));
     expect(sleepScore({ ...good, rhythm: null, stress: null })).toBe(99);
@@ -289,20 +290,11 @@ describe("Schlafkonstanz und Stress im Schlaf", () => {
   it("mittelt den Stress der Nacht je fünf Minuten und lässt Lücken aus", () => {
     const n = night(0), m = new Minutes();
     for (let i = 0; i < 40; i++) m.putStress(n.night.start + i * 60, i < 10 ? 80 : 20);
-    expect(nightStress(nightStressOf(n, m), [30, 45])).toEqual({ niedrig: 75, mittel: 0, hoch: 25 });
-    expect(nightStress(nightStressOf(n, new Minutes()), [30, 45])).toBeNull();
+    expect(nightStress(nightStressOf(n, m))).toEqual({ niedrig: 75, mittel: 0, hoch: 25 });
+    expect(nightStress(nightStressOf(n, new Minutes()))).toBeNull();
   });
-  it("misst Stress im Schlaf an den eigenen Nächten", () => {
-    const calm = Array.from({ length: 100 }, (_, i) => 10 + i * 0.4), nights = Array.from({ length: 10 }, () => calm), zones = stressZones(nights);
-    // Von einer üblichen Nacht liegt rund ein Fünftel über der ersten Grenze und wenig über der zweiten.
-    const usual = nightStress(calm, zones)!, rough = nightStress(calm.map((v) => v + 10), zones)!;
-    expect(usual.mittel + usual.hoch).toBeGreaterThan(18);
-    expect(usual.hoch).toBeGreaterThan(0);
-    expect(usual.hoch).toBeLessThan(8);
-    expect(rough.hoch).toBeGreaterThan(usual.hoch * 3);
-    // Sehr ruhiger Schlaf bleibt niedrig, dauerhaft hoher Stress wird nicht zum Normalen.
-    expect(nightStress(calm.map(() => 8), stressZones(nights.map(() => calm.map(() => 8))))).toEqual({ niedrig: 100, mittel: 0, hoch: 0 });
-    expect(stressZones(nights.map(() => calm.map(() => 95)))).toEqual([60, 80]);
-    expect(stressZones(nights.slice(0, 4))).toEqual([30, 45]);
+  it("teilt den Stress der Nacht wie der Stressmonitor", () => {
+    // 1 von 3 sind 33,3 von 100, 2 von 3 sind 66,7.
+    expect(nightStress([10, 33, 34, 66, 67, 90, 90, 10])).toEqual({ niedrig: 37.5, mittel: 25, hoch: 37.5 });
   });
 });

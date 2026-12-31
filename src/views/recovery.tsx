@@ -36,7 +36,7 @@ export function RecoveryView({ day, days, data, today, go, ask }: { /** Öffnet 
     const { night } = s!, from = night.start - 1800, to = night.end + 1800, points = smooth(signal(chosen, data, from, to)), m = METRICS[chosen], usual = average(past.map(m.pick));
     if (points.length < 2) return <p className="grid min-h-32 place-content-center text-center text-soft">Zu dieser Nacht gibt es hier keinen Verlauf.</p>;
     return <SignalChart key={night.start} from={from} to={to} points={points} scale={chosen === "rhr" ? pulseScale(points) : undefined} span={SPAN[chosen]} color="var(--color-curve)" label={`${CURVE[chosen]} in der Nacht von ${clock(night.start)} bis ${clock(night.end)}`} format={(v) => `rund ${m.format(v)} ${m.unit}`}
-      idle={`${CURVE[chosen]} in der Nacht${usual === null ? "" : `, ${chosen === "rhr" ? "Ruhepuls " : ""}Ø 30 Tage ${m.format(usual)} ${m.unit}`}`} solid={[night.start, night.end]} edges={[{ time: night.start, text: clock(night.start) }, { time: night.end, text: clock(night.end) }]} />;
+      idle={`${CURVE[chosen]} in der Nacht${usual === null ? "" : `, ${chosen === "rhr" ? "Ruhepuls " : ""}Ø ${m.format(usual)} ${m.unit}`}`} solid={[night.start, night.end]} edges={[{ time: night.start, text: clock(night.start) }, { time: night.end, text: clock(night.end) }]} />;
   };
   return (
     <>
@@ -54,7 +54,7 @@ export function RecoveryView({ day, days, data, today, go, ask }: { /** Öffnet 
                 value={v === null ? "–" : <>{m.format(v)}<span className="ml-1 text-sm font-normal text-soft max-[350px]:sr-only">{id === "breath" ? "/min" : m.unit}</span></>} />;
             })}
           </Lanes>
-          <Lines>
+          <Lines count={past.length}>
             <Line {...row} name="Schlafdauer" mark="var(--color-sleep)" pick={(d) => d.sleep?.asleep ?? null} format={span} good={1} least={5} />
             <Line {...row} name="Schlafmangel" mark="var(--color-sleep)" pick={(d) => d.shortfall} format={span} good={-1} least={5} />
             <Line {...row} name="Belastung am Vortag" mark="var(--color-strain)" pick={(d) => before(days, d.key, 1)[0]?.strain ?? null} format={(v) => num(v, 1)} good={0} least={0.5} />

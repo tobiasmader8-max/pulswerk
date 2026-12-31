@@ -31,13 +31,15 @@ describe("Mitteilungen", () => {
     expect([late.list.filter((n) => n.at === null), late.seen]).toEqual([[], seen]);
   });
   it("plant Bettzeit, Abruf und Ablauf zu erträglichen Zeiten", () => {
-    const { list } = run({ expires: noon + 3 * 86400 + 15 * 3600 }), plan = sleepPlan(days, DEFAULT_PROFILE, {}, today)!, timed = list.filter((n) => n.at !== null);
-    expect(timed.map((n) => n.id)).toEqual([1, 2, 3, 4]);
+    const { list } = run({ expires: noon + 3 * 86400 + 15 * 3600 }), plan = sleepPlan(days, DEFAULT_PROFILE, {}, today)!, timed = list.filter((n) => n.at !== null).sort((a, b) => a.id - b.id);
+    expect(timed.map((n) => n.id).filter((id) => id !== 5)).toEqual([1, 2, 3, 4]);
+    const week = new Date(timed.find((n) => n.id === 5)!.at! * 1000);
+    expect([week.getDay(), week.getHours()]).toEqual([0, 18]);
     expect(at(timed[0].at!)).toBe((plan.bed - 30 + 1440) % 1440);
     expect(timed[1].at! - timed[0].at!).toBeGreaterThan(20 * 3600);
     // 30 Stunden nach dem Abruf um 12 Uhr ist 18 Uhr, der Ablauf fiele auf 3 Uhr nachts.
     expect([at(timed[2].at!), at(timed[3].at!)]).toEqual([18 * 60, 9 * 60]);
-    expect(run({ kinds: { ...all, bed: false, fetch: false } }).list.filter((n) => n.at !== null)).toEqual([]);
+    expect(run({ kinds: { ...all, bed: false, fetch: false, week: false } }).list.filter((n) => n.at !== null)).toEqual([]);
   });
 });
 

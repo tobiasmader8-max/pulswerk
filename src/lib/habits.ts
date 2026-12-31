@@ -55,6 +55,8 @@ function bodySignal(days: Map<DayKey, Day>): Choose {
 }
 
 type Group = { id: string; name: string; a: Pair[]; b: Pair[]; applied: boolean };
+/** Training macht Belastung, und kurze Nächte senken den Schlafwert. Das steckt schon in der Rechnung und wird darum nicht als Fund gezeigt. */
+const known = (id: string, target: keyof typeof PICKS) => (target === "strain" ? /^(hart|belastung|ruhetag|spaet|schritte|sport-.*|wettkampf|zweimal|nuechtern)$/.test(id) : target === "sleep" && id === "kurz");
 /** Vergleicht für jede Sache die Tage mit und ohne. Je mehr Vergleiche zugleich laufen, desto deutlicher muss jeder einzelne sein. */
 function compare(groups: Group[], days: Map<DayKey, Day>): Effect[] {
   const values = (list: Pair[], f: Choose) => list.flatMap((p) => f(p) ?? []), count = groups.filter((g) => g.a.length >= HABIT_DAYS && g.b.length >= HABIT_DAYS).length, body = count ? bodySignal(days) : () => null;
@@ -68,7 +70,7 @@ function compare(groups: Group[], days: Map<DayKey, Day>): Effect[] {
   return groups.map(({ id, name, a, b, applied }) => {
     const out = { id, name, applied, yes: a.length, no: b.length };
     if (a.length < HABIT_DAYS || b.length < HABIT_DAYS) return { ...out, diff: null, mean: null, clear: false, sure: { recovery: false, sleep: false, strain: false } };
-    const diff = Object.fromEntries(Object.entries(PICKS).map(([k, f]) => { const x = values(a, f), y = values(b, f); return [k, x.length && y.length ? mean(x) - mean(y) : null]; })) as NonNullable<Effect["diff"]>;
+    const diff = Object.fromEntries(Object.entries(PICKS).map(([k, f]) => { const x = values(a, f), y = values(b, f); return [k, x.length && y.length && !known(id, k as keyof typeof PICKS) ? mean(x) - mean(y) : null]; })) as NonNullable<Effect["diff"]>;
     // Der Unterschied muss auch im Erholungswert ankommen, und zwar in dieselbe Richtung.
     const test = (k: Target) => Math.abs(diff[k] ?? 0) >= LEAST[k] && apart(a, b, k === "recovery" ? body : PICKS[k], CHANCE[k]) === Math.sign(diff[k]!);
     const sure = { recovery: test("recovery"), sleep: test("sleep"), strain: test("strain") };

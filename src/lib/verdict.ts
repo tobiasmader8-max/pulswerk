@@ -25,7 +25,7 @@ export function sleepVerdict(day: Pick<Day, "sleep" | "need" | "sleepScore" | "n
   // Jeweils ab 0 auffällig, ab etwa 1 deutlich.
   const causes = [
     { size: (missing - 20) / 90, title: at ? `Heute um ${at} ins Bett` : "Zu kurz geschlafen", text: `Dir fehlte Schlaf (${span(missing)}) zu deinem Bedarf von ${span(day.need)}.${good ? " Die Qualität war gut." : ""}` },
-    { size: (high - 10) / 15, title: at ? "Heute Abend früh zur Ruhe kommen" : "Unruhige Nacht", text: `Dein Körper hatte viel hohen Stress (${num(high)} % der Nacht), im Schnitt sind es rund 5 %. Spätes Essen, Alkohol oder hartes Training am Abend können das auslösen.` },
+    { size: (high - 10) / 15, title: at ? "Heute Abend früh zur Ruhe kommen" : "Unruhige Nacht", text: `Dein Körper hatte viel hohen Stress (${num(high)} % der Nacht). Spätes Essen, Alkohol oder hartes Training am Abend können das auslösen.` },
     { size: s.efficiency === null ? 0 : (88 - s.efficiency) / 10, title: at ? "Heute Abend ruhig ausklingen lassen" : "Oft wach gelegen", text: `Du lagst länger wach (${span(s.awake)}) und hast ${num(s.efficiency ?? 0)} % der Zeit im Bett geschlafen.` },
     { size: day.rhythm === null ? 0 : (70 - day.rhythm) / 20, title: at ? `Heute um ${at} ins Bett, morgen wie üblich auf` : "Ungewohnte Schlafzeiten", text: `Deine Schlafzeiten wichen stark von den Nächten davor ab (Konstanz ${num(day.rhythm ?? 0)} %).` },
   ].filter((c) => c.size > 0).sort((a, b) => b.size - a.size);

@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { hours, num } from "../lib/format";
 import { useMemo } from "react";
 import { allEffects, HABIT_DAYS, TARGETS, type Effect } from "../lib/habits";
@@ -44,13 +45,16 @@ export function YesterdayCard({ days, data, until, go }: { days: Map<DayKey, Day
 /** Alles, was mit einer höheren oder niedrigeren Erholung am Morgen danach zusammenhängt. */
 export function InfluenceView({ days, data, until, go }: { days: Map<DayKey, Day>; data: Data; until: DayKey; go: (to: string) => void }) {
   const all = useMemo(() => allEffects(days, data, until), [days, data, until]), ready = all.filter((e) => e.diff), waiting = all.filter((e) => !e.diff);
-  const groups: [string, Effect[]][] = [["Verbessert die Erholung", ready.filter((e) => e.clear && e.diff!.recovery! > 0)], ["Verschlechtert die Erholung", ready.filter((e) => e.clear && e.diff!.recovery! < 0)], ["Bewegt Schlaf oder Belastung", ready.filter((e) => !e.clear && (e.sure.sleep || e.sure.strain))], ["Nicht eindeutig", ready.filter((e) => !e.clear && !e.sure.sleep && !e.sure.strain)]];
+  const groups: [string, Effect[]][] = [["Verbessert die Erholung", ready.filter((e) => e.clear && e.diff!.recovery! > 0)], ["Verschlechtert die Erholung", ready.filter((e) => e.clear && e.diff!.recovery! < 0)], ["Bewegt Schlaf oder Belastung", ready.filter((e) => !e.clear && (e.sure.sleep || e.sure.strain))]], open = ready.filter((e) => !e.clear && !e.sure.sleep && !e.sure.strain);
   return (
     <>
       <h1 className="mt-4 text-3xl font-medium">Einblicke ins Verhalten</h1>
       <p className="mt-1 text-soft">Verglichen werden Tage mit und ohne: Erholung und Schlaf am Morgen danach, Belastung am Tag selbst. Ob sich deine Erholung wirklich bewegt, entscheiden HRV und Ruhepuls. Farbige Zahlen sind eindeutig.</p>
       {!ready.length && <div className="mt-5"><Empty>Dafür braucht es von jeder Sache {HABIT_DAYS} Tage mit und {HABIT_DAYS} ohne, jeweils mit einer Erholung am nächsten Morgen.</Empty></div>}
       {groups.map(([title, list]) => list.length > 0 && <Section key={title} title={title}><ul className="space-y-6 rounded-2xl bg-panel p-4">{list.map((e) => <EffectRow key={e.id} e={e} more />)}</ul></Section>)}
+      {open.length > 0 && <>{open.length === ready.length && <p className="mt-6 rounded-2xl bg-panel p-4 text-soft">Noch hebt sich nichts deutlich vom üblichen Auf und Ab ab.</p>}
+        <details className="group mt-6"><summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl bg-panel px-4 font-medium group-open:rounded-b-none [&::-webkit-details-marker]:hidden">Nicht eindeutig ({open.length})<ChevronDown className="size-5 text-soft transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden /></summary>
+          <ul className="space-y-6 rounded-b-2xl bg-panel p-4">{open.map((e) => <EffectRow key={e.id} e={e} more />)}</ul></details></>}
       {waiting.length > 0 && <Section title="Noch zu wenige Tage"><ul className="divide-y divide-line rounded-2xl bg-panel px-4">{waiting.map((e) => <li key={e.id} className="flex min-h-12 items-center justify-between gap-3 py-2"><span>{e.name}</span><span className="shrink-0 text-sm text-soft tabular-nums">{e.yes} mit, {e.no} ohne</span></li>)}</ul></Section>}
       <button type="button" className={`${secondary} mt-6 w-full`} onClick={() => go("tagebuch")}>Tagebuch ausfüllen</button>
       <p className="mt-4 text-sm text-soft">Verglichen werden die letzten 90 Tage. Ein Zusammenhang ist kein Beweis: Oft kommt an einem Tag vieles zusammen. Je mehr Dinge verglichen werden, desto deutlicher muss ein Unterschied sein, damit er als eindeutig gilt.</p>

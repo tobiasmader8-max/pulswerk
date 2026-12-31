@@ -7,7 +7,7 @@ import { bedSpan, type Day, type StressBand } from "../lib/metrics";
 import { dayKey, shiftDay, type Data, type DayKey, type Journal } from "../lib/model";
 import { ColumnChart } from "../ui/columns";
 import { SignalChart, useWidth, type Signal } from "../ui/charts";
-import { Arrow, BAND_COLOR, OpenCard, STRESS_COLOR, Value } from "../ui/parts";
+import { Arrow, BAND_COLOR, enough, OpenCard, STRESS_COLOR, Value } from "../ui/parts";
 import { Track, vitalLook } from "../ui/sheet";
 import { average } from "../ui/trend";
 import { MonthChart, WeeksChart } from "../ui/months";
@@ -47,7 +47,7 @@ export const MARKS: Record<MarkId, Mark> = {
   konstanz: { name: "Schlafkonstanz", icon: Repeat, good: 1, steps: [70, 80], pick: (d) => d.rhythm, about: "Wie ähnlich du zu den vier Nächten davor ins Bett gehst und aufstehst. Immer dieselben Zeiten ergeben 100 %.", missing: "Dafür braucht es drei der vier Nächte davor." },
   bett: { name: "Zeit im Bett", icon: Timer, good: 0, pick: inBed, about: "Wann deine Nacht begann und endete, Wachphasen eingerechnet.", missing: NO_NIGHT },
   effizienz: { name: "Schlafeffizienz", icon: MoonStar, good: 1, steps: [80, 90], pick: (d) => d.sleep?.efficiency ?? null, about: "Der Anteil der Zeit im Bett, in der du wirklich geschlafen hast.", missing: NO_NIGHT },
-  nachtstress: { name: "Hoher Schlafstress", icon: Gauge, good: -1, steps: [20, 10], pick: (d) => d.nightStress && Math.round(d.nightStress.hoch), mean: (d) => d.nightStress && (d.nightStress.hoch / 100) * (inBed(d) ?? 0), meanName: "Ø hoher Stress", about: "Der Anteil der Nacht mit für dich hohem Stress. Maßstab sind deine letzten 30 Nächte: Im Schnitt liegen rund 15 % der Zeit bei mittel und 5 % bei hoch. Eine Nacht mit mehr war unruhiger als sonst, etwa nach Alkohol, spätem Essen oder hartem Training.", missing: "Für diese Nacht hat der Strap keine Stresswerte geliefert." },
+  nachtstress: { name: "Hoher Schlafstress", icon: Gauge, good: -1, steps: [20, 10], pick: (d) => d.nightStress && Math.round(d.nightStress.hoch), mean: (d) => d.nightStress && (d.nightStress.hoch / 100) * (inBed(d) ?? 0), meanName: "Ø hoher Stress", about: "Der Anteil der Nacht mit hohem Stress. Es gelten dieselben Grenzen wie im Stressmonitor: niedrig unter 1, mittel bis 2, hoch ab 2 von 3. Im Schlaf ist hoher Stress selten, mehr davon kommt oft nach Alkohol, spätem Essen oder hartem Training.", missing: "Für diese Nacht hat der Strap keine Stresswerte geliefert." },
   mangel: { name: "Schlafmangel", icon: Hourglass, good: -1, pick: (d) => d.shortfall, about: "Wie viel dir pro Nacht im Schnitt zum Schlafziel fehlt, aus den letzten zwei Wochen. Jüngere Nächte zählen mehr.", missing: "Dafür braucht es sieben Nächte aus zwei Wochen." },
   erholung: { name: "Erholung", icon: Activity, good: 1, steps: [34, 67], levels: [["Niedrig", BAND_COLOR.niedrig], ["Mittel", BAND_COLOR.mittel], ["Gut", BAND_COLOR.gut]], pick: (d) => d.recovery?.score ?? null, about: "Wie bereit dein Körper für Belastung ist, verglichen mit dir selbst. Rund 60 ist deine normale Nacht. Die HRV zählt etwa dreimal so viel wie Ruhepuls und Schlaf, im Tiefschlaf am stärksten. Atmung, Temperatur und Sauerstoff ziehen nur ab, wenn sie auffallen.", missing: "Dafür braucht es sieben Nächte mit HRV und Puls." },
   hrv: vital("hrv", "Die Herzfrequenzvariabilität misst, wie stark der Abstand zwischen deinen Herzschlägen schwankt. Hohe Werte sprechen für Erholung, Alkohol, Stress, harte Einheiten und Infekte drücken sie. Vergleiche nur mit dir selbst, zwischen Menschen sind die Unterschiede groß."),
@@ -95,10 +95,10 @@ export function SleepMarks({ day, go }: { day: Day; go: (to: string) => void }) 
   );
 }
 
-const Title = ({ id, day, usual, go }: { id: MarkId; day: Day; usual: number | null; go: (to: string) => void }) => {
+const Title = ({ id, day, usual, young, go }: { id: MarkId; young: boolean; day: Day; usual: number | null; go: (to: string) => void }) => {
   const m = MARKS[id], v = m.pick(day);
   return <button type="button" className="block w-full text-left active:opacity-80" onClick={() => go(`wert/${id}`)}><span className="flex min-h-7 items-center justify-between text-sm caps">{m.name}<ChevronRight className="size-5 text-soft" aria-hidden /></span>
-    <span className="figure mt-1 flex items-center gap-3 text-3xl leading-none">{v === null ? "–" : <Value text={percent(v)} />}{v !== null && usual !== null && <Arrow value={v} usual={usual} good={m.good} least={1} />}</span>
+    <span className="figure mt-1 flex items-center gap-3 text-3xl leading-none">{v === null ? "–" : <Value text={percent(v)} />}{v !== null && usual !== null && <Arrow value={v} usual={usual} good={m.good} least={1} young={young} />}</span>
     {usual !== null && <span className="mt-1.5 block text-sm text-soft">Ø {percent(usual)}</span>}</button>;
 };
 
@@ -111,7 +111,7 @@ export function NeedCard({ day, past, go }: { day: Day; past: Day[]; go: (to: st
   const row = "flex items-baseline justify-between text-sm caps";
   return (
     <section className="mt-3 rounded-2xl bg-panel p-4">
-      <Title id="bedarf" day={day} usual={average(past.map(MARKS.bedarf.pick))} go={go} />
+      <Title id="bedarf" young={!enough(past.length)} day={day} usual={average(past.map(MARKS.bedarf.pick))} go={go} />
       <p className={`${row} mt-5`}>Geschlafen<span className="figure text-xl"><Value text={`${hours(s.asleep)} h`} /></span></p>
       <span className="mt-1.5 block h-6 rounded-md bg-linear-to-r from-sleep/5 to-sleep to-60%" style={{ width: `${(s.asleep / whole) * 100}%` }} aria-hidden />
       <span className="mt-3 flex h-6 gap-0.5 overflow-hidden rounded-md" style={{ width: `${(n.total / whole) * 100}%` }} aria-hidden>{parts.map(([k, , min]) => min > 0 && <span key={k} className={k === "goal" ? "bg-linear-to-r from-field/5 to-field to-70%" : ""} style={{ flexGrow: min, background: k === "goal" ? undefined : color[k] }} />)}</span>
@@ -129,22 +129,22 @@ export function EfficiencyCard({ day, past, go }: { day: Day; past: Day[]; go: (
   const bits = (up: boolean) => night.stages.filter((s) => (s.kind === "wach") === up).map((s) => <span key={s.start} className="absolute inset-y-0 min-w-0.5" style={{ left: `${((s.start - night.start) / whole) * 100}%`, width: `${((s.end - s.start) / whole) * 100}%`, background: up ? "var(--color-wach)" : "var(--color-sleep)" }} />);
   return (
     <section className="mt-3 rounded-2xl bg-panel p-4">
-      <Title id="effizienz" day={day} usual={average(past.map(MARKS.effizienz.pick))} go={go} />
+      <Title id="effizienz" young={!enough(past.length)} day={day} usual={average(past.map(MARKS.effizienz.pick))} go={go} />
       <p className={`${row} mt-5`}>Geschlafen<span className="figure text-xl"><Value text={`${hours(asleep)} h`} /></span></p>
       {night.stages.length > 0 && <><span className="relative mt-1.5 block h-6 overflow-hidden rounded-md" aria-hidden>{bits(false)}</span><span className="relative mt-4 block h-6 overflow-hidden rounded-md hatch" aria-hidden>{bits(true)}</span></>}
       <p className={`${row} mt-1.5`}>Wach<span className="figure text-xl"><Value text={`${hours(awake)} h`} /></span></p>
-      {night.stages.length > 0 && <p className="mt-4 flex items-center gap-3 border-t border-line pt-4 text-sm caps"><span className="size-3.5 rounded-xs bg-wach" aria-hidden /><span className="flex-1">Wachphasen</span>{usual !== null && <Arrow value={waking(day)} usual={usual} good={-1} least={1} />}<span className="figure text-xl">{waking(day)}</span>{usual !== null && <span className="text-soft normal-case">Ø {num(usual)}</span>}</p>}
+      {night.stages.length > 0 && <p className="mt-4 flex items-center gap-3 border-t border-line pt-4 text-sm caps"><span className="size-3.5 rounded-xs bg-wach" aria-hidden /><span className="flex-1">Wachphasen</span>{usual !== null && <Arrow value={waking(day)} usual={usual} good={-1} least={1} young={!enough(past.length)} />}<span className="figure text-xl">{waking(day)}</span>{usual !== null && <span className="text-soft normal-case">Ø {num(usual)}</span>}</p>}
     </section>
   );
 }
 
 /** Stress der Nacht als Kurve, je fünf Minuten, darunter seine Anteile. */
 export function StressCard({ day, data, past, go }: { day: Day; data: Data; past: Day[]; go: (to: string) => void }) {
-  const { start, end } = day.sleep!.night, shares = day.nightStress, [middle, high] = day.nightZones.map((v) => (v * 3) / 100), from = start - 1800, to = end + 1800, points: Signal = [];
+  const { start, end } = day.sleep!.night, shares = day.nightStress, middle = 1, high = 2, from = start - 1800, to = end + 1800, points: Signal = [];
   for (let t = from; t < to; t += 300) { const v = [0, 60, 120, 180, 240].flatMap((s) => data.minutes.stress(t + s) ?? []); if (v.length) points.push([t + 120, (average(v)! * 3) / 100]); }
   return (
     <section className="mt-3 rounded-2xl bg-panel p-4">
-      <Title id="nachtstress" day={day} usual={average(past.map(MARKS.nachtstress.pick))} go={go} />
+      <Title id="nachtstress" young={!enough(past.length)} day={day} usual={average(past.map(MARKS.nachtstress.pick))} go={go} />
       {!shares ? <p className="mt-3 text-soft">{MARKS.nachtstress.missing}</p> : <>
         <div className="mt-1"><SignalChart flat key={start} from={from} to={to} points={points} scale={[0, 1, 2, 3]} color={STRESS_COLOR.niedrig} label={`Stress in der Nacht von ${clock(start)} bis ${clock(end)}`} idle="" format={(v) => num(v, 1)} asleep={[start, end]} edges={[{ time: to, text: clock(to) }]}
           steps={[[0, STRESS_COLOR.niedrig], [middle - 0.1, STRESS_COLOR.niedrig], [middle + 0.1, STRESS_COLOR.mittel], [high - 0.1, STRESS_COLOR.mittel], [high + 0.1, STRESS_COLOR.hoch], [3, STRESS_COLOR.hoch]]} /></div>
@@ -164,7 +164,7 @@ export function RhythmCard({ day, days, past, go }: { day: Day; days: Map<DayKey
   const line = (k: 0 | 1) => { let on = false; return list.map((l, i) => { if (!l.usual) { on = false; return ""; } const p = `${on ? "L" : "M"}${x(i).toFixed(1)} ${y(l.usual[k]).toFixed(1)}`; on = true; return p; }).join(""); };
   return (
     <section className="mt-3 rounded-2xl bg-panel p-4">
-      <Title id="konstanz" day={day} usual={average(past.map(MARKS.konstanz.pick))} go={go} />
+      <Title id="konstanz" young={!enough(past.length)} day={day} usual={average(past.map(MARKS.konstanz.pick))} go={go} />
       <p className="mt-4 mb-1 flex items-center justify-end gap-2 text-sm caps text-soft"><span className="w-7 border-t-2 border-dashed border-ink/70" aria-hidden />Übliche Zeiten</p>
       <div ref={ref}>{width > 0 && <svg width={width} height={height} role="img" aria-label={`Schlafzeiten. ${list.map((l) => `${dayName(l.key)}: ${l.own ? `${clockOf(l.own[0])} bis ${clockOf(l.own[1])}` : "keine Messung"}`).join(". ")}`}>
         {Array.from({ length: Math.floor((hi - lo) / step) + 1 }, (_, i) => lo + i * step).map((v) => <g key={v}><line x1={left} x2={width} y1={y(v)} y2={y(v)} stroke="var(--color-line)" /><text x={0} y={y(v) + 4} className="fill-soft text-sm tabular-nums">{clockOf(v)}</text></g>)}
@@ -195,8 +195,14 @@ const LINES: MarkId[] = ["effizienz"];
 const COLUMNS: MarkId[] = ["last", "steps", "kalorien"];
 /** Ein Abschnitt der Zeitachse: ein Tag, ohne Daten leer. */
 type Slot = { key: DayKey; tick: string; sub?: string; label: string; day: Day | null };
-/** Belastung und Kalorien wachsen bis zum Abend, der laufende Tag zählt darum nicht in ihren Schnitt. */
-const settled = (id: MarkId, key: DayKey) => (id !== "last" && id !== "kalorien") || key !== dayKey(Date.now() / 1000);
+/** Diese Werte wachsen bis zum Abend, der laufende Tag zählt darum nicht in ihren Schnitt und nicht in den Vergleich. */
+export const settled = (id: MarkId, key: DayKey) => !(GROUPS.belastung as MarkId[]).includes(id) || key !== dayKey(Date.now() / 1000);
+/** Solange der Tag läuft, urteilt der Pfeil über den Schnitt: die letzten sieben vollen Tage gegen die 30 davor. */
+export function TrendArrow({ id, past, least }: { id: MarkId; past: Day[]; least: number }) {
+  const all = past.flatMap((d) => MARKS[id].pick(d) ?? []), week = all.slice(-7);
+  return all.length < 14 ? null : <Arrow value={average(week)!} usual={average(all)!} good={MARKS[id].good} least={least} />;
+}
+export const RUNNING = "Solange der Tag läuft, zeigt der Pfeil am Ø deine letzten 7 Tage ohne heute.";
 const EFFORT: { name: string; range: string; over: number; color: string }[] = [["Alles gegeben", "über 18", 18, 100], ["Hoch", "14,1 bis 18", 14, 80], ["Mittel", "10,1 bis 14", 10, 62], ["Leicht", "bis 10", -1, 45]].map(([name, range, over, share]) => ({ name: name as string, range: range as string, over: over as number, color: `color-mix(in srgb, var(--color-strain) ${share}%, #0f1518)` }));
 const effortOf = (v: number) => EFFORT.find((e) => Math.round(v * 10) / 10 > e.over)!;
 /** So breit ist das graue Band um den Schnitt, in der Einheit des Werts. */
@@ -204,18 +210,20 @@ const AROUND: Partial<Record<MarkId, number>> = { hrv: 5, rhr: 3, breath: 0.6, t
 
 /** Die Teile einer Summe übereinander, der erste unten. */
 function stackOf(m: Mark, list: Day[]) { let from = 0; return m.total!.parts.map((p) => { const part = { from, to: from + list.reduce((n, d) => n + p.pick(d), 0), color: p.color }; from = part.to; return part; }); }
-type Week = { from: DayKey; to: DayKey; days: Day[]; sum: number };
+type Week = { from: DayKey; to: DayKey; days: Day[]; sum: number; /** Für den Schnitt: Die laufende Woche ist ohne heute auf alle Tage hochgerechnet. */ whole: number };
 /** Volle Wochen bis zum letzten Tag. Wochen mit weniger als vier Tagen Daten zählen nicht in den Schnitt. */
 function weeksOf(m: Mark, slots: Slot[]): Week[] {
-  return Array.from({ length: slots.length / 7 }, (_, i) => { const part = slots.slice(i * 7, i * 7 + 7), days = part.flatMap((s) => (s.day && m.pick(s.day) !== null ? s.day : [])); return { from: part[0].key, to: part[6].key, days, sum: days.reduce((n, d) => n + m.pick(d)!, 0) }; });
+  return Array.from({ length: slots.length / 7 }, (_, i) => { const part = slots.slice(i * 7, i * 7 + 7), days = part.flatMap((s) => (s.day && m.pick(s.day) !== null ? s.day : [])); const add = (list: Day[]) => list.reduce((n, d) => n + m.pick(d)!, 0), done = days.filter((d) => settled("training", d.key)); return { from: part[0].key, to: part[6].key, days, sum: add(days), whole: done.length ? (add(done) / done.length) * days.length : 0 }; });
 }
-const full = (w: Week) => w.days.length >= 4, weekMean = (weeks: Week[]) => average(weeks.filter(full).map((w) => w.sum));
+const full = (w: Week) => w.days.length >= 4, weekMean = (weeks: Week[]) => average(weeks.filter(full).map((w) => w.whole));
 const floorHours = (v: number) => hours(Math.floor(v));
 /** 24 Wochen, je vier davon mit einem Strich für den Schnitt. */
 function HalfYearWeeks({ id, weeks }: { id: MarkId; weeks: Week[] }) {
   const m = MARKS[id], latest = shiftDay(weeks.at(-1)!.to, -13), blocks = Array.from({ length: weeks.length / 4 }, (_, i, n = weeks.length / 4) => { const part = weeks.slice(i * 4, i * 4 + 4); return { from: part[0].from, to: part[3].to, month: monthOf(latest, n - 1 - i), mean: weekMean(part) }; });
   return <WeeksChart weeks={weeks.map((w) => ({ from: w.from, to: w.to, sum: w.days.length ? w.sum : null, parts: stackOf(m, w.days) }))} blocks={blocks} ticks={sumTicks(Math.max(...weeks.map((w) => w.sum)))} axis={floorHours} format={(v) => `${hours(v)} h`} brief={hours} good={m.good} label={`${m.name} im halben Jahr`} />;
 }
+/** Beide Zonengrafiken haben dieselbe Achse, sonst sähen zehn harte Minuten aus wie zwei lockere Stunden. */
+const sameHeight = (id: MarkId): MarkId[] => (id === "zonen13" || id === "zonen45" ? ["zonen13", "zonen45"] : [id]);
 /** Vier Wochen als breite Säulen mit dem Wochenschnitt darüber. */
 function WeekChart({ id, weeks, mean }: { id: MarkId; weeks: Week[]; mean: number }) {
   const m = MARKS[id], ticks = sumTicks(Math.max(...weeks.map((w) => w.sum))), day = (k: DayKey) => Number(k.slice(8)), month = (k: DayKey) => Number(k.slice(5, 7));
@@ -246,8 +254,13 @@ function MarkChart({ id, slots, lit, band: banded = false, plain = false }: { id
     return <ColumnChart {...base} min={ticks[0]} max={ticks.at(-1)!} ticks={ticks} axis={hours} legend={[{ name: "Geschlafen", color: "var(--color-curve)", ring: true }, { name: "Gebraucht", color: "var(--color-gut)", ring: true }]} columns={slots.map((s, i) => ({ ...head(s), text: slept[i] === null ? null : `${time(slept[i])} von ${time(need[i]!)}` }))}
       tracks={[{ name: "need", color: "var(--color-gut)", values: need, format: hours }, { name: "slept", color: "var(--color-curve)", values: slept, format: hours }]} />;
   }
+  if (id === "effizienz") {
+    // Feste Achse, damit ein Prozent mehr oder weniger nicht wie ein Einbruch aussieht. Nur sehr unruhige Nächte ziehen sie nach unten.
+    const min = Math.min(80, Math.floor(Math.min(...slots.flatMap((s) => value(s, m.pick) ?? [])) / 10) * 10), y = slots.map((s) => value(s, m.pick));
+    return <ColumnChart {...base} avg={plain ? null : average(y)} min={min} max={100} ticks={min === 80 ? [80, 85, 90, 95, 100] : Array.from({ length: (100 - min) / 10 + 1 }, (_, i) => min + i * 10)} axis={(v) => `${num(v)}%`} columns={slots.map((s, i) => ({ ...head(s), text: y[i] === null ? null : percent(y[i]) }))} tracks={[{ name: m.name, color: "var(--color-curve)", values: y, format: shortOf(m) }]} />;
+  }
   if (m.total) {
-    const sums = slots.map((s) => value(s, m.pick)), ticks = sumTicks(most(sums) * 1.08);
+    const sums = slots.map((s) => value(s, m.pick)), ticks = sumTicks(Math.max(...sameHeight(id).map((x) => most(slots.map((s) => value(s, MARKS[x].pick))))) * 1.08);
     return <ColumnChart {...base} min={0} max={ticks.at(-1)!} ticks={ticks} axis={floorHours} legend={m.total.parts.length > 1 ? m.total.parts : undefined} columns={slots.map((s, i) => ({ ...head(s), text: sums[i] === null ? null : time(sums[i]), above: sums[i] === null ? undefined : hours(sums[i]), white: true, parts: sums[i] === null ? undefined : stackOf(m, [s.day!]) }))} />;
   }
   const y = slots.map((s) => value(s, m.pick)), format = formatOf(m), brief = shortOf(m), known = y.flatMap((v) => v ?? []);
@@ -286,10 +299,10 @@ export function KeyRows({ ids, day, days, past, today, go }: { ids: MarkId[]; da
       <ul className="divide-y divide-line">{ids.map((id) => {
         const m = MARKS[id], v = m.pick(day), usual = average(past.map(m.pick)), brief = (x: number) => (id === "hrv" || id === "rhr" ? `${METRICS[id].format(x)} ${METRICS[id].unit}` : formatOf(m)(x)), show = (x: number) => <Value text={brief(x)} />, least = m.own ? (isVital(id) ? METRICS[id as "hrv"].least : m.own.digits ? 0.5 : 300) : m.steps ? 2 : 5;
         return <li key={id}><button type="button" className="flex min-h-18 w-full items-center gap-3 py-2 text-left active:opacity-80" onClick={() => go(`wert/${id}`)}><m.icon className="size-5 shrink-0 text-soft" aria-hidden /><span className="min-w-0 flex-1 text-sm caps">{m.name}</span>
-          {v !== null && usual !== null && <Arrow value={v} usual={usual} good={m.good} least={least} tone={isVital(id) ? vitalTone(id as "hrv", day, days) : undefined} />}
-          <span className="figure text-right"><span className="block text-xl leading-tight">{v === null ? "–" : show(v)}</span>{usual !== null && <span className="block text-sm text-soft">Ø {brief(usual)}</span>}</span><ChevronRight className="-ml-1 size-5 shrink-0 text-soft" aria-hidden /></button></li>;
+          {settled(id, day.key) && v !== null && usual !== null && <Arrow young={!enough(past.length)} value={v} usual={usual} good={m.good} least={least} tone={isVital(id) ? vitalTone(id as "hrv", day, days) : undefined} />}
+          <span className="figure text-right"><span className="block text-xl leading-tight">{v === null ? "–" : show(v)}</span>{usual !== null && <span className="flex items-center justify-end gap-1.5 text-sm text-soft">{!settled(id, day.key) && <TrendArrow id={id} past={past} least={least} />}Ø {brief(usual)}</span>}</span><ChevronRight className="-ml-1 size-5 shrink-0 text-soft" aria-hidden /></button></li>;
       })}</ul>
-      <p className="border-t border-line pt-3 text-sm text-soft"><span className="text-ink">{today ? "Heute" : dayName(day.key)}</span> und die 30 Tage davor</p>
+      <p className="border-t border-line pt-3 text-sm text-soft"><span className="text-ink">{today ? "Heute" : dayName(day.key)}</span> und {past.length >= 21 ? "die 30 Tage" : past.length === 1 ? "der Tag" : `die ${past.length} Tage`} davor.{ids.some((id) => !settled(id, day.key)) && ` ${RUNNING}`}</p>
     </section>
   );
 }
@@ -345,10 +358,12 @@ export function MarkView({ id, day, days, journal, today, go, open }: { id: Mark
   const [pick, setPick] = useState(0), [page, setPage] = useState(0), m = MARKS[id], sum = m.total, span = sum && pick ? { ...SPANS[pick], days: pick === 1 ? 28 : 168 } : SPANS[pick], first = days.keys().next().value!, end = shiftDay(day.key, -page * span.days), from = shiftDay(end, 1 - span.days);
   const slots = slotsOf(days, end, span.days), list = slots.flatMap((s) => s.day ?? []), values = list.flatMap((d) => m.pick(d) ?? []), headline = m.mean ?? m.pick;
   // Summen: in der Woche alles zusammen, sonst der Schnitt der Wochen.
-  const weeks = sum && pick ? weeksOf(m, slots) : [], gather = (part: Slot[]) => { const v = part.flatMap((s) => (s.day && settled(id, s.key) ? headline(s.day) ?? [] : [])); return !sum ? average(v) : !v.length ? null : pick === 0 ? v.reduce((a, b) => a + b, 0) : weekMean(weeksOf(m, part)) ?? average(v)! * 7; }, mean = gather(slots);
-  const earlier = slotsOf(days, shiftDay(from, -1), span.days), old = earlier.flatMap((s) => (s.day ? headline(s.day) ?? [] : [])), was = old.length >= (sum && pick === 0 ? 5 : Math.min(7, span.days / 2)) ? gather(earlier) : null;
+  const weeks = sum && pick ? weeksOf(m, slots) : [], gather = (part: Slot[]) => { const v = part.flatMap((s) => (s.day && (settled(id, s.key) || (sum && pick === 0)) ? headline(s.day) ?? [] : [])); return !sum ? average(v) : !v.length ? null : pick === 0 ? v.reduce((a, b) => a + b, 0) : weekMean(weeksOf(m, part)) ?? average(v)! * 7; }, mean = gather(slots);
+  const earlier = slotsOf(days, shiftDay(from, -1), span.days), old = earlier.flatMap((s) => (s.day ? headline(s.day) ?? [] : [])), total = old.length >= (sum && pick === 0 ? 5 : Math.min(7, span.days / 2)) ? gather(earlier) : null;
   const inTime = !m.own && (!m.steps || !!m.mean), show = inTime ? (v: number) => `${hours(v)} h` : formatOf(m), pow = 10 ** (m.own?.digits ?? 0), range = rangeOf(id, day, days), levels = m.levels ?? LEVELS;
-  const diff = mean === null || was === null ? null : (Math.round(mean * pow) - Math.round(was * pow)) / pow, /** Wie im Vergleich üblich als Anteil. Bei Grad und Werten nahe null sagt der Abstand mehr. */ plain = id === "temperature" || id === "last" || !was || (inTime && was < 5), size = Math.abs(diff ?? 0), rel = was ? size / Math.abs(was) : 1, /** Unter einem Prozent ist der Unterschied Rauschen. */ same = !diff || (!plain && rel < 0.01), share = !diff ? "0 %" : same ? "unter 1 %" : plain ? show(size) : `${Math.round(rel * 100)} %`;
+  // Die Summe der Woche zeigt alles bisher, verglichen wird sie ohne heute und auf sieben Tage gerechnet.
+  const even = (part: Slot[]) => { const v = part.flatMap((s) => (s.day && settled(id, s.key) ? headline(s.day) ?? [] : [])); return v.length ? average(v)! * 7 : null; }, level = sum && pick === 0 ? even(slots) : mean, was = sum && pick === 0 ? total && even(earlier) : total;
+  const diff = level === null || was === null ? null : (Math.round(level * pow) - Math.round(was * pow)) / pow, /** Wie im Vergleich üblich als Anteil. Bei Grad und Werten nahe null sagt der Abstand mehr. */ plain = id === "temperature" || id === "last" || !was || (inTime && was < 5), size = Math.abs(diff ?? 0), rel = was ? size / Math.abs(was) : 1, /** Unter einem Prozent ist der Unterschied Rauschen. */ same = !diff || (!plain && rel < 0.01), share = !diff ? "0 %" : same ? "unter 1 %" : plain ? show(size) : `${Math.round(rel * 100)} %`;
   const text = page ? "" : meaning(id, { day, days, vitals: vitalsOf(day, days), journal, today: day.key === today }), tone = same || !m.good ? undefined : Math.sign(diff) === m.good ? "var(--color-gut)" : "var(--color-warm)", counts = m.steps ? [2, 1, 0].map((l) => ({ l, n: values.filter((v) => levelOf(m.steps!, v) === l).length })) : [];
   return (
     <>
@@ -364,7 +379,7 @@ export function MarkView({ id, day, days, journal, today, go, open }: { id: Mark
         {(sum.split || sum.parts.length > 1) && values.some((v) => v > 0) && <Breakdown title={sum.split ? m.name : "Zonen"} time={sum.split ? exact : hours} note={pick === 0 ? "Summe der Woche" : "Ø pro Woche"} parts={(sum.split?.(list) ?? sum.parts.map((p) => ({ ...p, value: list.reduce((n, d) => n + p.pick(d), 0) }))).map((p) => ({ ...p, value: (p.value * mean) / values.reduce((x, y) => x + y, 0) }))} />}
         <ul className="mt-6 space-y-3">{([[Plus, "Aktivität hinzufügen", "nachtragen"], [ClipboardCheck, sum.goal, "plan"]] as const).map(([Icon, text, to]) => <li key={to}><button type="button" className="flex min-h-16 w-full items-center gap-4 rounded-2xl bg-panel px-4 py-3 text-left text-sm caps active:opacity-80" onClick={() => open(to)}><Icon className="size-6 shrink-0 text-soft" aria-hidden /><span className="min-w-0 flex-1">{text}</span><ChevronRight className="size-5 shrink-0" aria-hidden /></button></li>)}</ul>
       </>}
-      {values.length > 0 && slots.some((s) => !settled(id, s.key)) && <Note>{`Der Schnitt zählt den heutigen Tag nicht mit (${dateShort(dayKey(Date.now() / 1000))}).`}</Note>}
+      {values.length > 0 && slots.some((s) => !settled(id, s.key)) && <Note>{`${sum && pick === 0 ? "Der Vergleich zur Vorwoche" : "Der Schnitt"} zählt den heutigen Tag nicht mit (${dateShort(dayKey(Date.now() / 1000))}).`}</Note>}
       {id === "last" && values.length > 0 && <>
         <section className="mt-6"><h2 className="flex items-baseline gap-2 text-sm caps">Aufteilung Belastung<span className="font-normal tracking-normal text-soft normal-case">{values.length} {values.length === 1 ? "Tag" : "Tage"}</span></h2>
           <div className="mt-3 flex h-4 gap-0.5 overflow-hidden rounded-xs bg-panel" aria-hidden>{EFFORT.map((e) => ({ ...e, n: values.filter((v) => effortOf(v) === e).length })).filter((e) => e.n).map((e) => <span key={e.name} style={{ flexGrow: e.n, background: e.color }} />)}</div>

@@ -1,7 +1,8 @@
 import { IN_APP } from "../platform";
 import { hours, num, span } from "./format";
-import { ownNeed, tonight, type Day } from "./metrics";
+import { ownNeed, tonight, weekOf, type Day } from "./metrics";
 import { dayKey, dayStart, shiftDay, type DayKey, type Profile } from "./model";
+import { reviewOf } from "./review";
 import { nameOf } from "./sports";
 
 /** `at` in Sekunden, null heißt sofort. `to` ist die Ansicht, die ein Tipp öffnet. */
@@ -10,6 +11,7 @@ export const KINDS = [
   ["morning", "Erholung am Morgen", "Sobald deine Nacht abgerufen ist"],
   ["bed", "Schlafenszeit", "30 Minuten vor der Zeit aus dem Schlafplaner"],
   ["workout", "Neue Aktivität", "Wenn der Strap eine erkannt hat"],
+  ["week", "Rückblick am Sonntag", "Um 18 Uhr: was besser und was schlechter wurde"],
   ["battery", "Akku des Straps", "Ab 15 % oder weniger"],
   ["fetch", "Abruf vergessen", "Bevor der Strap Minutenwerte löscht"],
   ["expiry", "App läuft ab", "Einen Tag bevor sie erneuert werden muss"],
@@ -18,9 +20,9 @@ export type Kind = (typeof KINDS)[number][0];
 export type AppSettings = { notify: boolean; kinds: Record<Kind, boolean>; refresh: boolean; haptics: boolean; /** Ob die Frage nach Mitteilungen schon kam. */ asked: boolean; /** Drei Sekunden zählen, bevor eine Aktivität beginnt. */ countdown: boolean; /** Der Bildschirm bleibt während einer Aktivität an. */ screenOn: boolean; /** Abgewählte Teile der Übersicht. */ hidden: string[]; /** Eigenes Dashboard auf der Übersicht, fehlt bis zur ersten Änderung. */ board?: string[]; /** Eigene Kacheln je Sportart. */ tiles: Record<string, string[]>; /** Letzte Sicherung in Sekunden. */ backup: number | null };
 export type Seen = { night: DayKey | null; /** Beginn der neuesten gemeldeten Aktivität. */ workout: number; battery: boolean };
 
-const BED = 1, BED_NEXT = 2, FETCH = 3, EXPIRY = 4, MORNING = 10, WORKOUT = 11, BATTERY = 12;
+const BED = 1, BED_NEXT = 2, FETCH = 3, EXPIRY = 4, WEEK = 5, MORNING = 10, WORKOUT = 11, BATTERY = 12;
 /** Geplante Mitteilungen, die jeder Abruf neu setzt. */
-export const SCHEDULED = [BED, BED_NEXT, FETCH, EXPIRY];
+export const SCHEDULED = [BED, BED_NEXT, FETCH, EXPIRY, WEEK];
 
 const PLACE = "pulswerk.app", SEEN = "pulswerk.gemeldet";
 const read = (place: string) => { try { return JSON.parse(localStorage.getItem(place) ?? "null"); } catch { return null; } };
@@ -76,6 +78,9 @@ export function notices({ days, profile, now, stand, expires, battery, hidden, k
     later("bed", at, { id, title: "Zeit fürs Bett", body: `Um ${time(plan.bed)} Uhr schlafen gehen, dann schaffst du etwa ${hours(plan.asleep)} h bis ${time(plan.wake)} Uhr.`, to: "schlafplaner" });
     day = shiftDay(day, 1);
   }
+  // Den Inhalt kennt erst der Sonntag selbst. Wer die App an dem Tag öffnet, bekommt den Satz schon in der Mitteilung.
+  const sunday = weekOf(dayKey(now))[6], six = dayStart(sunday) + 18 * 3600, next7 = six > now + 60 ? sunday : shiftDay(sunday, 7), text = next7 === dayKey(now) ? reviewOf(days, next7, now) : null;
+  if ([...days.values()].filter((d) => d.sleep).length >= 3) later("week", dayStart(next7) + 18 * 3600, { id: WEEK, title: "Dein Rückblick auf die Woche", body: text?.better ?? "Sieh dir an, was besser und was schlechter wurde.", to: "" });
   if (stand) later("fetch", daytime(stand + 30 * 3600), { id: FETCH, title: "Strap abrufen", body: "Öffne Pulswerk kurz. Puls und Schritte hält der Strap nur etwa 43 Stunden.", to: "" });
   if (expires) later("expiry", daytime(expires - 86400), { id: EXPIRY, title: "Pulswerk bald erneuern", body: "Die App läuft in etwa einem Tag ab. Schalte den PC ein, damit Sideloadly sie erneuert.", to: "mehr" });
   return { list, seen: next };

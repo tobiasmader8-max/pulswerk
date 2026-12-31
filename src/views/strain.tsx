@@ -70,7 +70,7 @@ export function StrainView({ day, days, data, profile: now, go, today, ask }: { 
         <Lanes aside={<>Dauer<span className="figure text-xl text-ink normal-case"><Value text={exact(total(day))} /></span></>}>
           {[5, 4, 3, 2, 1].map((z) => { const of = (d: Day) => (total(d) ? d.zones[z] / total(d) : 0), [lo, hi] = zoneRange(z, profile); return <Lane key={z} name={`Zone ${z}`} note={`${lo}–${hi}`} color={zoneColor(z)} share={total(day) ? of(day) : null} range={typical(past.filter(total).map(of))} value={exact(day.zones[z])} on={chosen === z} onClick={() => setChosen(chosen === z ? null : z)} />; })}
         </Lanes>
-        <Lines>
+        <Lines count={past.length}>
           {target && <li className="flex min-h-18 items-center gap-3"><span className="size-4 shrink-0 rounded-xs bg-field" aria-hidden /><span className="flex-1 text-sm caps">Zielbereich</span><span className="figure text-xl">{target[0] ? `${target[0]}–${target[1]}` : `bis ${target[1]}`}</span></li>}
           <Line {...row} name="Höchster Puls" mark={blue} pick={peak} format={(x) => num(x)} good={0} least={3} />
         </Lines>

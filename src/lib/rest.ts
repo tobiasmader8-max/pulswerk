@@ -1,5 +1,5 @@
 import { clock, dayName, num } from "./format";
-import { bandOf, strainTarget, type Day, type WorkoutStats } from "./metrics";
+import { bandOf, strainTarget, type Day, type Vital, type WorkoutStats } from "./metrics";
 import { dayKey, dayStart, type DayKey, type Workout } from "./model";
 
 /**
@@ -88,4 +88,22 @@ export function adviceFor(day: Day, days: Map<DayKey, Day>, now: number): Advice
   if (v >= lo) return say("Im Zielbereich", `Mit ${num(v, 1)} bist du in deinem Ziel von ${lo} bis ${hi}.`);
   if (wait) return say("Unter dem Ziel", `Bis zu deinem Ziel von ${lo} bis ${hi} fehlen noch ${num(lo - v, 1)}. Deine letzte Einheit wirkt noch nach, trainiere darum eher gleichmäßig. Sehr hart wieder ${wait}.`);
   return say("Unter dem Ziel", `Zu deiner Erholung passt heute ${{ gut: "ein hartes", mittel: "ein mittleres", niedrig: "höchstens ein leichtes" }[bandOf(score!)]} Training. Bis zu deinem Ziel von ${lo} bis ${hi} fehlen noch ${num(lo - v, 1)}.`);
+}
+
+/** Der eine Satz für heute, ganz oben auf der Übersicht: was passt und warum. Folgt demselben Ziel wie `adviceFor`. */
+export function counsel(day: Day, days: Map<DayKey, Day>, now: number, vitals: Vital[]): { title: string; text: string } | null {
+  const a = adviceFor(day, days, now), score = day.recovery?.score ?? null;
+  if (!a.target || score === null) return null;
+  if (dayOver(now) || (day.strain ?? 0) >= a.target[0]) return { title: a.title, text: a.text };
+  const band = bandOf(score), odd = vitals.filter((v) => v.state === "auffällig").map((v) => NAMES[v.id]), names = odd.length > 1 ? `${odd.slice(0, -1).join(", ")} und ${odd.at(-1)}` : odd[0];
+  const title = band === "niedrig" ? "Heute nur leicht" : `Heute passt ein ${band === "mittel" ? "mittleres" : a.wait ? "solides" : "hartes"} Training`;
+  return { title, text: `${odd.length ? `${names} ${odd.length > 1 ? "sind" : "ist"} auffällig.` : `Deine Erholung liegt bei ${score} %.`} Ziel für die Belastung: ${a.target[0]} bis ${a.target[1]}.${a.wait && band !== "niedrig" ? ` Sehr hart wieder ${a.wait}.` : ""}` };
+}
+const NAMES: Record<Vital["id"], string> = { hrv: "HRV", rhr: "Ruhepuls", breath: "Atemfrequenz", temperature: "Hauttemperatur", spo2: "Blutsauerstoff" };
+/** Überschrift und Zeile zur nächsten sehr harten Einheit. Bei roter Erholung geht der heutige Körper vor, egal wie lange das letzte Training her ist. */
+export function restLines(rest: Rest, score: number | null, now: number): { title: string; text: string; go: boolean } {
+  const open = rest.ready > now, band = score === null ? null : bandOf(score);
+  if (band === "niedrig") return { title: "Heute nur leicht", text: `Deine Erholung ist mit ${score} % im roten Bereich.${open ? ` Sehr hart frühestens ${readyText(rest.ready, now)}.` : ""}`, go: false };
+  if (open) return { title: `Sehr harte Einheit in ${waitText(rest.ready, now)}`, text: `Geschätzt ${readyText(rest.ready, now)}, normales Training passt`, go: false };
+  return { title: "Sehr harte Einheit wieder möglich", text: band === "mittel" ? `Zu deiner Erholung von ${score} % passt heute eher ein mittleres Training` : "Geschätzt aus deinen letzten Trainings", go: true };
 }

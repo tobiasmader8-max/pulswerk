@@ -50,14 +50,14 @@ export function SleepView({ day, days, data, today, profile, go, ask }: { /** Ö
       <Hero title={title} name="Schlafwert" value={num(p)} unit="%" share={p / 100} color={own} usual={usual === null ? null : `${num(usual)} %`} />
       <SleepMarks day={day} go={go} />
       <CoachCard {...sleepVerdict(day, plan?.bed ?? null)!} ask={ask} />
-      <Sheet title="Schlafdauer" value={s.asleep} usual={asleep} format={span} good={1} least={1} info="Ø ist dein Schnitt der letzten 30 Tage. Der gestrichelte Bereich umfasst die mittlere Hälfte deiner Nächte. Tippe auf einen Kreis, um eine Phase in der Kurve zu sehen.">
+      <Sheet title="Schlafdauer" value={s.asleep} usual={asleep} count={past.length} format={span} good={1} least={1} info="Ø ist dein Schnitt der Tage davor, höchstens 30. Der gestrichelte Bereich umfasst die mittlere Hälfte deiner Nächte. Tippe auf einen Kreis, um eine Phase in der Kurve zu sehen.">
         <div className="mt-3">{hr.length ? <SignalChart flat key={night.start} from={from} to={to} points={hr} scale={pulseScale(hr)} color="var(--color-curve)" label={`Puls in der Nacht von ${clock(night.start)} bis ${clock(night.end)}`} idle="Puls in der Nacht" format={(v) => `${num(v)} bpm`} solid={[night.start, night.end]} edges={[{ time: night.start, text: clock(night.start) }, { time: night.end, text: clock(night.end) }]}
           spans={picked.map((x) => ({ ...x, color: `var(--color-${x.kind})` }))} chosen={chosen ? { color: `var(--color-${chosen})`, match: (t) => picked.some((x) => t >= x.start && t <= x.end) } : undefined} />
           : <><p className="mb-3 text-sm text-soft">Für diese Nacht liegt kein Puls je Minute vor. Du siehst den Verlauf der Phasen.</p><Hypnogram day={day} chosen={chosen} /></>}</div>
         <Lanes aside={<>Dauer<span className="figure text-xl text-ink normal-case"><Value text={span(inBed)} /></span></>}>
           {LANES.map(([k, name]) => { const min = night.minutes[k]; return <Lane key={k} name={name} color={`var(--color-${k})`} share={min === null ? null : share(day, k)} range={typical(past.map((d) => share(d, k)))} value={min === null ? "–" : span(min)} on={chosen === k} onClick={() => setChosen(chosen === k ? null : k)} />; })}
         </Lanes>
-        <Lines>
+        <Lines count={past.length}>
           <Line {...row} name="Erholsamer Schlaf" mark="linear-gradient(135deg, var(--color-rem) 50%, var(--color-tief) 50%)" pick={(d) => d.sleep!.night.minutes.tief + (d.sleep!.night.minutes.rem ?? 0)} format={span} good={1} least={5} />
           <Line {...row} name="Einschlafdauer" mark="var(--color-wach)" pick={latency} format={span} good={-1} least={3} />
           <Line {...row} name="Schlafmangel" mark={own} pick={(d) => d.shortfall} format={span} good={-1} least={5} onClick={() => go("wert/mangel")} />
