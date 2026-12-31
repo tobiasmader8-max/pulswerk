@@ -85,7 +85,7 @@ function NightReading({ day, go, ...source }: Source & { day: Day; go: (to: stri
   if (!day.sleep) return null;
   const s = day.sleep, r = day.recovery?.score ?? null;
   return <Card kind="nacht" id={nightId(day)} of={nightOf(day)} title="Analyse am Morgen" facts={() => factsOf(source)} auto={!source.demo} check go={go} parts={[
-    { icon: <Moon className="size-4 fill-current" aria-hidden />, name: "Schlaf", color: "var(--color-sleep)", values: [`${hours(s.asleep)} h`, day.sleepScore !== null && `Wert ${day.sleepScore}`] },
+    { icon: <Moon className="size-4 fill-current" aria-hidden />, name: "Schlaf", color: "var(--color-sleep)", values: [`${hours(s.asleep)} h`, day.sleepScore !== null && `${day.sleepScore} %`] },
     { icon: <HeartPulse className="size-4" aria-hidden />, name: "Erholung", color: r === null ? "var(--color-soft)" : BAND_COLOR[bandOf(r)], values: [r !== null && `${r} %`, s.hrv !== null && `HRV ${fine(s.hrv)}`, s.rhr !== null && `Ruhepuls ${fine(s.rhr)}`] },
   ]} />;
 }

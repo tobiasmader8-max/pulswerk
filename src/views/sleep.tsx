@@ -47,7 +47,7 @@ export function SleepView({ day, days, data, today, profile, go, ask }: { /** Ö
   const own = "var(--color-sleep)", asleep = average(past.map((d) => d.sleep!.asleep)), usual = average(past.map((d) => d.sleepScore));
   return (
     <>
-      <Hero title={title} name="Schlafwert" value={num(p)} share={p / 100} color={own} usual={usual === null ? null : num(usual)} />
+      <Hero title={title} name="Schlafwert" value={num(p)} unit="%" share={p / 100} color={own} usual={usual === null ? null : `${num(usual)} %`} />
       <SleepMarks day={day} go={go} />
       <CoachCard {...sleepVerdict(day, plan?.bed ?? null)!} ask={ask} />
       <Sheet title="Schlafdauer" value={s.asleep} usual={asleep} format={span} good={1} least={1} info="Ø ist dein Schnitt der letzten 30 Tage. Der gestrichelte Bereich umfasst die mittlere Hälfte deiner Nächte. Tippe auf einen Kreis, um eine Phase in der Kurve zu sehen.">

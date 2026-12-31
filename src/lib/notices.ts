@@ -50,7 +50,7 @@ export function notices({ days, profile, now, stand, expires, battery, hidden, k
   // Der Strap ergänzt eine Nacht noch, solange du schläfst.
   if (today?.sleep && next.night !== today.key && hour(now) >= 5 && now - today.sleep.night.end > 1200) {
     next.night = today.key;
-    const r = today.recovery?.score, parts = [today.sleepScore === null ? "" : `Schlafwert ${today.sleepScore}`, `${hours(today.sleep.asleep)} h geschlafen`].filter(Boolean).join(", ");
+    const r = today.recovery?.score, parts = [today.sleepScore === null ? "" : `Schlafwert ${today.sleepScore} %`, `${hours(today.sleep.asleep)} h geschlafen`].filter(Boolean).join(", ");
     say("morning", { id: MORNING, title: r === undefined ? "Deine Nacht ist da" : `Erholung ${r} %`, body: parts, to: r === undefined ? "schlaf" : "erholung" });
   }
   if (!quiet || !hidden) {

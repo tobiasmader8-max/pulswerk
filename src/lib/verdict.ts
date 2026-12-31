@@ -2,7 +2,7 @@ import { fine, num, span } from "./format";
 import { NORMAL, type Contributor, type Day, type Factor, type Recovery, type Vital } from "./metrics";
 
 const WORD: Record<Factor, { name: string; say: (v: number) => string }> = {
-  hrv: { name: "Deine HRV", say: (v) => `${num(v)} ms` }, rhr: { name: "Dein Ruhepuls", say: (v) => `${num(v)} bpm` }, sleep: { name: "Dein Schlafwert", say: (v) => num(v) },
+  hrv: { name: "Deine HRV", say: (v) => `${num(v)} ms` }, rhr: { name: "Dein Ruhepuls", say: (v) => `${num(v)} bpm` }, sleep: { name: "Dein Schlafwert", say: (v) => `${num(v)} %` },
   temperature: { name: "Deine Hauttemperatur", say: (v) => `${num(v, 2)} °C` }, breath: { name: "Deine Atemfrequenz", say: (v) => `${num(v, 1)} pro Minute` }, load: { name: "Deine Belastung am Vortag", say: (v) => num(v, 1) }, spo2: { name: "Dein Blutsauerstoff", say: (v) => `${fine(v)} %` },
 };
 /** Der Wert, der die Erholung heute am stärksten von einer normalen Nacht wegzieht. */
