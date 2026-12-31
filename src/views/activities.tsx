@@ -38,8 +38,8 @@ function RestBanner({ days, stand }: { days: Map<DayKey, Day>; stand: number | n
   return (
     <section className="mt-4 flex items-center gap-3 rounded-2xl bg-panel px-4 py-3" aria-label="Nächste harte Einheit">
       {open ? <Hourglass className="size-5 shrink-0 text-warm" aria-hidden /> : <Zap className="size-5 shrink-0 text-gut" aria-hidden />}
-      <div className="min-w-0"><p className="font-medium">{open ? `Harte Einheit in ${waitText(rest.ready, now)}` : "Harte Einheit wieder möglich"}</p>
-        <p className="text-sm text-soft">{open ? `Geschätzt ${readyText(rest.ready, now)}, bis dahin locker` : "Geschätzt aus deinen letzten Trainings"}</p>
+      <div className="min-w-0"><p className="font-medium">{open ? `Sehr harte Einheit in ${waitText(rest.ready, now)}` : "Sehr harte Einheit wieder möglich"}</p>
+        <p className="text-sm text-soft">{open ? `Geschätzt ${readyText(rest.ready, now)}, normales Training passt` : "Geschätzt aus deinen letzten Trainings"}</p>
         {old && <p className="mt-1 text-sm text-warm">{standText(stand)}. Ruf den Strap ab, damit alles mitzählt.</p>}</div>
     </section>
   );

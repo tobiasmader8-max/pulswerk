@@ -101,10 +101,13 @@ describe("Alte Tage", () => {
 describe("Ziel, Bedarf und Bettzeit", () => {
   const weeks = (load: number) => new Map(Array.from({ length: 28 }, (_, i) => { const key = shiftDay("2026-05-31", -i); return [key, { key, strain: 5, load, seen: 1200, workouts: [] } as unknown as Day]; }));
   it("folgt den letzten vier Wochen", () => {
-    const at = (score: number, load: number, rest = false) => strainTarget(score, "2026-06-01", weeks(load), rest);
+    const at = (score: number, load: number) => strainTarget(score, "2026-06-01", weeks(load));
     expect(at(80, 40)[1]).toBeLessThan(at(80, 130)[1]);
     for (const load of [0, 40, 130, 300, 600]) { const [hi, mid, low] = [80, 50, 20].map((s) => at(s, load)); expect(hi[1]).toBeLessThanOrEqual(18); expect(hi[1]).toBeGreaterThanOrEqual(mid[1]); expect(mid[1]).toBeGreaterThanOrEqual(low[1]); for (const [a, b] of [hi, mid, low]) expect(b - a).toBeGreaterThanOrEqual(3); }
-    expect(at(80, 130, true)).toEqual(at(50, 130));
+    // Zwei sehr harte Tage davor senken das Ziel spürbar, aber nie auf das eines schlechten Tages.
+    const tired = weeks(130); for (const k of ["2026-05-31", "2026-05-30"]) tired.set(k, { ...tired.get(k)!, load: 400 });
+    const after = strainTarget(76, "2026-06-01", tired);
+    expect(after[0]).toBeLessThan(at(76, 130)[0]); expect(after[0]).toBeGreaterThanOrEqual(9);
     expect(strainTarget(85, "2026-06-01", new Map())).toEqual([14, 18]);
     // Auch innerhalb einer Farbe folgt das Ziel dem Wert, und nie sinkt es bei besserer Erholung.
     for (const load of [40, 80, 130, 300]) { const all = Array.from({ length: 101 }, (_, i) => at(i, load)); all.slice(1).forEach(([a, b], i) => { expect(a).toBeGreaterThanOrEqual(all[i][0]); expect(b).toBeGreaterThanOrEqual(all[i][1]); }); }

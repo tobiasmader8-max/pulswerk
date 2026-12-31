@@ -596,15 +596,17 @@ const MIDDLE: Record<Band, number> = { niedrig: 15, mittel: 50, gut: 85 };
 /** So viele der letzten 28 Tage braucht es, bevor das Ziel den eigenen Wochen folgt. */
 export const TARGET_DAYS = 14;
 /**
- * Vorschlag für den Tag. Eine Orientierung, kein Trainingsplan. Maßstab ist die mittlere Last der letzten vier Wochen, Ruhetage eingerechnet:
- * An einem guten Tag darf es mehr sein als sonst, an einem schlechten weniger. `resting` heißt, die letzte harte Einheit wirkt noch nach, dann gilt höchstens das mittlere Ziel.
+ * Vorschlag für den Tag. Eine Orientierung, kein Trainingsplan. Der genaue Erholungswert führt, nicht nur seine Farbe: Zwischen den Mitten der drei Bereiche geht das Ziel gleitend über.
+ * Zur Hälfte zählt das feste Ziel zu dieser Erholung, zur Hälfte die eigene mittlere Last der letzten vier Wochen, Ruhetage eingerechnet.
+ * Waren die beiden Tage davor deutlich härter als sonst, zählt die Erholung um bis zu zehn Punkte niedriger. Mehr Einfluss haben sie nicht, denn ihre Wirkung steckt schon in HRV und Ruhepuls.
  */
-export function strainTarget(score: number, key: DayKey, days: Map<DayKey, Day>, resting = false): readonly [number, number] {
-  // Der genaue Wert zählt, nicht nur seine Farbe: Zwischen den Mitten der drei Bereiche geht das Ziel gleitend über.
-  const at = clamp(resting ? Math.min(score, MIDDLE.mittel) : score, MIDDLE.niedrig, MIDDLE.gut), [from, to]: [Band, Band] = at < MIDDLE.mittel ? ["niedrig", "mittel"] : ["mittel", "gut"], share = (at - MIDDLE[from]) / (MIDDLE[to] - MIDDLE[from]);
-  const between = (pick: (b: Band) => readonly [number, number]) => [0, 1].map((i) => pick(from)[i] + share * (pick(to)[i] - pick(from)[i])) as [number, number], loads: number[] = [];
-  for (let i = 1; i <= 28; i++) { const d = days.get(shiftDay(key, -i)); if (d && d.strain !== null && (d.seen >= 480 || d.workouts.length)) loads.push(d.load); }
-  if (loads.length < TARGET_DAYS) { const [lo, hi] = between((b) => BANDS[b]); return [Math.round(lo), Math.round(hi)]; }
-  const usual = mean(loads)!, times = between((b) => PULL[b].times), lo = Math.round(clamp(strainOf(usual * times[0]), ...between((b) => PULL[b].low)));
-  return [lo, Math.max(lo + 3, Math.round(clamp(strainOf(usual * times[1]), ...between((b) => PULL[b].high))))];
+export function strainTarget(score: number, key: DayKey, days: Map<DayKey, Day>): readonly [number, number] {
+  const loads: number[] = [], near: number[] = [];
+  for (let i = 1; i <= 28; i++) { const d = days.get(shiftDay(key, -i)); if (d && d.strain !== null && (d.seen >= 480 || d.workouts.length)) { loads.push(d.load); if (i <= 2) near.push(d.load); } }
+  const usual = loads.length < TARGET_DAYS ? null : mean(loads)!, tired = usual && near.length ? clamp((mean(near)! / usual - 1.3) * 15, 0, 10) : 0;
+  const at = clamp(score - tired, MIDDLE.niedrig, MIDDLE.gut), [from, to]: [Band, Band] = at < MIDDLE.mittel ? ["niedrig", "mittel"] : ["mittel", "gut"], share = (at - MIDDLE[from]) / (MIDDLE[to] - MIDDLE[from]);
+  const between = (pick: (b: Band) => readonly [number, number]) => [0, 1].map((i) => pick(from)[i] + share * (pick(to)[i] - pick(from)[i])) as [number, number], fixed = between((b) => BANDS[b]);
+  if (usual === null) return [Math.round(fixed[0]), Math.round(fixed[1])];
+  const times = between((b) => PULL[b].times), own = [clamp(strainOf(usual * times[0]), ...between((b) => PULL[b].low)), clamp(strainOf(usual * times[1]), ...between((b) => PULL[b].high))], lo = Math.round((own[0] + fixed[0]) / 2);
+  return [lo, Math.max(lo + 3, Math.round((own[1] + fixed[1]) / 2))];
 }

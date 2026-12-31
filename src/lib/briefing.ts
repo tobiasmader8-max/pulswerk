@@ -44,7 +44,7 @@ export function briefing(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
 
   const shifts = shiftsOf(days, today);
   if (score !== null) questions.push(bandOf(score) === "gut" ? `Warum ist meine Erholung heute mit ${score} % so gut?` : `Was drückt meine Erholung heute auf ${score} %?`);
-  questions.push(dayOver(now) ? "Welches Training passt morgen?" : advice?.wait ? "Welches lockere Training passt heute?" : "Welches Training passt heute zu mir?");
+  questions.push(dayOver(now) ? "Welches Training passt morgen?" : advice?.wait ? "Welches gleichmäßige Training passt heute?" : "Welches Training passt heute zu mir?");
   const size = (s: Shift) => Math.abs(s.now - s.usual) / s.least, moved = shifts.filter((s) => size(s) >= 1).sort((a, b) => size(b) - size(a))[0];
   if (moved) questions.push(moved.ask[moved.now > moved.usual ? 0 : 1]);
   const last = [...days.values()].flatMap((d) => d.workouts).filter((w) => w.workout.end > dayStart(shiftDay(today, -3))).reduce<Day["workouts"][number] | null>((a, b) => (a && a.workout.end > b.workout.end ? a : b), null);
