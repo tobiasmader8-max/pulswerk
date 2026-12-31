@@ -13,10 +13,10 @@ const T0 = dayStart("2026-01-01");
 type Off = Partial<{ hrv: number; rhr: number; asleep: number; temp: number; breath: number; spo2: number; score: number }>;
 const night = (i: number, o: Off = {}): NightStats => {
   const start = T0 + i * 86400 - 3600, asleep = o.asleep ?? 440;
-  return { night: { time: 0, start, end: start + (asleep + 25) * 60, stages: [], score: o.score ?? 80, heartRate: null, minutes: { tief: 80, leicht: asleep - 180, rem: 100, wach: 25 } }, asleep, awake: 25, efficiency: 94, hrv: o.hrv ?? 60, rhr: o.rhr ?? 50, breath: o.breath ?? 14.5, spo2: o.spo2 ?? 96, temperature: o.temp ?? 34, valid: true, worn: true };
+  return { night: { time: 0, start, end: start + (asleep + 25) * 60, stages: [], score: o.score ?? 70, heartRate: null, minutes: { tief: 80, leicht: asleep - 180, rem: 100, wach: 25 } }, asleep, awake: 25, efficiency: 94, hrv: o.hrv ?? 60, rhr: o.rhr ?? 50, breath: o.breath ?? 14.5, spo2: o.spo2 ?? 96, temperature: o.temp ?? 34, valid: true, worn: true };
 };
 /** Eine zufällige Nacht. HRV, Ruhepuls und Schlafwert hängen wie im echten Leben teilweise zusammen. */
-const random = (i: number) => { const f = g(); return night(i, { hrv: Math.exp(Math.log(60) + 0.14 * (0.8 * f + 0.6 * g())), rhr: 50 - 2 * (0.7 * f + 0.7 * g()), asleep: Math.round(445 + 45 * g()), temp: 34 + 0.25 * g(), breath: 14.5 + 0.4 * g(), spo2: 96 + 0.6 * g(), score: Math.max(40, Math.min(100, Math.round(80 + 8 * (0.4 * f + 0.9 * g())))) }); };
+const random = (i: number) => { const f = g(); return night(i, { hrv: Math.exp(Math.log(60) + 0.14 * (0.8 * f + 0.6 * g())), rhr: 50 - 2 * (0.7 * f + 0.7 * g()), asleep: Math.round(445 + 45 * g()), temp: 34 + 0.25 * g(), breath: 14.5 + 0.4 * g(), spo2: 96 + 0.6 * g(), score: Math.max(0, Math.min(100, Math.round(70 + 13.6 * (0.4 * f + 0.9 * g())))) }); };
 
 /** Der Schlafwert steht hier in `night.score`. */
 const slept = (n: NightStats, past: NightStats[]) => ({ score: n.night.score!, earlier: past.map((x) => x.night.score!) });
@@ -25,7 +25,7 @@ describe("Eichung der Erholung", () => {
   const past = Array.from({ length: 60 }, (_, i) => night(i, { hrv: Math.exp(Math.log(60) + 0.07 * ((i % 7) - 3)), rhr: 50 + ((i % 5) - 2) * 1.4 })), of = (o: Off) => recovery(night(60, o), past, slept(night(60, o), past)).score!;
   it("nutzt die ganze Skala", () => {
     const list = Array.from({ length: 1500 }, (_, i) => random(i)), scores = list.slice(60).map((n, i) => recovery(n, list.slice(i, i + 60), slept(n, list.slice(i, i + 60))).score!).sort((a, b) => a - b), share = (b: string) => scores.filter((s) => bandOf(s) === b).length / scores.length;
-    if (import.meta.env.VITE_ZEIGEN) console.log(share("gut"), share("mittel"), share("niedrig"), scores[scores.length >> 1], scores[Math.floor(scores.length * 0.05)], scores[Math.floor(scores.length * 0.95)], { normal: of({}), hrv52: of({ hrv: 52 }), hrv48: of({ hrv: 48 }), hrv44: of({ hrv: 44 }), hrv32: of({ hrv: 32 }), rhr54: of({ rhr: 54 }), beides: of({ hrv: 48, rhr: 54 }), schlaf5: of({ asleep: 300, score: 55 }), schlaf4: of({ asleep: 240, score: 40 }), gut: of({ hrv: 72, rhr: 48, score: 90 }) });
+    if (import.meta.env.VITE_ZEIGEN) console.log(share("gut"), share("mittel"), share("niedrig"), scores[scores.length >> 1], scores[Math.floor(scores.length * 0.05)], scores[Math.floor(scores.length * 0.95)], { normal: of({}), hrv52: of({ hrv: 52 }), hrv48: of({ hrv: 48 }), hrv44: of({ hrv: 44 }), hrv32: of({ hrv: 32 }), rhr54: of({ rhr: 54 }), beides: of({ hrv: 48, rhr: 54 }), schlaf5: of({ asleep: 300, score: 55 }), schlaf4: of({ asleep: 240, score: 31 }), gut: of({ hrv: 72, rhr: 48, score: 87 }) });
     expect(Math.abs(scores[scores.length >> 1] - NORMAL)).toBeLessThan(6);
     expect(share("gut")).toBeGreaterThan(0.25); expect(share("gut")).toBeLessThan(0.5);
     expect(share("niedrig")).toBeGreaterThan(0.06); expect(share("niedrig")).toBeLessThan(0.25);
@@ -34,9 +34,9 @@ describe("Eichung der Erholung", () => {
     expect(Math.abs(of({}) - NORMAL)).toBeLessThan(5);
     expect(bandOf(of({ hrv: 32 }))).toBe("niedrig");
     expect(bandOf(of({ hrv: 44, rhr: 54 }))).toBe("niedrig");
-    expect(bandOf(of({ asleep: 240, score: 40 }))).toBe("mittel");
-    expect(of({ asleep: 240, score: 40 })).toBeLessThan(of({}) - 10);
-    expect(bandOf(of({ hrv: 72, rhr: 48, score: 90 }))).toBe("gut");
+    expect(bandOf(of({ asleep: 240, score: 31 }))).toBe("mittel");
+    expect(of({ asleep: 240, score: 31 })).toBeLessThan(of({}) - 10);
+    expect(bandOf(of({ hrv: 72, rhr: 48, score: 87 }))).toBe("gut");
   });
 });
 

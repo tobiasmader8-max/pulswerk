@@ -1,6 +1,6 @@
 import { answerOf } from "./behaviors";
 import { clock, fine, hours, num } from "./format";
-import { bedSpan, calmness, NIGHTS_NEEDED, NORMAL, roofOf, SLEEP_WEIGHTS, sleepScore, strainNeed, type Contributor, type Day, type Vital, type VitalId } from "./metrics";
+import { bedSpan, NIGHTS_NEEDED, NORMAL, roofOf, sleepScore, strainNeed, type Contributor, type Day, type Vital, type VitalId } from "./metrics";
 import { shiftDay, type DayKey, type Journal } from "./model";
 import { nameOf } from "./sports";
 import { sleepVerdict, verdict } from "./verdict";
@@ -60,15 +60,10 @@ function vitalText(id: VitalId, of: Of): string {
   return `${is}, ${v.state === "auffällig" ? "deutlich" : "etwas"} ${way} als sonst. ${effect(day, id)} ${id === "breath" && !high ? "" : why(of, id === "temperature" && !high ? [] : m.fits, id === "temperature" && !high ? "ein kühles Zimmer oder ein locker sitzender Strap" : m.else)}`;
 }
 
-/** Verlorene Punkte im Schlafwert durch einen Teil. */
-function lost(day: Day, part: keyof typeof SLEEP_WEIGHTS, v: number) {
-  const known = Object.entries(SLEEP_WEIGHTS).filter(([k]) => (k !== "rhythm" || day.rhythm !== null) && (k !== "calm" || day.nightStress)).reduce((n, [, w]) => n + w, 0);
-  const n = Math.round((SLEEP_WEIGHTS[part] * (100 - Math.max(0, Math.min(100, v)))) / known);
-  return n < 1 ? "Im Schlafwert kostet dich das nichts." : `Im Schlafwert kostet dich das ${one(n, "Punkt", "Punkte")}.`;
-}
-/** Punkte, die im Schlafwert nur deshalb fehlen, weil die Nacht zu kurz war. */
-function lostSleep(day: Day, s: NonNullable<Day["sleep"]>) {
-  const of = (asleep: number) => sleepScore({ asleep, need: day.need, efficiency: s.efficiency, rhythm: day.rhythm, stress: day.nightStress }), n = of(day.need) - of(s.asleep);
+/** Punkte, die im Schlafwert nur wegen dieses Teils fehlen: der Wert mit einem perfekten Teil gegen den echten. */
+function lost(day: Day, part: "asleep" | "efficiency" | "rhythm" | "stress") {
+  const s = day.sleep!, real = { asleep: s.asleep, need: day.need, efficiency: s.efficiency, rhythm: day.rhythm, stress: day.nightStress }, best = { asleep: Math.max(s.asleep, day.need), efficiency: 100, rhythm: 100, stress: { niedrig: 100, mittel: 0, hoch: 0 } };
+  const n = sleepScore({ ...real, [part]: best[part] }) - sleepScore(real);
   return n < 1 ? "Im Schlafwert kostet dich das nichts." : `Im Schlafwert kostet dich das ${one(n, "Punkt", "Punkte")}.`;
 }
 /** Warum der Bedarf höher ist als das Grundmaß. */
@@ -92,16 +87,16 @@ function sleepText(id: string, of: Of): string {
     const p = missing > 20 ? points(day, "sleep") : null;
     return `${sleepVerdict(day, null)!.text} ${p && !p.extreme && p.n >= 0 ? "Weil der Rest der Nacht passte, kostet dich das kaum Erholung." : effect(day, "sleep", "Der ganze Schlafwert")}`;
   }
-  if (id === "dauer" || id === "bedarf") return missing > 10 ? `Dir fehlten ${hours(missing)} h zu deinem Bedarf von ${hours(day.need)} h. ${lostSleep(day, s)}${needWhy(day)}` : `Du hast deinen Bedarf von ${hours(day.need)} h gedeckt. Mehr bringt eine Nacht an dieser Stelle nicht.`;
+  if (id === "dauer" || id === "bedarf") return missing > 10 ? `Dir fehlten ${hours(missing)} h zu deinem Bedarf von ${hours(day.need)} h. ${lost(day, "asleep")}${needWhy(day)}` : `Du hast deinen Bedarf von ${hours(day.need)} h gedeckt. Mehr bringt eine Nacht an dieser Stelle nicht.`;
   if (id === "bett") return `Du warst ${hours((s.night.end - s.night.start) / 60)} h im Bett und hast davon ${hours(s.asleep)} h geschlafen. ${missing > 10 ? `Für deinen Bedarf hättest du etwa ${hours(missing / Math.max(0.5, s.efficiency / 100))} h länger liegen müssen.` : "Für deinen Bedarf hat das gereicht."}`;
-  if (id === "effizienz") return s.efficiency >= 90 ? `Du lagst nur ${num(s.awake)} min wach, das ist sehr gut.` : `Du lagst ${s.awake >= 60 ? `${hours(s.awake)} h` : `${num(s.awake)} min`} wach. ${lost(day, "efficiency", s.efficiency)}${s.efficiency < 85 ? ` ${why(of, ["alkohol", "spaet", "essen", "stress", "krank"], "Koffein am Nachmittag, Licht, Lärm oder ein zu warmes Zimmer")}` : ""}`;
-  if (id === "nachtstress") { const h = day.nightStress?.hoch; return h == null ? "" : h < 10 ? `Hoher Stress machte ${num(h)} % der Nacht aus, das ist eine ruhige Nacht.` : `Hoher Stress machte ${num(h)} % der Nacht aus${usually(days, day)}. ${lost(day, "calm", calmness(day.nightStress!))} ${why(of, ["krank", "alkohol", "spaet", "essen", "last", "stress"], "Alkohol, spätes Essen oder ein beginnender Infekt")}`; }
+  if (id === "effizienz") return s.efficiency >= 90 ? `Du lagst nur ${num(s.awake)} min wach, das ist sehr gut.` : `Du lagst ${s.awake >= 60 ? `${hours(s.awake)} h` : `${num(s.awake)} min`} wach. ${lost(day, "efficiency")}${s.efficiency < 85 ? ` ${why(of, ["alkohol", "spaet", "essen", "stress", "krank"], "Koffein am Nachmittag, Licht, Lärm oder ein zu warmes Zimmer")}` : ""}`;
+  if (id === "nachtstress") { const h = day.nightStress?.hoch; return h == null ? "" : h < 10 ? `Hoher Stress machte ${num(h)} % der Nacht aus, das ist eine ruhige Nacht.` : `Hoher Stress machte ${num(h)} % der Nacht aus${usually(days, day)}. ${lost(day, "stress")} ${why(of, ["krank", "alkohol", "spaet", "essen", "last", "stress"], "Alkohol, spätes Essen oder ein beginnender Infekt")}`; }
   if (id === "konstanz") {
     if (day.rhythm === null) return "";
     if (day.rhythm >= 80) return "Deine Zeiten sind sehr gleichmäßig, das hilft beim Einschlafen.";
     const [bed, up] = bedSpan(s.night), old = back(days, day.key, 4).flatMap((d) => (d.sleep ? [bedSpan(d.sleep.night)] : [])), from = bed - (mean(old.map((x) => x[0])) ?? bed), to = up - (mean(old.map((x) => x[1])) ?? up);
     const parts = [Math.abs(from) >= 20 && `${hours(Math.abs(from))} h ${from > 0 ? "später" : "früher"} eingeschlafen`, Math.abs(to) >= 20 && `${hours(Math.abs(to))} h ${to > 0 ? "später" : "früher"} aufgewacht`].filter((x): x is string => !!x);
-    return `${parts.length ? `Du bist ${listed(parts)} als im Schnitt der vier Nächte davor.` : "Deine Zeiten schwankten in den Nächten davor."} ${lost(day, "rhythm", day.rhythm)}`;
+    return `${parts.length ? `Du bist ${listed(parts)} als im Schnitt der vier Nächte davor.` : "Deine Zeiten schwankten in den Nächten davor."} ${lost(day, "rhythm")}`;
   }
   if (id === "erholsam") {
     const deep = (d: Day) => (d.sleep ? d.sleep.night.minutes.tief + (d.sleep.night.minutes.rem ?? 0) : null), v = deep(day)!, usual = mean(back(days, day.key, 30).flatMap((d) => deep(d) ?? [])), low = usual !== null && v < usual * 0.85;

@@ -43,14 +43,18 @@ describe("Schlafwert und Muskelarbeit", () => {
   const calm = { niedrig: 80, mittel: 15, hoch: 5 }, good = { asleep: 480, need: 480, efficiency: 95, rhythm: 90, stress: calm };
   it("setzt sich aus vier Teilen zusammen", () => {
     expect(sleepScore({ ...good, efficiency: 100, rhythm: 100, stress: { niedrig: 100, mittel: 0, hoch: 0 } })).toBe(100);
-    expect(sleepScore(good)).toBe(96);
+    expect(sleepScore(good)).toBe(95);
     // Mehr als der Bedarf bringt nichts dazu. Bei der Hälfte retten gute Zeiten und wenig Wachliegen den Wert nicht.
-    expect(sleepScore({ ...good, asleep: 600 })).toBe(96);
-    expect(sleepScore({ ...good, asleep: 240 })).toBe(58);
-    expect(sleepScore({ ...good, asleep: 400 })).toBe(86);
+    expect(sleepScore({ ...good, asleep: 600 })).toBe(95);
+    expect(sleepScore({ ...good, asleep: 240 })).toBe(31);
+    expect(sleepScore({ ...good, asleep: 400 })).toBe(84);
+    // Die ganze Skala: ein Viertel des Bedarfs ergibt 0, sehr ungewohnte Zeiten kosten rund 20 Punkte.
+    expect(sleepScore({ ...good, asleep: 120 })).toBe(0);
+    expect(sleepScore({ ...good, rhythm: 50 })).toBe(73);
+    for (let a = 0; a < 480; a++) { const step = sleepScore({ ...good, asleep: a + 1 }) - sleepScore({ ...good, asleep: a }); expect(step).toBeGreaterThanOrEqual(0); expect(step).toBeLessThanOrEqual(1); }
     expect(sleepScore({ ...good, rhythm: 40 })).toBeLessThan(sleepScore(good));
     expect(sleepScore({ ...good, stress: { niedrig: 40, mittel: 20, hoch: 40 } })).toBeLessThan(sleepScore(good));
-    expect(sleepScore({ ...good, rhythm: null, stress: null })).toBe(99);
+    expect(sleepScore({ ...good, rhythm: null, stress: null })).toBe(100);
   });
   it("wiegt HRV im Tiefschlaf dreifach und lässt Wachzeit weg", () => {
     const n: Night = { ...night(T0, 120), stages: [{ kind: "tief", start: T0, end: T0 + 1800 }, { kind: "leicht", start: T0 + 1800, end: T0 + 5400 }, { kind: "wach", start: T0 + 5400, end: T0 + 7200 }] };
@@ -119,7 +123,7 @@ describe("Werte vom Strap", () => {
     const day = buildDays(d, DEFAULT_PROFILE, T0 + 60000).get(dayKey(n.end))!;
     expect(day.covered).toBe(104);
     // Der Bedarf ist gedeckt, die 100 Minuten wach kosten über die Effizienz.
-    expect(day.sleepScore).toBe(97);
+    expect(day.sleepScore).toBe(90);
   });
   it("zählt nur die Phasen dieser Nacht und lässt Nächte auf dem Tisch weg", () => {
     const n: Night = { ...night(T0, 480), stages: [{ kind: "leicht", start: T0, end: T0 + 300 * 60 }, { kind: "wach", start: T0 + 300 * 60, end: T0 + 480 * 60 }] }, m = new Minutes();

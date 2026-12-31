@@ -132,18 +132,19 @@ function stageMinutes({ stages, minutes }: Night): Night["minutes"] {
 }
 
 /** Wie viel die vier Teile des Schlafwerts zählen. WHOOP nennt die Teile, aber keine Gewichte. Diese sind geschätzt. */
-export const SLEEP_WEIGHTS = { enough: 60, rhythm: 15, efficiency: 15, calm: 10 };
-/** So viele Punkte darf der Schlafwert über dem Anteil am Bedarf liegen. Das greift erst bei sehr kurzen Nächten. */
-const SHORT_ROOM = 8;
+export const SLEEP_WEIGHTS = { enough: 45, rhythm: 25, efficiency: 15, calm: 15 };
+/** Von wo bis wo ein Teil keine bis alle Punkte bringt, in Prozent. Roh kämen die meisten Teile selbst in schlechten Nächten kaum unter 80. */
+const SLEEP_SPAN: Record<keyof typeof SLEEP_WEIGHTS, [number, number]> = { enough: [30, 100], rhythm: [50, 95], efficiency: [65, 95], calm: [20, 95] };
 /**
  * Schlafwert von 0 bis 100 wie die Sleep Performance von WHOOP: genug Schlaf für den Bedarf dieser Nacht, gleichmäßige Zeiten, Anteil der Bettzeit im Schlaf und wenig hoher Stress.
  * Fehlt ein Teil, etwa in den ersten Nächten, teilen sich die übrigen sein Gewicht.
- * Gute Zeiten und wenig Wachliegen ersetzen keinen Schlaf: Höher als der gedeckte Anteil des Bedarfs und ein wenig dazu wird der Wert nicht.
+ * Gute Zeiten und wenig Wachliegen ersetzen keinen Schlaf: Wie viel der Nacht fehlt, setzt darum zugleich die Obergrenze. Bei der Hälfte des Bedarfs sind es 31.
  */
 export function sleepScore(s: { asleep: number; need: number; efficiency: number; rhythm: number | null; stress: Record<StressBand, number> | null }): number {
-  const parts: [number, number | null][] = [[SLEEP_WEIGHTS.enough, clamp((s.asleep / s.need) * 100, 0, 100)], [SLEEP_WEIGHTS.rhythm, s.rhythm], [SLEEP_WEIGHTS.efficiency, s.efficiency], [SLEEP_WEIGHTS.calm, s.stress && calmness(s.stress)]];
-  const known = parts.flatMap(([w, v]) => (v === null ? [] : [[w, v]]));
-  return Math.round(Math.min(known.reduce((n, [w, v]) => n + w * v, 0) / known.reduce((n, [w]) => n + w, 0), (s.asleep / s.need) * 100 + SHORT_ROOM));
+  const raw = { enough: (s.asleep / s.need) * 100, rhythm: s.rhythm, efficiency: s.efficiency, calm: s.stress && calmness(s.stress) };
+  const share = (k: keyof typeof SLEEP_WEIGHTS, v: number) => clamp((v - SLEEP_SPAN[k][0]) / (SLEEP_SPAN[k][1] - SLEEP_SPAN[k][0]), 0, 1);
+  const known = (Object.keys(SLEEP_WEIGHTS) as (keyof typeof SLEEP_WEIGHTS)[]).flatMap((k) => { const v = raw[k]; return v === null ? [] : [[SLEEP_WEIGHTS[k], share(k, v)]]; });
+  return Math.round(Math.min((known.reduce((n, [w, v]) => n + w * v, 0) / known.reduce((n, [w]) => n + w, 0)) * 100, share("enough", raw.enough) * 110));
 }
 
 /** Einschlafen und Aufstehen in Minuten ab Mittag, damit Mitternacht eine Nacht nicht teilt. */
@@ -216,7 +217,7 @@ export function recovery(tonight: NightStats, earlier: NightStats[], sleep: { sc
   // Ohne HRV gibt es keinen Wert, sonst wären die Tage untereinander nicht vergleichbar.
   const core = list.some((c) => c.factor === "hrv");
   // Zur Hälfte zählt der Vergleich mit den eigenen Nächten, zur Hälfte der Schlafwert selbst: Wer immer zu kurz schläft, ist deshalb nicht erholt.
-  const own = baseline(sleep.earlier, 5), fixed = (sleep.score - 82) / 10;
+  const own = baseline(sleep.earlier, 8), fixed = (sleep.score - 73) / 17;
   add("sleep", 18, sleep.score, own && own.center, toScore(own ? 0.5 * fixed + 0.5 * ((sleep.score - own.center) / own.spread) : fixed));
   for (const [factor, weight, floor] of [["temperature", 4, 0.15], ["breath", 4, 0.5]] as const) {
     const base = baseline(nums(earlier, (n) => n[factor]), floor), v = tonight[factor];
