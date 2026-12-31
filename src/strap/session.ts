@@ -1,11 +1,12 @@
 import { generateKeyPair, PUBLIC_KEY_BYTES, sharedSecret } from "./b163";
-import { bytes, concat, hex4, Reader } from "./bytes";
+import { bytes, concat, hex4, Reader, toHex } from "./bytes";
 import { aesEncrypt, ChannelCipher } from "./crypto";
 import { Emitter, TimeoutError } from "./emitter";
 import { Ack, buildChunks, parseDeviceAck, Reassembler, type Message } from "./transport";
 
 export const Endpoint = {
   SERVICES: 0x0000, CONNECT: 0x0015, OPEN_APP: 0x001d, BATTERY: 0x0029, HEART_RATE: 0x0048, READINESS: 0x0049, HISTORY: 0x004b, AUTH: 0x0082,
+  /** Trainings. Hier wird nur zugehört, gesendet wird nichts. */ WORKOUT: 0x0019,
 } as const;
 
 /** Die Funkseite. In der App ist das Web Bluetooth, in den Tests ein nachgebauter Strap. */
@@ -48,6 +49,8 @@ export class Session {
       const ack = reassembler.accept(p);
       if (ack) link.writeData(ack).catch(() => log("Bestätigung nicht gesendet"));
     });
+    // Was der Strap von selbst zu Trainings meldet, zeigt vielleicht, wie er sie startet.
+    this.on(Endpoint.WORKOUT, (p) => this.log(`Training 0019: ${toHex(p.slice(0, 48))}${p.length > 48 ? ` und ${p.length - 48} Byte mehr` : ""}`));
     // Der Strap fragt ab und zu, ob noch jemand da ist. Ohne Antwort trennt er.
     this.on(Endpoint.CONNECT, (p) => {
       if (p[0] === 0x03) this.send(Endpoint.CONNECT, bytes(0x04), false).catch(() => log("Lebenszeichen nicht gesendet"));

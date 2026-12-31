@@ -116,7 +116,7 @@ export class SimStrap implements StrapLink {
 
   private flush() {
     for (let m; (m = this.outbox.shift()); ) {
-      const [endpoint, payload] = m, sessionId = this.session++ & 0xff, enc = endpoint === Endpoint.BATTERY ? this.cipher : null;
+      const [endpoint, payload] = m, sessionId = this.session++ & 0xff, enc = endpoint === Endpoint.BATTERY || endpoint === Endpoint.WORKOUT ? this.cipher : null;
       for (const c of buildChunks({ endpoint, sessionId, data: enc ? enc.encrypt(sessionId, payload) : payload, plainLength: payload.length, encrypted: !!enc }))
         this.data.emit(c);
     }
@@ -125,7 +125,7 @@ export class SimStrap implements StrapLink {
   private respond(endpoint: number, p: Uint8Array) {
     const reply = (...b: number[]) => this.outbox.push([endpoint, bytes(...b)]);
     if (endpoint === Endpoint.SERVICES) {
-      const list: [number, number][] = [[0, 0], [0x15, 0], [0x1d, 0], [0x29, 1], [0x48, 0], [0x49, 0], [0x4b, 0], [0x82, 0]];
+      const list: [number, number][] = [[0, 0], [0x15, 0], [0x19, 1], [0x1d, 0], [0x29, 1], [0x48, 0], [0x49, 0], [0x4b, 0], [0x82, 0]];
       this.outbox.push([endpoint, concat(bytes(4), u16le(list.length), ...list.map(([e, enc]) => concat(u16le(e), bytes(enc))))]);
     } else if (endpoint === Endpoint.AUTH) {
       if (p[0] === 0) reply(0x10, 0, 1, 1, 1, 0, 1);

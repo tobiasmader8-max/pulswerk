@@ -37,6 +37,12 @@ describe("Verbindung", () => {
     strap.push(Endpoint.CONNECT, bytes(3));
     await vi.waitFor(() => expect(strap.received.at(-1)).toMatchObject({ endpoint: Endpoint.CONNECT, payload: bytes(4), flags: 3 }));
   });
+  it("schreibt mit, was der Strap zu Trainings meldet, und antwortet nicht darauf", async () => {
+    const { strap, log } = await connected(), before = strap.received.length;
+    strap.push(Endpoint.WORKOUT, bytes(0x11, 0x01, 0x06));
+    await vi.waitFor(() => expect(log.at(-1)).toBe("Training 0019: 110106"));
+    expect(strap.received).toHaveLength(before);
+  });
   it("bricht Wartendes ab, sobald die Verbindung weg ist", async () => {
     const { session } = await connected();
     const waiting = session.request(Endpoint.HEART_RATE, bytes(3, 1), () => false);
