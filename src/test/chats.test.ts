@@ -1,11 +1,36 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ask, askAgain, BAD_KEY, chatNow, draftOf, forgetChats, keepDraft, splitAnswer, switchChat } from "../lib/coach";
+import { agoOf, chatLog, readLog, titleOf } from "../lib/chatlog";
+import { ask, askAgain, BAD_KEY, chatNow, draftOf, dropChats, forgetChats, keepDraft, newChat, openSaved, splitAnswer, switchChat } from "../lib/coach";
 import { opinionOf } from "../lib/focus";
 import { MARKS } from "../views/marks";
 import { fill } from "../lib/meals";
 
 const answer = (text: string) => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`, { status: 200 });
 const texts = () => chatNow().turns.map((t) => t.text);
+
+describe("Verlauf", () => {
+  let box: Record<string, string> = {};
+  beforeEach(() => { box = {}; vi.stubGlobal("localStorage", { getItem: (k: string) => box[k] ?? null, setItem: (k: string, v: string) => { box[k] = v; }, removeItem: () => {} }); vi.stubGlobal("fetch", vi.fn(async () => answer("Ruh dich aus."))); dropChats(); forgetChats(); });
+  afterEach(() => vi.unstubAllGlobals());
+  const facts = { facts: () => "" }, titles = () => chatLog().map(titleOf);
+  it("hebt Gespräche auf und setzt sie mit dem bisherigen Inhalt fort", async () => {
+    switchChat("schlaf"); await ask("Erste Frage", facts); newChat(); expect(texts()).toEqual([]); await ask("Zweite Frage", facts); await ask("Noch etwas", facts);
+    expect(titles()).toEqual(["Zweite Frage", "Erste Frage"]);
+    openSaved(chatLog()[1]); expect(texts()).toEqual(["Erste Frage", "Ruh dich aus."]);
+    await ask("Und jetzt?", facts); expect(titles()).toEqual(["Erste Frage", "Zweite Frage"]); expect(chatLog()[0].turns).toHaveLength(4);
+    const sent = JSON.parse((vi.mocked(fetch).mock.calls.at(-1)![1] as RequestInit).body as string) as { messages: { content: string }[] };
+    expect(sent.messages.slice(1, 3).map((m) => m.content)).toEqual(["Erste Frage", "Ruh dich aus."]);
+    expect(readLog(JSON.parse(box["pulswerk.gespraeche"]))).toHaveLength(2);
+  });
+  it("speichert Gespräche mit Beispieldaten nicht und löscht auf Wunsch alles", async () => {
+    switchChat("beispiel schlaf"); await ask("Test", facts); expect(chatLog()).toHaveLength(1); expect(box["pulswerk.gespraeche"]).toBe("[]");
+    dropChats(); expect(chatLog()).toEqual([]); switchChat("schlaf"); expect(chatLog()).toEqual([]);
+  });
+  it("nimmt nur lesbare Einträge und nennt das Alter kurz", () => {
+    expect(readLog([null, { id: "a", at: 1, turns: [] }, { id: "b", at: 1, turns: [{ who: "du", text: "Hi" }] }])).toHaveLength(1); expect(readLog("x")).toEqual([]);
+    const now = 1_800_000_000; expect([10, 21 * 60, 5 * 3600].map((s) => agoOf(now - s, now))).toEqual(["Gerade eben", "Vor 21 min", "Vor 5 h"]);
+  });
+});
 
 describe("Gespräche je Seite", () => {
   beforeEach(() => { vi.stubGlobal("localStorage", { getItem: () => "gsk_test", setItem: () => {}, removeItem: () => {} }); vi.stubGlobal("fetch", vi.fn(async () => answer("Ruh dich aus."))); forgetChats(); });

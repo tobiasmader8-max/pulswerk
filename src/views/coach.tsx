@@ -1,7 +1,7 @@
 import { ArrowUp, Brain, ChevronRight, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { briefing } from "../lib/briefing";
-import { ask, forgetChats, loadCoachKey, newChat, saveCoachKey, switchChat, useCoach, validCoachKey } from "../lib/coach";
+import { ask, dropChats, forgetChats, loadCoachKey, newChat, saveCoachKey, switchChat, useCoach, validCoachKey } from "../lib/coach";
 import type { Day } from "../lib/metrics";
 import { IN_APP } from "../platform";
 import { clearErrors, forgetReadings } from "../lib/readings";
@@ -48,8 +48,8 @@ export function CoachView({ days, data, profile, today, demo, back, go, setup }:
           {key && !demo && <button type="button" className="mt-6 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-panel px-4 py-3 text-left active:bg-raised" onClick={() => go("coach/wissen")}><Brain className="size-5 shrink-0 text-soft" aria-hidden /><span className="min-w-0 flex-1">Was der Coach über dich weiß<span className="block text-sm text-soft">{known ? `${known} ${known === 1 ? "Eintrag" : "Einträge"}` : "Noch nichts, er lernt aus euren Gesprächen"}</span></span><ChevronRight className="size-5 shrink-0 text-soft" aria-hidden /></button>}
         </>
       )}
-      {key && <><p className="mt-3 text-sm text-soft">Antworten können falsch sein und ersetzen keine ärztliche Beratung. Das Gespräch wird hier nicht gespeichert, nur was der Coach sich merkt.</p>
-        <Confirm className={`${quiet} text-sm`} label="Coach ausschalten und Schlüssel löschen" question="Coach ausschalten? Dein Schlüssel, alle Gespräche und die gespeicherten Analysen werden gelöscht. Was er über dich weiß, bleibt auf dem Gerät. Zum Einschalten brauchst du wieder einen Schlüssel." yes="Ausschalten" no="Abbrechen" run={() => { forgetChats(); forgetReadings(); saveCoachKey(""); setKey(""); focusTitle(); }} /></>}
+      {key && <><p className="mt-3 text-sm text-soft">Antworten können falsch sein und ersetzen keine ärztliche Beratung. Deine Gespräche bleiben auf diesem Gerät und stehen im Chatfenster unter „Chats“.</p>
+        <Confirm className={`${quiet} text-sm`} label="Coach ausschalten und Schlüssel löschen" question="Coach ausschalten? Dein Schlüssel, alle Gespräche und die gespeicherten Analysen werden gelöscht. Was er über dich weiß, bleibt auf dem Gerät. Zum Einschalten brauchst du wieder einen Schlüssel." yes="Ausschalten" no="Abbrechen" run={() => { dropChats(); forgetChats(); forgetReadings(); saveCoachKey(""); setKey(""); focusTitle(); }} /></>}
       <div ref={end} className="scroll-mb-8" />
     </>
   );

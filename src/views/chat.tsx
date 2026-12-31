@@ -1,7 +1,8 @@
 import { ArrowDown, ArrowUp, BookmarkCheck, Brain, Check, ChevronRight, Copy, Plus, Sparkles, Square, SquarePen } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { blocksOf, briefing } from "../lib/briefing";
-import { ask, askAgain, BAD_KEY, draftOf, keepDraft, loadCoachKey, newChat, stopCoach, switchChat, useCoach, type Source } from "../lib/coach";
+import { ask, askAgain, BAD_KEY, draftOf, dropChats, keepDraft, loadCoachKey, newChat, openSaved, stopCoach, switchChat, useCoach, type Source } from "../lib/coach";
+import { agoOf, titleOf, useChatLog } from "../lib/chatlog";
 import { clock } from "../lib/format";
 import { feel } from "../lib/haptics";
 import { calm } from "../lib/nav";
@@ -10,7 +11,7 @@ import { sourceOf } from "../lib/lookup";
 import type { Day } from "../lib/metrics";
 import type { Data, DayKey, Profile } from "../lib/model";
 import { Drawer } from "../ui/drawer";
-import { primary, secondary } from "../ui/parts";
+import { Confirm, primary, quiet, secondary } from "../ui/parts";
 
 /** Zum Nachhaken, falls die Antwort keine eigenen Vorschläge mitbringt. */
 const MORE = ["Was heißt das für heute?", "Welche Zahlen stützen das?", "Was soll ich als Erstes ändern?"];
@@ -68,9 +69,26 @@ export function Composer({ busy, about, send, children }: { busy: boolean; about
   );
 }
 
+/** Frühere Gespräche, neueste zuerst. */
+function Chats({ demo, now, pick, fresh, knows }: { demo: boolean; /** Das offene Gespräch. */ now: string; pick: () => void; fresh: () => void; knows: () => void }) {
+  const list = useChatLog().filter((c) => !!c.demo === demo);
+  return <>
+    <h2 className="px-4 pt-6 pb-2 text-sm font-medium text-soft">Chats</h2>
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3">
+      {list.length ? <><ul>{list.map((c) => <li key={c.id}><button type="button" aria-current={c.id === now || undefined} className={`block min-h-14 w-full rounded-2xl px-2 py-2 text-left active:bg-raised ${c.id === now ? "bg-raised" : ""}`} onClick={() => { openSaved(c); pick(); }}><span className="block truncate font-medium">{titleOf(c)}</span><span className="block text-sm text-soft">{agoOf(c.at)}</span></button></li>)}</ul>
+        <div className="px-2 pt-2"><Confirm className={`${quiet} text-sm`} label="Alle löschen" question="Alle Chats löschen?" yes="Löschen" run={dropChats} /></div></>
+        : <p className="px-2 text-soft">Noch keine. Hier stehen später deine Gespräche mit dem Coach.</p>}
+    </div>
+    <div className="flex items-center justify-between gap-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      {demo ? <span /> : <button type="button" className="chat-glass grid size-11 shrink-0 place-items-center rounded-full" aria-label="Was der Coach über dich weiß" onClick={knows}><Brain className="size-5" aria-hidden /></button>}
+      <button type="button" className="chat-glass flex h-11 items-center gap-2 rounded-full px-4 font-medium" aria-label="Neuer Chat" onClick={fresh}><SquarePen className="size-5" aria-hidden />Chat</button>
+    </div>
+  </>;
+}
+
 /** Der Coach zu der Seite, die gerade offen ist. Er wartet auf eine Frage, die erste Anregung ist immer seine Meinung zu dieser Seite. */
 export function CoachSheet({ path, day, days, data, profile, today, demo, go, close }: { path: string; day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: DayKey; demo: boolean; go: (to: string) => void; close: () => void }) {
-  const { busy, turns, about } = useCoach(), on = loadCoachKey() !== "", list = useRef<HTMLDivElement>(null), follow = useRef(true), focus = useMemo(() => focusOf(path, day, days, data, profile, today), [path, day, days, data, profile, today]);
+  const { busy, turns, about, id: open } = useCoach(), on = loadCoachKey() !== "", list = useRef<HTMLDivElement>(null), follow = useRef(true), focus = useMemo(() => focusOf(path, day, days, data, profile, today), [path, day, days, data, profile, today]);
   const opinion = opinionOf(path, focus.title, day.key, today), page = path.split("/").at(-1);
   // Zwei allgemeine dazu. Auf der Erholungsseite stünde die erste sonst fast doppelt da.
   const ideas = useMemo(() => [opinion, ...briefing(days, data, profile, today).questions.filter((q) => page !== "erholung" || !q.includes("Erholung")).slice(0, 2)], [opinion, page, days, data, profile, today]);
@@ -93,12 +111,14 @@ export function CoachSheet({ path, day, days, data, profile, today, demo, go, cl
     o.observe(e);
     return () => o.disconnect();
   }, [turns.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [past, setPast] = useState(false), fresh = () => { setOpened(null); newChat(); };
   const round = "chat-glass grid size-11 shrink-0 place-items-center rounded-full";
   return (
     <Drawer title="Coach" close={close} tall
-      top={<>{!demo && on && <button type="button" className={round} aria-label="Was der Coach über dich weiß" onClick={() => { close(); go("coach/wissen"); }}><Brain className="size-5" aria-hidden /></button>}
+      side={on ? { open: past, close: () => setPast(false), label: "Chats", content: <Chats demo={demo} now={open} pick={() => { setOpened(null); setPast(false); }} fresh={() => { fresh(); setPast(false); }} knows={() => { close(); go("coach/wissen"); }} /> } : undefined}
+      top={<>{on && <button type="button" data-opens-side className={round} aria-label="Frühere Chats" aria-expanded={past} onClick={() => { (document.activeElement as HTMLElement | null)?.blur(); setPast(true); }}><span className="grid gap-1.5" aria-hidden><span className="block h-0.5 w-5 rounded-full bg-ink" /><span className="block h-0.5 w-3.5 rounded-full bg-ink" /></span></button>}
         <p className="chat-glass flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-full px-4 font-medium"><Sparkles className="size-5 shrink-0" aria-hidden /><span className="truncate">{focus.title}</span></p>
-        {on && turns.length > 0 && !busy && <button type="button" className={round} aria-label="Neu beginnen" onClick={() => { setOpened(null); newChat(); }}><SquarePen className="size-5" aria-hidden /></button>}</>}
+        {on && turns.length > 0 && !busy && <button type="button" className={round} aria-label="Neu beginnen" onClick={fresh}><SquarePen className="size-5" aria-hidden /></button>}</>}
       foot={on && <div className="relative space-y-2">
         {below && turns.length > 0 && !shown && <button type="button" className={`${round} absolute! -top-13 left-1/2 -translate-x-1/2`} aria-label="Zum Ende" onClick={() => { free(); end.current?.scrollIntoView({ block: "end", behavior: calm() ? "auto" : "smooth" }); }}><ArrowDown className="size-5" aria-hidden /></button>}
         {shown && <ul className="max-h-[max(3.5rem,calc(var(--seen,100dvh)-13rem))] space-y-2 overflow-y-auto" aria-label="Vorschläge">{ideas.map((q, i) => <li key={q}><button type="button" className="chat-glass flex min-h-12 w-full items-center gap-3 rounded-[1.375rem] px-4 py-2.5 text-left active:opacity-80" onClick={() => send(q)}>{!i && <Sparkles className="size-5 shrink-0" aria-hidden />}<span className={`min-w-0 flex-1 ${i ? "" : "font-medium"}`}>{q}</span></button></li>)}</ul>}

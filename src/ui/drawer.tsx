@@ -4,7 +4,7 @@ import { calm } from "../lib/nav";
 import { far } from "./gestures";
 
 /** Ein Fenster von unten. Es schließt über das Kreuz, einen Tipp daneben oder Herunterziehen. */
-export function Drawer({ title, close, top, foot, tall = false, children }: { title: string; close: () => void; /** Bleibt beim Scrollen oben stehen. */ top?: ReactNode; /** Bleibt unten stehen. */ foot?: ReactNode; /** Reicht immer bis kurz unter den oberen Rand und weicht der Tastatur aus. `top` und `foot` schweben darin über dem Inhalt. */ tall?: boolean; children: ReactNode }) {
+export function Drawer({ title, close, top, foot, tall = false, side, children }: { title: string; close: () => void; /** Bleibt beim Scrollen oben stehen. */ top?: ReactNode; /** Bleibt unten stehen. */ foot?: ReactNode; /** Reicht immer bis kurz unter den oberen Rand und weicht der Tastatur aus. `top` und `foot` schweben darin über dem Inhalt. */ tall?: boolean; /** Leiste, die von links über das Fenster fährt. Nur mit `tall`. */ side?: { open: boolean; close: () => void; label: string; content: ReactNode }; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null), scroller = useRef<HTMLDivElement>(null), heading = useRef<HTMLHeadingElement>(null), closing = useRef(false), done = useRef(close);
   useEffect(() => { done.current = close; });
   const leave = async (from = 0) => {
@@ -21,7 +21,7 @@ export function Drawer({ title, close, top, foot, tall = false, children }: { ti
     // Sonst bekäme das Kreuz den Fokus und trüge einen Rahmen.
     heading.current!.focus();
     let start: { y: number; x: number; t: number } | null = null, moved = 0, dragging = false;
-    const down = (e: TouchEvent) => { start = e.touches.length === 1 && (!list.contains(e.target as Node) || list.scrollTop <= 0) ? { y: e.touches[0].clientY, x: e.touches[0].clientX, t: e.timeStamp } : null; moved = 0; dragging = false; };
+    const down = (e: TouchEvent) => { start = e.touches.length === 1 && !(e.target as Element).closest?.("[data-side]") && (!list.contains(e.target as Node) || list.scrollTop <= 0) ? { y: e.touches[0].clientY, x: e.touches[0].clientX, t: e.timeStamp } : null; moved = 0; dragging = false; };
     const move = (e: TouchEvent) => {
       if (!start || closing.current) return;
       const dy = e.touches[0].clientY - start.y, dx = e.touches[0].clientX - start.x;
@@ -52,10 +52,11 @@ export function Drawer({ title, close, top, foot, tall = false, children }: { ti
     return () => { size.disconnect(); v.removeEventListener("resize", fit); v.removeEventListener("scroll", fit); };
   }, [tall]);
   const inside = tall ? <>
-    <div ref={scroller} data-scroller className="tall-list min-h-0 flex-1 overflow-y-auto overscroll-contain px-4"><h1 ref={heading} tabIndex={-1} className="sr-only">{title}</h1>{children}</div>
-    <div className="absolute inset-x-0 top-0 px-4 pt-2.5"><span className="mx-auto block h-1.5 w-10 rounded-full bg-field" aria-hidden />
+    <div ref={scroller} data-scroller inert={side?.open} className="tall-list min-h-0 flex-1 overflow-y-auto overscroll-contain px-4"><h1 ref={heading} tabIndex={-1} className="sr-only">{title}</h1>{children}</div>
+    <div inert={side?.open} className="absolute inset-x-0 top-0 px-4 pt-2.5"><span className="mx-auto block h-1.5 w-10 rounded-full bg-field" aria-hidden />
       <div className="mt-3 flex items-center gap-2.5">{top}<button type="button" className="chat-glass grid size-11 shrink-0 place-items-center rounded-full" aria-label="Schließen" onClick={() => void leave()}><X className="size-6" aria-hidden /></button></div></div>
-    <div className="drawer-foot absolute inset-x-0 bottom-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">{foot}</div>
+    <div inert={side?.open} className="drawer-foot absolute inset-x-0 bottom-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">{foot}</div>
+    {side && <Side {...side} />}
   </> : <>
     <div className="shrink-0 px-4 pt-2.5">
       <span className="mx-auto block h-1.5 w-10 rounded-full bg-field" aria-hidden />
@@ -66,8 +67,26 @@ export function Drawer({ title, close, top, foot, tall = false, children }: { ti
     {foot && <div className="shrink-0 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">{foot}</div>}
   </>;
   return (
-    <dialog ref={ref} className={`drawer glass mx-auto mt-auto w-full max-w-lg flex-col rounded-t-3xl text-ink open:flex ${tall ? "tall" : "mb-0 max-h-[88dvh] bg-[#1d2529]"}`} aria-label={title} onCancel={(e) => { e.preventDefault(); void leave(); }} onClick={(e) => { if (e.target === e.currentTarget) void leave(); }}>
+    <dialog ref={ref} className={`drawer glass mx-auto mt-auto w-full max-w-lg flex-col rounded-t-3xl text-ink open:flex ${tall ? "tall" : "mb-0 max-h-[88dvh] bg-[#1d2529]"}`} aria-label={title} onCancel={(e) => { e.preventDefault(); if (side?.open) side.close(); else void leave(); }} onClick={(e) => { if (e.target === e.currentTarget) void leave(); }}>
       {inside}
     </dialog>
+  );
+}
+
+/** Schließt über einen Tipp daneben, Wischen nach links oder die Zurück-Taste. */
+function Side({ open, close, label, content }: { open: boolean; close: () => void; label: string; content: ReactNode }) {
+  const from = useRef<{ x: number; y: number } | null>(null), box = useRef<HTMLDivElement>(null), was = useRef(false);
+  useEffect(() => {
+    if (open) box.current!.focus({ preventScroll: true });
+    // Zurück zu dem Knopf, der die Leiste geöffnet hat.
+    else if (was.current) box.current!.closest("dialog")?.querySelector<HTMLElement>("[data-opens-side]")?.focus({ preventScroll: true });
+    was.current = open;
+  }, [open]);
+  return (
+    <div data-side inert={!open} className="absolute inset-0 overflow-hidden rounded-t-3xl" onTouchStart={(e) => { from.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
+      onTouchEnd={(e) => { const a = from.current, t = e.changedTouches[0]; from.current = null; if (a && a.x - t.clientX > 50 && Math.abs(a.y - t.clientY) < a.x - t.clientX) close(); }}>
+      <div className={`absolute inset-0 bg-black/50 transition-opacity duration-250 motion-reduce:transition-none ${open ? "" : "opacity-0"}`} onClick={close} aria-hidden />
+      <div ref={box} tabIndex={-1} role="group" aria-label={label} className={`side absolute inset-y-0 left-0 flex w-[68%] max-w-72 flex-col outline-none transition-transform duration-250 ease-out motion-reduce:transition-none ${open ? "" : "-translate-x-full"}`}>{content}</div>
+    </div>
   );
 }

@@ -8,6 +8,7 @@ import { dateShort, clock, hours, num } from "./format";
 import { behavior, yesOf } from "./behaviors";
 import { effects, influences } from "./habits";
 import { maxHr, sleepPlan, zoneBounds, type Day } from "./metrics";
+import { clearLog, keepInLog, type Saved } from "./chatlog";
 import { forget, knowledgeEdits, learn } from "./knowledge";
 import { dayKey, shiftDay, type Data, type DayKey, type Profile } from "./model";
 import { nameOf } from "./sports";
@@ -127,18 +128,39 @@ const ASKS = "brauchst|möchtest|magst|willst|bist|fühlst|planst|trainierst|sch
 const swapped = (q: string) => new RegExp(`(^|\\s)(dich|dir|dein|deine[mnrs]?)(?![\\p{L}])|^(${ASKS}) (du|es)(?!\\p{L})|^(was|wie|wann|wo|warum|womit|wozu|welche[mnrs]?|wie viel|wie lange|wie oft)( \\S+)? (${ASKS}|hast) du(?!\\p{L})|^hast du (?!(ein|eine|einen|noch|mehr|andere|weitere|konkrete)?\\s?(ein|eine|einen)?\\s?(tipp|idee|vorschl|plan|beispiel|übung))`, "iu").test(q);
 
 export type Turn = { who: "du" | "coach"; text: string; /** Gefragt war seine Meinung zur offenen Seite. */ opinion?: boolean; /** Wann die Antwort fertig war. */ at?: number; /** Sekunden bis zum ersten Wort. */ thought?: number; /** Was er dafür nachgesehen hat, in Worten. */ looked?: string[]; /** Was er sich dabei gemerkt hat. */ learned?: string[]; /** Was sich als Nächstes antippen lässt. */ next?: string[]; note?: string; /** Es kam keine vollständige Antwort, die Frage lässt sich wiederholen. */ failed?: boolean };
-type Chat = { turns: Turn[]; busy: boolean; /** Kennung der Seite, um die es geht. */ about: string | null };
-let chat: Chat = { turns: [], busy: false, about: null }, history: Message[] = [], prompt = "", stop: (() => void) | null = null, round = 0, edits = 0, /** Wann die Messwerte im Gespräch zuletzt frisch waren. */ built = 0;
+type Chat = { turns: Turn[]; busy: boolean; /** Kennung der Seite, um die es geht. */ about: string | null; /** Kennung im Verlauf, leer vor der ersten Antwort. */ id: string };
+let chat: Chat = { turns: [], busy: false, about: null, id: "" }, history: Message[] = [], prompt = "", stop: (() => void) | null = null, round = 0, edits = 0, /** Wann die Messwerte im Gespräch zuletzt frisch waren. */ built = 0;
 const listeners = new Set<() => void>();
 const set = (next: Partial<Chat>) => { chat = { ...chat, ...next }; listeners.forEach((f) => f()); };
 export const chatNow = () => chat;
 export const useCoach = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, () => chat);
 export const stopCoach = () => stop?.();
 /** Beginnt das offene Gespräch von vorn. */
-export function newChat() { round++; stop?.(); history = []; prompt = ""; set({ turns: [], busy: false }); }
+export function newChat() { record(); round++; stop?.(); history = []; prompt = ""; set({ turns: [], busy: false, id: "" }); }
+/** Das offene Gespräch, eine noch laufende Antwort gilt als abgebrochen. */
+const settled = () => (chat.busy ? [...chat.turns.slice(0, -1), { ...chat.turns.at(-1)!, note: "Abgebrochen.", failed: true }] : chat.turns);
+/** Schreibt das offene Gespräch in den Verlauf. */
+function record() {
+  if (chat.about === null || !chat.turns.length) return;
+  const turns = settled(), at = turns.at(-1)!.at ?? Date.now() / 1000, demo = chat.about.startsWith("beispiel ");
+  if (!chat.id) chat = { ...chat, id: crypto.randomUUID() };
+  keepInLog({ id: chat.id, at, turns, ...(demo && { demo: true as const }) });
+}
+/** Holt ein früheres Gespräch hervor. Es geht mit den heutigen Messwerten weiter. */
+export function openSaved(c: Saved) {
+  if (c.id === chat.id) return;
+  if (chat.busy) record();
+  round++; stop?.();
+  for (const [k, v] of kept) if (v.id === c.id) kept.delete(k);
+  history = c.turns.flatMap((t, i): Message[] => { const a = c.turns[i + 1]; return t.who === "du" && a?.who === "coach" && !a.failed ? [{ role: "user", content: t.text }, { role: "assistant", content: a.text }] : []; });
+  prompt = "";
+  set({ turns: c.turns, busy: false, id: c.id });
+}
+/** Löscht den ganzen Verlauf samt offenem Gespräch. */
+export function dropChats() { round++; stop?.(); history = []; prompt = ""; kept.clear(); set({ turns: [], busy: false, id: "" }); clearLog(); }
 
-/** Jede Seite hat ihr eigenes Gespräch. Es liegt nur im Arbeitsspeicher und ist nach dem Neuladen weg. */
-type Kept = { turns: Turn[]; history: Message[]; prompt: string; built: number };
+/** Jede Seite hat ihr eigenes Gespräch. Nach dem Neuladen beginnt sie leer, das alte steht dann im Verlauf. */
+type Kept = { turns: Turn[]; history: Message[]; prompt: string; built: number; id: string };
 const kept = new Map<string, Kept>(), drafts = new Map<string, string>(), MOST = 20;
 export const draftOf = (about: string | null) => drafts.get(about ?? "") ?? "";
 export const keepDraft = (about: string | null, text: string) => { if (text) drafts.set(about ?? "", text); else drafts.delete(about ?? ""); };
@@ -146,14 +168,15 @@ export const keepDraft = (about: string | null, text: string) => { if (text) dra
 export function switchChat(about: string) {
   if (chat.about === about) return;
   if (chat.about !== null && chat.turns.length) {
-    const last = chat.turns.at(-1)!, turns = chat.busy ? [...chat.turns.slice(0, -1), { ...last, note: "Abgebrochen.", failed: true }] : chat.turns;
-    kept.delete(chat.about); kept.set(chat.about, { turns, history, prompt, built });
+    if (chat.busy) record();
+    const turns = settled();
+    kept.delete(chat.about); kept.set(chat.about, { turns, history, prompt, built, id: chat.id });
     if (kept.size > MOST) kept.delete(kept.keys().next().value!);
   }
   round++; stop?.();
   const old = kept.get(about);
   history = old?.history ?? []; prompt = old?.prompt ?? ""; built = old?.built ?? 0;
-  set({ turns: old?.turns ?? [], busy: false, about });
+  set({ turns: old?.turns ?? [], busy: false, about, id: old?.id ?? "" });
 }
 /** Beim Ausschalten und beim Wechsel zwischen Beispielen und eigenen Werten. */
 export function forgetChats() { newChat(); kept.clear(); drafts.clear(); set({ about: null }); }
@@ -238,7 +261,7 @@ export async function ask(question: string, source: Source, /** Die Frage nach s
   const id = ++round, before = chat.turns, control = new AbortController(), { signal } = control;
   const begun = Date.now(), views: string[] = [];
   let text = "", learned: string[] = [], thought: number | undefined;
-  const show = (busy: boolean, note?: string, failed = false) => { if (id === round) { const { text: said, next } = splitAnswer(text); set({ turns: [...before, { who: "du", text: question, ...(opinion && { opinion }) }, { who: "coach", text: said, next, note, failed, ...(learned.length && { learned }), ...(views.length && { looked: views }), ...(thought !== undefined && { thought }), ...(!busy && { at: Date.now() / 1000 }) }], busy }); } };
+  const show = (busy: boolean, note?: string, failed = false) => { if (id === round) { const { text: said, next } = splitAnswer(text); set({ turns: [...before, { who: "du", text: question, ...(opinion && { opinion }) }, { who: "coach", text: said, next, note, failed, ...(learned.length && { learned }), ...(views.length && { looked: views }), ...(thought !== undefined && { thought }), ...(!busy && { at: Date.now() / 1000 }) }], busy }); if (!busy) { record(); set({}); } } };
   show(true);
   stop = () => control.abort();
   try {
