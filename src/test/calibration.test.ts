@@ -102,7 +102,10 @@ describe("Ziel, Bedarf und Bettzeit", () => {
     expect(at(80, 40)[1]).toBeLessThan(at(80, 130)[1]);
     for (const load of [0, 40, 130, 300, 600]) { const [hi, mid, low] = [80, 50, 20].map((s) => at(s, load)); expect(hi[1]).toBeLessThanOrEqual(18); expect(hi[1]).toBeGreaterThanOrEqual(mid[1]); expect(mid[1]).toBeGreaterThanOrEqual(low[1]); for (const [a, b] of [hi, mid, low]) expect(b - a).toBeGreaterThanOrEqual(3); }
     expect(at(80, 130, true)).toEqual(at(50, 130));
-    expect(strainTarget(80, "2026-06-01", new Map())).toEqual([14, 18]);
+    expect(strainTarget(85, "2026-06-01", new Map())).toEqual([14, 18]);
+    // Auch innerhalb einer Farbe folgt das Ziel dem Wert, und nie sinkt es bei besserer Erholung.
+    for (const load of [40, 80, 130, 300]) { const all = Array.from({ length: 101 }, (_, i) => at(i, load)); all.slice(1).forEach(([a, b], i) => { expect(a).toBeGreaterThanOrEqual(all[i][0]); expect(b).toBeGreaterThanOrEqual(all[i][1]); }); }
+    expect(at(66, 130)).not.toEqual(at(36, 130));
   });
   it("rechnet den Schlafbedarf erst ab 30 Nächten selbst aus", () => {
     const nights = Array.from({ length: 40 }, (_, i) => night(i, { asleep: i % 4 ? 430 : 500 })), p = { sleepGoal: 480 };

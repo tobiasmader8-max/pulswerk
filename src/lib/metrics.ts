@@ -565,6 +565,8 @@ const BANDS: Record<Band, readonly [number, number]> = { gut: [14, 18], mittel: 
 const PULL: Record<Band, { times: readonly [number, number]; low: readonly [number, number]; high: readonly [number, number] }> = {
   gut: { times: [1.1, 1.9], low: [7, 14], high: [10, 18] }, mittel: { times: [0.6, 1.1], low: [4, 10], high: [7, 14] }, niedrig: { times: [0.2, 0.6], low: [0, 4], high: [4, 10] },
 };
+/** Bei dieser Erholung gelten die Werte eines Bereichs genau. */
+const MIDDLE: Record<Band, number> = { niedrig: 15, mittel: 50, gut: 85 };
 /** So viele der letzten 28 Tage braucht es, bevor das Ziel den eigenen Wochen folgt. */
 export const TARGET_DAYS = 14;
 /**
@@ -572,9 +574,11 @@ export const TARGET_DAYS = 14;
  * An einem guten Tag darf es mehr sein als sonst, an einem schlechten weniger. `resting` heißt, die letzte harte Einheit wirkt noch nach, dann gilt höchstens das mittlere Ziel.
  */
 export function strainTarget(score: number, key: DayKey, days: Map<DayKey, Day>, resting = false): readonly [number, number] {
-  const own = bandOf(score), band = resting && own === "gut" ? "mittel" : own, loads: number[] = [];
+  // Der genaue Wert zählt, nicht nur seine Farbe: Zwischen den Mitten der drei Bereiche geht das Ziel gleitend über.
+  const at = clamp(resting ? Math.min(score, MIDDLE.mittel) : score, MIDDLE.niedrig, MIDDLE.gut), [from, to]: [Band, Band] = at < MIDDLE.mittel ? ["niedrig", "mittel"] : ["mittel", "gut"], share = (at - MIDDLE[from]) / (MIDDLE[to] - MIDDLE[from]);
+  const between = (pick: (b: Band) => readonly [number, number]) => [0, 1].map((i) => pick(from)[i] + share * (pick(to)[i] - pick(from)[i])) as [number, number], loads: number[] = [];
   for (let i = 1; i <= 28; i++) { const d = days.get(shiftDay(key, -i)); if (d && d.strain !== null && (d.seen >= 480 || d.workouts.length)) loads.push(d.load); }
-  if (loads.length < TARGET_DAYS) return BANDS[band];
-  const usual = mean(loads)!, { times, low, high } = PULL[band], lo = Math.round(clamp(strainOf(usual * times[0]), ...low));
-  return [lo, Math.max(lo + 3, Math.round(clamp(strainOf(usual * times[1]), ...high)))];
+  if (loads.length < TARGET_DAYS) { const [lo, hi] = between((b) => BANDS[b]); return [Math.round(lo), Math.round(hi)]; }
+  const usual = mean(loads)!, times = between((b) => PULL[b].times), lo = Math.round(clamp(strainOf(usual * times[0]), ...between((b) => PULL[b].low)));
+  return [lo, Math.max(lo + 3, Math.round(clamp(strainOf(usual * times[1]), ...between((b) => PULL[b].high))))];
 }
