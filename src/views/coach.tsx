@@ -35,7 +35,7 @@ export function CoachView({ days, data, profile, today, demo, back, go, setup }:
       <div className="mt-4 flex min-h-11 items-center justify-between gap-3"><h1 className="text-3xl font-medium">Coach</h1>{chatting && <button type="button" className={quiet} onClick={newChat}>Neues Gespräch</button>}</div>
       {chatting ? (
         <>
-          <Turns source={source} send={send} renew={on} />
+          <div className="mt-5"><Turns source={source} send={send} renew={on} /></div>
           {composer}
         </>
       ) : (

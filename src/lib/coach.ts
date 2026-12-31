@@ -4,7 +4,7 @@ import { weightTrend } from "./weight";
 import { useSyncExternalStore } from "react";
 import { weekAge } from "./age";
 import { fallText } from "./cooldown";
-import { clock, hours, num } from "./format";
+import { dateShort, clock, hours, num } from "./format";
 import { behavior, yesOf } from "./behaviors";
 import { effects, influences } from "./habits";
 import { maxHr, sleepPlan, zoneBounds, type Day } from "./metrics";
@@ -126,7 +126,7 @@ Schreib als allerletzte Zeile immer "Weiter:" und dahinter drei kurze Nachrichte
 const ASKS = "brauchst|möchtest|magst|willst|bist|fühlst|planst|trainierst|schläfst|gehst|trinkst|isst|nimmst|warst|hattest|machst|spürst|interessiert";
 const swapped = (q: string) => new RegExp(`(^|\\s)(dich|dir|dein|deine[mnrs]?)(?![\\p{L}])|^(${ASKS}) (du|es)(?!\\p{L})|^(was|wie|wann|wo|warum|womit|wozu|welche[mnrs]?|wie viel|wie lange|wie oft)( \\S+)? (${ASKS}|hast) du(?!\\p{L})|^hast du (?!(ein|eine|einen|noch|mehr|andere|weitere|konkrete)?\\s?(ein|eine|einen)?\\s?(tipp|idee|vorschl|plan|beispiel|übung))`, "iu").test(q);
 
-export type Turn = { who: "du" | "coach"; text: string; /** Gefragt war seine Meinung zur offenen Seite. */ opinion?: boolean; /** Was er sich dabei gemerkt hat. */ learned?: string[]; /** Was sich als Nächstes antippen lässt. */ next?: string[]; note?: string; /** Es kam keine vollständige Antwort, die Frage lässt sich wiederholen. */ failed?: boolean };
+export type Turn = { who: "du" | "coach"; text: string; /** Gefragt war seine Meinung zur offenen Seite. */ opinion?: boolean; /** Wann die Antwort fertig war. */ at?: number; /** Sekunden bis zum ersten Wort. */ thought?: number; /** Was er dafür nachgesehen hat, in Worten. */ looked?: string[]; /** Was er sich dabei gemerkt hat. */ learned?: string[]; /** Was sich als Nächstes antippen lässt. */ next?: string[]; note?: string; /** Es kam keine vollständige Antwort, die Frage lässt sich wiederholen. */ failed?: boolean };
 type Chat = { turns: Turn[]; busy: boolean; /** Kennung der Seite, um die es geht. */ about: string | null };
 let chat: Chat = { turns: [], busy: false, about: null }, history: Message[] = [], prompt = "", stop: (() => void) | null = null, round = 0, edits = 0, /** Wann die Messwerte im Gespräch zuletzt frisch waren. */ built = 0;
 const listeners = new Set<() => void>();
@@ -228,11 +228,17 @@ const OPINION = `Es geht um die Seite, die gerade offen ist. Sag deine ehrliche 
 
 /** Der feste Teil gilt eine Viertelstunde, damit Antworten kurz nacheinander auf demselben Stand beruhen und spätere die Uhrzeit und neue Werte kennen. */
 const FRESH = 900_000;
+const LOOK_NAMES: Record<string, string> = { tage: "Tageswerte", tag: "Ein Tag im Einzelnen", aktivitaeten: "Aktivitäten", tagebuch: "Tagebuch", gewicht: "Gewicht", bestwerte: "Bestwerte" };
+function lookName(args: unknown) {
+  const a = (args ?? {}) as Record<string, unknown>, day = (x: unknown) => (typeof x === "string" && /^\d{4}-\d\d-\d\d$/.test(x) ? dateShort(x) : null), from = day(a.von), to = day(a.bis);
+  return `${LOOK_NAMES[String(a.was)] ?? "Tageswerte"}${from && to && from !== to ? `, ${from} bis ${to}` : from ?? to ? `, ${from && !to && a.was !== "tag" ? "ab " : ""}${from ?? to}` : ""}`;
+}
 export async function ask(question: string, source: Source, /** Die Frage nach seiner Meinung zur offenen Seite bekommt eine gegliederte Antwort. */ opinion = false) {
   if (chat.busy) return;
   const id = ++round, before = chat.turns, control = new AbortController(), { signal } = control;
-  let text = "", learned: string[] = [];
-  const show = (busy: boolean, note?: string, failed = false) => { if (id === round) { const { text: said, next } = splitAnswer(text); set({ turns: [...before, { who: "du", text: question, ...(opinion && { opinion }) }, { who: "coach", text: said, next, note, failed, ...(learned.length && { learned }) }], busy }); } };
+  const begun = Date.now(), views: string[] = [];
+  let text = "", learned: string[] = [], thought: number | undefined;
+  const show = (busy: boolean, note?: string, failed = false) => { if (id === round) { const { text: said, next } = splitAnswer(text); set({ turns: [...before, { who: "du", text: question, ...(opinion && { opinion }) }, { who: "coach", text: said, next, note, failed, ...(learned.length && { learned }), ...(views.length && { looked: views }), ...(thought !== undefined && { thought }), ...(!busy && { at: Date.now() / 1000 }) }], busy }); } };
   show(true);
   stop = () => control.abort();
   try {
@@ -269,7 +275,7 @@ export async function ask(question: string, source: Source, /** Die Frage nach s
         for await (const p of pieces((await send(true)).body!)) {
           if (p.end) end = p.end;
           for (const c of p.calls ?? []) { const x = (calls[c.index] ??= { id: "", type: "function", function: { name: "", arguments: "" } }); if (c.id) x.id = c.id; x.function.name += c.function?.name ?? ""; x.function.arguments += c.function?.arguments ?? ""; }
-          if (p.text) { text += p.text; show(true); }
+          if (p.text) { thought ??= Math.max(1, Math.round((Date.now() - begun) / 1000)); text += p.text; show(true); }
         }
       } catch (e) {
         // Manchmal misslingt dem Modell die Abfrage selbst. Dann antwortet es mit dem, was es schon weiß.
@@ -283,7 +289,7 @@ export async function ask(question: string, source: Source, /** Die Frage nach s
       if (looks >= LOOKS) { if (!able) break; able = false; continue; }
       looks++;
       show(true, "Sieht in deinen Daten nach …");
-      const found = wanted.map((c): Message => { let result; try { result = look(JSON.parse(c.function.arguments || "{}")); } catch { result = "Diese Abfrage war nicht lesbar."; } return { role: "tool", tool_call_id: c.id, content: result.slice(0, Math.floor(room / wanted.length)) }; });
+      const found = wanted.map((c): Message => { let result; try { const args: unknown = JSON.parse(c.function.arguments || "{}"); result = look(args); views.push(lookName(args)); } catch { result = "Diese Abfrage war nicht lesbar."; } return { role: "tool", tool_call_id: c.id, content: result.slice(0, Math.floor(room / wanted.length)) }; });
       looked = [...looked, { role: "assistant", content: "", tool_calls: wanted }, ...found];
     }
     if (id !== round) return;
