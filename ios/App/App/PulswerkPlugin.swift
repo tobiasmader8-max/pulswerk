@@ -49,6 +49,15 @@ public class PulswerkPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = false }
         NotificationCenter.default.addObserver(self, selector: #selector(hidden), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(shown), name: UIApplication.willEnterForegroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboard), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+    }
+
+    /// Meldet die Tastatur, bevor sie losfährt. Die Webseite erfährt es sonst erst unterwegs und ruckelt hinterher.
+    @objc private func keyboard(_ note: Notification) {
+        guard let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue, let view = bridge?.viewController?.view else { return }
+        let top = view.convert(frame, from: nil).minY
+        let seconds = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue ?? 0.25
+        notifyListeners("keyboard", data: ["height": Double(max(0, view.bounds.height - top)), "seconds": seconds])
     }
 
     // MARK: GPS

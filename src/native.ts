@@ -24,6 +24,7 @@ interface Plugin {
   pasteFile(): Promise<{ data?: string }>;
   awake(options: { on: boolean }): Promise<void>;
   addListener(name: "gps" | "refresh" | "file", fn: () => void): Promise<PluginListenerHandle>;
+  addListener(name: "keyboard", fn: (e: { height: number; seconds: number }) => void): Promise<PluginListenerHandle>;
   addListener(name: "bar", fn: (e: { index: number }) => void): Promise<PluginListenerHandle>;
 }
 const plugin = registerPlugin<Plugin>("Pulswerk");
@@ -74,6 +75,12 @@ export const showBar = (o: Parameters<Plugin["bar"]>[0]) => plugin.bar(o).then((
 /** `index` -1 ist der runde Knopf daneben. */
 export async function onBarTap(tap: (index: number) => void): Promise<() => void> {
   const l = await plugin.addListener("bar", (e) => tap(e.index));
+  return () => void l.remove();
+}
+
+/** Kommt, bevor die Tastatur losfährt. Höhe 0 heißt, sie geht zu. */
+export async function onKeyboard(fn: (e: { height: number; seconds: number }) => void): Promise<() => void> {
+  const l = await plugin.addListener("keyboard", fn);
   return () => void l.remove();
 }
 

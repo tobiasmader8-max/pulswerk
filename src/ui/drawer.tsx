@@ -1,7 +1,12 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { calm } from "../lib/nav";
+import { IN_APP } from "../platform";
 import { far } from "./gestures";
+
+/** So hoch war die Tastatur zuletzt. */
+const PLACE = "pulswerk.tastatur";
+const lastHigh = () => { try { const n = Number(localStorage.getItem(PLACE)); return n > 120 && n < 600 ? n : 0; } catch { return 0; } };
 
 /** Ein Fenster von unten. Es schließt über das Kreuz, einen Tipp daneben oder Herunterziehen. */
 export function Drawer({ title, close, top, foot, tall = false, side, children }: { title: string; close: () => void; /** Bleibt beim Scrollen oben stehen. */ top?: ReactNode; /** Bleibt unten stehen. */ foot?: ReactNode; /** Reicht immer bis kurz unter den oberen Rand und weicht der Tastatur aus. `top` und `foot` schweben darin über dem Inhalt. */ tall?: boolean; /** Leiste, die von links über das Fenster fährt. Nur mit `tall`. */ side?: { open: boolean; close: () => void; label: string; content: ReactNode }; children: ReactNode }) {
@@ -44,19 +49,33 @@ export function Drawer({ title, close, top, foot, tall = false, side, children }
   useEffect(() => {
     const v = window.visualViewport, d = ref.current!, list = scroller.current!, foot = d.querySelector<HTMLElement>(".drawer-foot");
     if (!tall) return;
+    // Die App kündigt die Tastatur an. Ein Browser meldet sie erst unterwegs, dort gilt bis dahin die Höhe vom letzten Mal.
+    let told: number | null = null, guess: number | null = null, wait = 0, gone = false, end = () => {};
     const fit = () => {
       if (v && v.scale > 1.01) return;
-      const high = document.documentElement.clientHeight, seen = v?.height ?? high, lift = Math.max(0, Math.round(high - seen)), atEnd = list.scrollTop > 0 && list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+      const high = document.documentElement.clientHeight, seen = v?.height ?? high, real = Math.max(0, Math.round(high - seen)), lift = told ?? guess ?? real, atEnd = list.scrollTop > 0 && list.scrollHeight - list.scrollTop - list.clientHeight < 40;
       // Verschiebt iOS die ganze Seite, damit das Feld zu sehen ist, geht das Fenster genau so weit zurück.
-      d.style.setProperty("--pan", `${Math.round(v?.offsetTop ?? 0)}px`); d.style.setProperty("--seen", `${seen}px`); d.style.setProperty("--lift", `${lift}px`); d.toggleAttribute("data-typing", lift > 120);
+      d.style.setProperty("--pan", `${Math.round(v?.offsetTop ?? 0)}px`); d.style.setProperty("--seen", `${high - lift}px`); d.style.setProperty("--lift", `${lift}px`); d.toggleAttribute("data-typing", lift > 120);
       // Der Inhalt läuft hinter dem Eingabefeld durch und braucht darunter so viel Platz, wie es hoch ist.
       d.style.setProperty("--foot", `${(foot?.offsetHeight ?? 0) + lift}px`);
       if (atEnd) list.scrollTop = list.scrollHeight;
     };
+    const field = (e: Event) => (e.target as Element).matches?.("textarea"), settle = () => { guess = null; clearTimeout(wait); fit(); };
+    const expect = (h: number) => { if (IN_APP) return; guess = h; clearTimeout(wait); wait = window.setTimeout(settle, 700); fit(); };
+    const focus = (e: Event) => { const h = lastHigh(); if (field(e) && h && matchMedia("(pointer: coarse)").matches) expect(h); }, blur = (e: Event) => { if (field(e) && d.hasAttribute("data-typing")) expect(0); };
+    const resize = () => {
+      const h = Math.round(document.documentElement.clientHeight - (v?.height ?? 0));
+      // Zwischenstände auf dem Weg zur geschätzten Höhe würden zucken.
+      if (guess !== null && Math.abs(h - guess) > 2) return;
+      if (h > 120) try { localStorage.setItem(PLACE, String(h)); } catch { /* dann eben ohne Schätzung */ }
+      settle();
+    };
     const size = new ResizeObserver(fit);
+    if (IN_APP) void import("../native").then((n) => n.onKeyboard(({ height, seconds }) => { told = Math.round(height); d.style.setProperty("--ride", `${seconds || 0.25}s`); fit(); })).then((stop) => { if (gone) stop(); else end = stop; }).catch(() => {});
+    d.addEventListener("focusin", focus); d.addEventListener("focusout", blur);
     if (foot) size.observe(foot);
-    fit(); v?.addEventListener("resize", fit); v?.addEventListener("scroll", fit);
-    return () => { size.disconnect(); v?.removeEventListener("resize", fit); v?.removeEventListener("scroll", fit); };
+    fit(); v?.addEventListener("resize", resize); v?.addEventListener("scroll", fit);
+    return () => { gone = true; end(); clearTimeout(wait); d.removeEventListener("focusin", focus); d.removeEventListener("focusout", blur); size.disconnect(); v?.removeEventListener("resize", resize); v?.removeEventListener("scroll", fit); };
   }, [tall]);
   const inside = tall ? <>
     <div ref={scroller} data-scroller inert={side?.open} className="tall-list min-h-0 flex-1 overflow-y-auto overscroll-contain px-4"><h1 ref={heading} tabIndex={-1} className="sr-only">{title}</h1>{children}</div>

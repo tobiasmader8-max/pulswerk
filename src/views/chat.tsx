@@ -131,7 +131,7 @@ export function CoachSheet({ path, day, days, data, profile, today, demo, go, cl
         </Composer></div>}>
       {!on ? <><p className="text-[1.0625rem] leading-6 text-pretty">Der Coach ordnet dir ein, was du gerade siehst, und beantwortet Fragen dazu. Dafür braucht er eine KI, die du einmal einschaltest.</p><button type="button" className={`${primary} mt-5 w-full`} onClick={setup}>Coach einschalten</button></>
         : turns.length ? <div ref={list} onWheel={free} onTouchMove={free}><Turns source={source} send={send} renew={setup} always={opinion} /><div ref={end} className="h-px" /></div>
-        : <div className="chat-hello my-auto text-center"><p className="text-3xl font-medium text-balance">Was möchtest du wissen?</p><p className="mx-auto mt-3 max-w-72 text-sm text-soft">Antworten können falsch sein und ersetzen keine ärztliche Beratung.</p></div>}
+        : <div className="chat-hello text-center"><p className="text-3xl font-medium text-balance">Was möchtest du wissen?</p><p className="mx-auto mt-3 max-w-72 text-sm text-soft">Antworten können falsch sein und ersetzen keine ärztliche Beratung.</p></div>}
     </Drawer>
   );
 }
