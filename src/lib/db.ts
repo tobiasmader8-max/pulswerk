@@ -2,6 +2,7 @@ import { validFit, validRide } from "./ride";
 import { renamed } from "./sports";
 import type { Night } from "../strap/history";
 import { join, twin, unite } from "./twins";
+import { joinKnowledge, knowledge, readKnowledge, type Knowledge } from "./knowledge";
 import { dayKey, Minutes, type Chunk, type Data, type Journal, type Profile, type Sample, type StrapZones, type Weights, type Workout, type StrengthSet } from "./model";
 import { validWeights } from "./weight";
 import { validProfile } from "./profile";
@@ -239,12 +240,12 @@ export function saveWeight(day: string, kg: number | null): Promise<Weights> {
 export async function exportAll(profile?: Profile): Promise<string> {
   const [minutes, nights, samples, workouts, journal, weights] = await Promise.all([read<Chunk>("minutes"), read("nights"), read("samples"), read("workouts"), getMeta<Journal>(JOURNAL), getMeta<Weights>(WEIGHTS)]);
   const plain = minutes.map((c) => ({ day: c.day, hr: [...c.hr], steps: [...c.steps], seen: [...c.seen], temp: [...c.temp], stress: [...(c.stress ?? new Uint8Array(1440))] }));
-  return JSON.stringify({ app: "pulswerk", version: 1, created: Math.floor(Date.now() / 1000), profile, minutes: plain, nights, samples, workouts, journal: journal ?? {}, weights: weights ?? {} });
+  return JSON.stringify({ app: "pulswerk", version: 1, created: Math.floor(Date.now() / 1000), profile, minutes: plain, nights, samples, workouts, journal: journal ?? {}, weights: weights ?? {}, wissen: knowledge() });
 }
 
 const isTime = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v > 0;
 type PlainChunk = { day: number } & Record<"hr" | "steps" | "seen" | "temp", number[]> & { stress?: number[] };
-export type Backup = { created: number | null; profile: Profile | null; minutes: PlainChunk[]; nights: { day: string; night: Night }[]; samples: Sample[]; workouts: Workout[]; journal: Journal; weights: Weights };
+export type Backup = { created: number | null; profile: Profile | null; minutes: PlainChunk[]; nights: { day: string; night: Night }[]; samples: Sample[]; workouts: Workout[]; journal: Journal; weights: Weights; knowledge?: Knowledge };
 /** Sätze und Anstrengung trägt die App nicht mehr ein, ältere Sicherungen enthalten sie noch. */
 export const validSet = (s: unknown): s is StrengthSet => {
   const x = s as StrengthSet;
@@ -264,7 +265,7 @@ export function readBackup(text: string): Backup {
     && (b.journal === undefined || (b.journal !== null && typeof b.journal === "object" && Object.values(b.journal).every((v) => Array.isArray(v) && v.every((x) => typeof x === "string"))))
     && (b.weights === undefined || validWeights(b.weights));
   if (!ok) throw new Error("Die Sicherung ist beschädigt. Es wurde nichts übernommen.");
-  return { created: isTime(b.created) ? b.created : null, profile: validProfile(b.profile) ? b.profile : null, minutes: b.minutes, nights: b.nights, samples: b.samples, workouts: b.workouts, journal: b.journal ?? {}, weights: b.weights ?? {} };
+  return { created: isTime(b.created) ? b.created : null, profile: validProfile(b.profile) ? b.profile : null, minutes: b.minutes, nights: b.nights, samples: b.samples, workouts: b.workouts, journal: b.journal ?? {}, weights: b.weights ?? {}, ...(b.wissen && { knowledge: readKnowledge(b.wissen) }) };
 }
 
 /** Was eine Sicherung hinzufügen würde. */
@@ -275,6 +276,8 @@ export async function compareBackup(b: Backup) {
 
 /** Füllt Lücken aus der Sicherung. Was hier schon liegt, ist neuer oder von Hand geändert und bleibt. */
 export async function importBackup(b: Backup) {
+  // Was hier gelöscht wurde, bleibt es. Umgekehrt löscht eine alte Sicherung nichts.
+  if (b.knowledge) joinKnowledge({ facts: b.knowledge.facts });
   await writing;
   const [chunks, nights, samples, workouts, saved, kept] = await Promise.all([read<Chunk>("minutes"), read<{ day: string }>("nights"), read<Sample>("samples"), read<Workout>("workouts"), getMeta<Journal>(JOURNAL), getMeta<Weights>(WEIGHTS)]);
   const here = new Map(chunks.map((c) => [c.day, c])), days = new Set(nights.map((n) => n.day)), ids = new Set(workouts.map((w) => w.id)), known = new Set(samples.map((s) => `${s.kind} ${s.time}`));

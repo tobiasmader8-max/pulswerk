@@ -23,10 +23,10 @@ async function device() {
   const idb = new IDBFactory(), kept = new Map<string, string>(), local = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
   const active = () => { vi.stubGlobal("indexedDB", idb); vi.stubGlobal("localStorage", local); };
   active(); vi.resetModules();
-  const db = await import("../lib/db"), cloud = await import("../lib/cloud"), profile = await import("../lib/profile"), bridge = await import("../lib/bridge");
+  const db = await import("../lib/db"), cloud = await import("../lib/cloud"), profile = await import("../lib/profile"), bridge = await import("../lib/bridge"), mind = await import("../lib/knowledge");
   await db.loadData();
   const applied = vi.fn();
-  return { ...db, ...cloud, ...profile, ...bridge, kept, applied, on: active, sync: async () => { active(); await cloud.syncCloud(applied); }, join: async (p: string | null) => { active(); await cloud.joinCloud(p, applied); return cloud.loadCloud()!.code; } };
+  return { ...db, ...cloud, ...profile, ...bridge, ...mind, kept, applied, on: active, sync: async () => { active(); await cloud.syncCloud(applied); }, join: async (p: string | null) => { active(); await cloud.joinCloud(p, applied); return cloud.loadCloud()!.code; } };
 }
 const now = Math.floor(Date.now() / 60_000) * 60, workout = (o: Partial<Workout>): Workout => ({ id: "a", sport: "climb", start: now - 3600, end: now - 1800, pauses: [], hr: [[now - 3000, 120]], track: [], distance: null, ...o });
 const night = (end: number, score: number): Night => ({ time: end, start: end - 28800, end, stages: [], score, heartRate: 50, minutes: { tief: 60, leicht: 200, rem: 90, wach: 10 } });
@@ -35,6 +35,14 @@ const minutes = (...list: [number, number][]) => { const m = new Minutes(); for 
 beforeEach(() => { blobs.clear(); asked.length = 0; vi.stubGlobal("fetch", call); });
 
 describe("Abgleich zwischen Geräten", () => {
+  it("teilt, was der Coach weiß, auch das Vergessen", async () => {
+    const a = await device(), code = await a.join(null);
+    a.learn(["Klettert dienstags", "Mag Yoga"], "2026-12-01"); await a.sync();
+    const b = await device(); await b.join(code);
+    expect(b.knowledge().facts.map((f) => f.text).sort()).toEqual(["Klettert dienstags", "Mag Yoga"]);
+    b.forget([b.knowledge().facts.find((f) => f.text === "Mag Yoga")!.id]); b.learn(["Neu dabei"], "2026-12-02"); await b.sync(); await a.sync();
+    expect(a.knowledge().facts.map((f) => f.text).sort()).toEqual(["Klettert dienstags", "Neu dabei"]);
+  });
   it("bringt alles auf ein zweites Gerät und führt beide zusammen", async () => {
     const a = await device();
     await a.saveMinutes(minutes([now - 600, 61], [now - 40 * 86400, 70]), [1, now]);

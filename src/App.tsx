@@ -41,7 +41,7 @@ import { AgeView } from "./views/age";
 import { AgeTrend } from "./views/agetrend";
 import { FIRST, napOf } from "./lib/behaviors";
 import { fetchMeals, journalOf, loadMeals, tagsOf, type Meals } from "./lib/meals";
-import { CoachView } from "./views/coach";
+import { CoachView, KnowledgeView } from "./views/coach";
 import { OutlookView } from "./views/outlook";
 import { COMPOSER, CoachSheet } from "./views/chat";
 import { Health, PlanView, StressView } from "./views/health";
@@ -390,7 +390,8 @@ export function App() {
         {name === "plan" && !empty && current && <PlanView day={current.key} days={days} profile={profile} setProfile={changeProfile} />}
         {name === "schlafplaner" && !empty && <PlannerView journal={shown?.journal ?? {}} go={go} days={days} today={today} profile={profile} setProfile={changeProfile} />}
         {name === "ausblick" && !empty && shown && days.get(today) && <OutlookView key={String(demo)} day={days.get(today)!} days={days} data={shown} profile={profile} demo={demo} go={go} />}
-        {name === "coach" && !empty && shown && <CoachView key={String(demo)} days={days} data={shown} profile={profile} today={today} demo={demo} back={back("coach")} go={go} setup={id === "einrichten"} />}
+        {name === "coach" && id === "wissen" && <KnowledgeView />}
+        {name === "coach" && id !== "wissen" && !empty && shown && <CoachView key={String(demo)} days={days} data={shown} profile={profile} today={today} demo={demo} back={back("coach")} go={go} setup={id === "einrichten"} />}
         {name === "nachtragen" && <AddPast recent={recentSports(days, 1)} save={async (w) => { await store(w); setDay(dayKey(w.start)); replace(`training/${w.id}`); }} />}
         {name === "aktivitaeten" && <Activities stand={demo ? null : stand} waiting={ride && !home ? { ride, create: async () => { const w = workoutFromFit(ride); await store(w); setRide(null); feel("erfolg"); setDay(dayKey(w.start)); go(`training/${w.id}`); }, drop: () => setRide(null) } : null} days={days} go={go} recording={!!rec} today={today} filter={filter} setFilter={setFilter} />}
         {name === "training" && shown && (item ? <Detail key={id} small={[...days.values()].some((d) => d.small.includes(item))} menu={managing === path} closeMenu={() => setManaging(null)} minutes={shown.minutes} reading={<WorkoutReading item={item} days={days} data={shown} profile={profile} demo={demo} go={go} />} item={item} days={days} profile={profile} change={id.startsWith("demo-") ? undefined : store} remove={id.startsWith("demo-") ? undefined : async () => { await deleteWorkout(item.workout.id, item.workout.parts); back("aktivitaeten")(); await reload(); }} /> : <Missing title="Aktivität nicht gefunden" text="Diese Aktivität gibt es nicht mehr." to="aktivitaeten" label="Zu den Aktivitäten" back={back("aktivitaeten")} />)}

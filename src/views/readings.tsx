@@ -1,6 +1,7 @@
 import { ArrowRight, Check, ChartNoAxesColumn, ChevronRight, HeartPulse, Moon, Sparkles } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { BAD_KEY, describe, loadCoachKey } from "../lib/coach";
+import { knownText } from "../lib/knowledge";
 import { fallText } from "../lib/cooldown";
 import { fine, hours, num, span } from "../lib/format";
 import { bandOf, type Day } from "../lib/metrics";
@@ -68,7 +69,7 @@ function Card({ kind, id, of, title, parts, facts, auto, check, go }: { kind: Ki
   );
 }
 
-const factsOf = ({ days, data, profile, demo }: Source) => (demo ? "Achtung: Das sind erfundene Beispieldaten.\n" : "") + describe(days, data, profile, dayKey(Date.now() / 1000));
+const factsOf = ({ days, data, profile, demo }: Source) => (demo ? "Achtung: Das sind erfundene Beispieldaten.\n" : `${knownText()}\n\n`) + describe(days, data, profile, dayKey(Date.now() / 1000));
 
 /** Auf der Übersicht liegen die Einblicke hintereinander, der neueste vorn. */
 export function ReadingStack({ day, latest, ...rest }: Source & { day: Day; latest: Item | null; go: (to: string) => void }) {

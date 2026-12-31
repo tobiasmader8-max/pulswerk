@@ -9,19 +9,19 @@ describe("Gespräche je Seite", () => {
   beforeEach(() => { vi.stubGlobal("localStorage", { getItem: () => "gsk_test", setItem: () => {}, removeItem: () => {} }); vi.stubGlobal("fetch", vi.fn(async () => answer("Ruh dich aus."))); forgetChats(); });
   afterEach(() => vi.unstubAllGlobals());
   it("behält jedes Gespräch, wenn man auf einer anderen Seite fragt", async () => {
-    switchChat("schlaf"); await ask("Ich bin krank", () => "");
+    switchChat("schlaf"); await ask("Ich bin krank", { facts: () => "" });
     switchChat("erholung"); expect(texts()).toEqual([]);
     switchChat("schlaf"); expect(texts()).toEqual(["Ich bin krank", "Ruh dich aus."]);
   });
   it("hält den Entwurf fest und vergisst alles beim Ausschalten", async () => {
-    switchChat("schlaf"); await ask("Hallo", () => ""); keepDraft("schlaf", "Und morgen");
+    switchChat("schlaf"); await ask("Hallo", { facts: () => "" }); keepDraft("schlaf", "Und morgen");
     expect(draftOf("schlaf")).toBe("Und morgen");
     forgetChats(); switchChat("schlaf");
     expect(draftOf("schlaf")).toBe(""); expect(texts()).toEqual([]);
   });
   it("erkennt einen abgelehnten Schlüssel", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 401 })));
-    switchChat("schlaf"); await ask("Hallo", () => "");
+    switchChat("schlaf"); await ask("Hallo", { facts: () => "" });
     expect(chatNow().turns.at(-1)).toMatchObject({ note: BAD_KEY, failed: true });
   });
 });

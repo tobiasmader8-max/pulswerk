@@ -4,6 +4,7 @@ import { change, clearMarks, getMeta, inTurn, markAll, OPEN, partOf, read, setMe
 import type { Chunk, Journal, Sample, Weights, Workout } from "./model";
 import { loadApp, saveApp, type AppSettings } from "./notices";
 import { photoNow, putPhoto } from "./photo";
+import { joinKnowledge, knowledge } from "./knowledge";
 import { hasProfile, loadProfile, saveProfile, validProfile } from "./profile";
 import { CLOUD_PLACE } from "./places";
 
@@ -95,10 +96,10 @@ const trainings = async (part: string): Promise<Items> => Object.fromEntries((aw
 const VIEW = ["hidden", "board", "tiles", "countdown"] as const;
 const DELETED = "geloescht";
 async function small(): Promise<Items> {
-  const [journal, weights, deleted] = await Promise.all([getMeta<Journal>("journal"), getMeta<Weights>("gewicht"), getMeta<string[]>(DELETED)]), app = loadApp(), link = linkForCloud(), photo = photoNow();
+  const [journal, weights, deleted] = await Promise.all([getMeta<Journal>("journal"), getMeta<Weights>("gewicht"), getMeta<string[]>(DELETED)]), app = loadApp(), link = linkForCloud(), photo = photoNow(), known = knowledge();
   return {
     ...Object.fromEntries(Object.entries(journal ?? {}).map(([d, v]) => [`tag ${d}`, v])), ...Object.fromEntries(Object.entries(weights ?? {}).map(([d, v]) => [`kg ${d}`, v])),
-    ...(deleted?.length && { geloescht: deleted }), ...(hasProfile() && { profil: loadProfile() }), ansicht: Object.fromEntries(VIEW.map((k) => [k, app[k]])), ...(link && { tagwaage: link }), ...(photo && { bild: photo }),
+    ...(deleted?.length && { geloescht: deleted }), ...(hasProfile() && { profil: loadProfile() }), ansicht: Object.fromEntries(VIEW.map((k) => [k, app[k]])), ...(link && { tagwaage: link }), ...(photo && { bild: photo }), ...((known.facts.length || known.gone.length) && { wissen: known }),
   };
 }
 const listText = (items: Items) => JSON.stringify({ v: 1, items: sorted(items) } satisfies Listed);
@@ -124,6 +125,8 @@ async function applySmall(text: string, base?: Record<string, number>): Promise<
     if (differs("profil") && validProfile(next.profil)) { saveProfile(next.profil); out.profile = true; }
     if (differs("ansicht") && next.ansicht) { saveApp({ ...loadApp(), ...(next.ansicht as Partial<AppSettings>) }); out.app = true; }
     if (differs("tagwaage")) putLink(next.tagwaage as Parameters<typeof putLink>[0]);
+    // Ein Gerät mit älterer Fassung kennt das Gemerkte nicht. Fehlt es im Netz, bleibt darum das eigene.
+    if (there.wissen) joinKnowledge(there.wissen);
     if (differs("bild")) putPhoto(next.bild as string | undefined);
     return out;
   });

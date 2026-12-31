@@ -8,12 +8,16 @@ import { clock, hours, num } from "./format";
 import { behavior, yesOf } from "./behaviors";
 import { effects, influences } from "./habits";
 import { maxHr, sleepPlan, zoneBounds, type Day } from "./metrics";
-import { shiftDay, type Data, type DayKey, type Profile } from "./model";
+import { forget, knowledgeEdits, learn } from "./knowledge";
+import { dayKey, shiftDay, type Data, type DayKey, type Profile } from "./model";
 import { nameOf } from "./sports";
 
-type Message = { role: "system" | "user" | "assistant"; content: string };
+type Call = { id: string; type: "function"; function: { name: string; arguments: string } };
+type Message = { role: "system" | "user" | "assistant"; content: string; tool_calls?: Call[] } | { role: "tool"; tool_call_id: string; content: string };
+/** Woraus ein Gespräch schöpft: feste Angaben, dazu das Nachschauen in allen gespeicherten Werten. */
+export type Source = { facts: () => string; tool?: object; look?: (args: unknown) => string; /** Was die Person erzählt, bleibt für spätere Gespräche. */ learn?: boolean };
 /** Kostenlos sind bei Groq etwa 8.000 Tokens je Minute. Messwerte, Verlauf und ANSWER müssen zusammen darunter bleiben. */
-const URL = "https://api.groq.com/openai/v1/chat/completions", MODEL = "openai/gpt-oss-120b", PLACE = "pulswerk.groq", DAYS = 14, ANSWER = 2000, MEMORY = 4;
+const URL = "https://api.groq.com/openai/v1/chat/completions", MODEL = "openai/gpt-oss-120b", PLACE = "pulswerk.groq", DAYS = 14, ANSWER = 2000, MEMORY = 4, /** So oft darf der Coach je Frage nachschauen, und so viele Zeichen bekommt er dabei zusammen. */ LOOKS = 2, LOOKED = 4500;
 try { localStorage.removeItem("pulswerk.coach"); } catch { /* der frühere Anbieter wird nicht mehr gebraucht */ }
 
 export const loadCoachKey = () => { try { return localStorage.getItem(PLACE) ?? ""; } catch { return ""; } };
@@ -24,15 +28,23 @@ const v = (x: number | null | undefined, digits = 0) => (x == null ? "-" : num(x
 const minuteClock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
 
 const WEEKDAY = new Intl.DateTimeFormat("de-DE", { weekday: "long" });
+/** Der heutige Tag bis jetzt, vorneweg und in Worten, damit niemand danach gefragt wird. */
+function sofar(d: Day, data: Data, now: number): string {
+  let last = Math.floor(Math.min(now, d.end - 60) / 60) * 60;
+  while (last >= d.start && data.minutes.hr(last) === null) last -= 60;
+  const old = last < d.start ? null : now - last;
+  return `HEUTE BIS JETZT: ${v(d.steps)} Schritte, Belastung ${v(d.strain, 1)}, Verbrauch ${v(d.kcal)} kcal, Puls zuletzt ${last < d.start ? "-" : `${v(data.minutes.hr(last))} bpm um ${clock(last)} Uhr`}, Erholung ${v(d.recovery?.score)} %, geschlafen ${d.sleep ? hours(d.sleep.asleep) : "-"} h, Schlafwert ${v(d.sleepScore)} %, HRV ${v(d.sleep?.hrv)} ms, Ruhepuls ${v(d.sleep?.rhr)} bpm.${old === null ? " Vom Strap liegt für heute noch nichts vor." : old > 2700 ? ` Der Strap wurde zuletzt um ${clock(last)} Uhr abgerufen, was danach kam, fehlt noch.` : ""}`;
+}
 /** Alles, was der Coach über dich erfährt. Ohne Orte, Strecken, Geräteschlüssel und Kennungen. */
-export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: DayKey, now = Date.now() / 1000): string {
-  const list = [...days.values()].filter((d) => d.key > shiftDay(today, -DAYS) && d.key <= today), current = days.get(today), score = current?.recovery?.score ?? null;
+export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: DayKey, now = Date.now() / 1000, /** Tage in der Tabelle. */ span = DAYS): string {
+  const list = [...days.values()].filter((d) => d.key > shiftDay(today, -span) && d.key <= today), current = days.get(today), score = current?.recovery?.score ?? null;
   const night = sleepPlan(days, p, data.journal, today), age = weekAge(days, today, p);
   const diary = journalOf(data), known = effects(days, diary, today).filter((e) => e.diff);
   const month = [...days.values()].filter((d) => d.key > shiftDay(today, -30) && d.key < today), mean = (f: (d: Day) => number | null | undefined, digits = 0) => { const all = month.flatMap((d) => f(d) ?? []); return all.length ? v(all.reduce((a, b) => a + b, 0) / all.length, digits) : "-"; };
   const advice = current && adviceFor(current, days, now);
   return [
     `Stand: ${WEEKDAY.format(now * 1000)}, ${today}, ${clock(now)} Uhr. ${dayOver(now) ? "Der Tag ist vorbei, es geht nur noch ums Schlafen." : "Der heutige Tag läuft noch, seine Belastung und Schritte sind unvollständig."}`,
+    ...(current ? [sofar(current, data, now)] : []),
     current?.workouts.length ? `Heute schon trainiert: ${current.workouts.map(({ workout: w }) => `${nameOf(w)} von ${clock(w.start)} bis ${clock(w.end)} Uhr`).join(", ")}.` : "Heute noch keine Aktivität aufgezeichnet.",
     `Profil: Alter ${v(p.age)}, Geschlecht ${p.sex ?? "-"}, Gewicht ${v(p.weight)} kg, Höchstpuls ${maxHr(p)}, Untergrenzen der Pulszonen 1 bis 5: ${zoneBounds(p).join(", ")}, Schlafziel ${hours(p.sleepGoal)} h, Schlafbedarf ohne Zuschläge ${hours(current?.needs.goal ?? p.sleepGoal)} h.`,
     score === null ? "Für heute gibt es keinen Erholungswert und darum kein Belastungsziel." : `Belastungsziel heute: ${advice!.target!.join(" bis ")}, bisher ${v(current?.strain, 1)}.${dayOver(now) ? " Das wird heute nicht mehr nachgeholt." : ""}`,
@@ -44,7 +56,7 @@ export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
     ...((list) => (list.length ? [`Gemessene Einflüsse auf die Erholung am Morgen danach, nur eindeutige: ${list.map((e) => `${e.name} ${v(e.diff!.recovery, 1)} Punkte`).join("; ")}.`] : []))(influences(days, data, today).filter((e) => e.clear)),
     `Schnitt der letzten 30 Tage: Erholung ${mean((d) => d.recovery?.score)} %, HRV ${mean((d) => d.sleep?.hrv, 1)} ms, Ruhepuls ${mean((d) => d.sleep?.rhr, 1)} bpm, Schlaf ${mean((d) => d.sleep && d.sleep.asleep / 60, 1)} h als Dezimalzahl, Belastung ${mean((d) => d.strain, 1)}, Schritte ${mean((d) => d.steps)}.`,
     "",
-    `Die letzten ${DAYS} Tage. Erholung und Schlafwert in %, HRV in ms, Ruhepuls und Puls in bpm, Schlaf in h:min, Belastung von 0 bis 21, "-" heißt nicht gemessen.`,
+    `Die letzten ${span} Tage. Erholung und Schlafwert in %, HRV in ms, Ruhepuls und Puls in bpm, Schlaf in h:min, Belastung von 0 bis 21, "-" heißt nicht gemessen.`,
     "Tag | Erholung | HRV | Ruhepuls | Schlaf von-bis | geschlafen/Bedarf | Tief | REM | Schlafwert | Belastung | Schritte | Aktivitäten | Tagebuch",
     ...list.map((d) => { const s = d.sleep, tags = diary[d.key]; return [d.key, v(d.recovery?.score), v(s?.hrv, 1), v(s?.rhr, 1), s ? `${clock(s.night.start)}-${clock(s.night.end)}` : "-", s ? `${hours(s.asleep)}/${hours(d.need)}` : "-", s ? hours(s.night.minutes.tief) : "-", s && s.night.minutes.rem !== null ? hours(s.night.minutes.rem) : "-", v(d.sleepScore), v(d.strain, 1), v(d.steps),
       [...d.workouts].sort((a, b) => (b.stats.strain ?? 0) - (a.stats.strain ?? 0)).slice(0, 4).map(({ workout: w, stats: x }) => `${nameOf(w)} ${Math.round(x.active / 60)} min${w.distance ? ` ${num(w.distance / 1000, 1)} km` : ""}${x.ride?.average != null ? ` ${x.ride.average} Watt` : ""} Belastung ${v(x.strain, 1)} Puls ${v(x.average)}/${v(x.peak)}${x.cooldown ? ` Pulserholung ${fallText(x.cooldown.drop[0]!)} in 1 min` : ""}`).join("; ") || "-", tags ? yesOf(tags).map((t) => behavior(t).name).join(", ") || "nichts davon" : "nicht ausgefüllt"].join(" | "); }),
@@ -88,14 +100,29 @@ Im Gespräch gilt vor allem anderen: Antworte auf genau das, was die Person zule
 - Die Nachrichten sind oft diktiert und haben Tippfehler. Lies sie nach dem Sinn. Ist er wirklich unklar, frag kurz nach.`;
 /** Steht direkt bei der Nachricht, denn dort hält sich das Modell am ehesten daran. */
 const REPLY = "Antworte direkt auf diese Nachricht, im Gesprächston. Keine neue Auswertung, außer sie wird darin verlangt.";
+/** Nur im Gespräch und nur, wenn das Nachschauen möglich ist. */
+const LOOK = `
+
+Du hast Zugriff auf alle gespeicherten Werte der Person. Oben stehen der heutige Tag und die letzten Tage, alles andere holst du mit der Funktion "nachschauen".
+- Frag die Person nie nach etwas, das der Strap misst oder die App weiß: Schritte, Puls, Schlaf, Erholung, Belastung, Aktivitäten, Kalorien, Gewicht, Tagebuch. Lies es ab oder schau nach.
+- Schau nach, wenn die Frage einen älteren Tag, einen Verlauf, einen Vergleich oder eine Einzelheit braucht, die oben fehlt. Reicht, was oben steht, antworte gleich.
+- Findest du auch dort nichts, sag, dass es nicht gemessen ist. Frag nur nach dem, was allein die Person weiß, etwa Befinden, Schmerzen, Pläne oder Ziele, und nichts davon, was du über sie schon weißt.`;
+/** Eine eigene Zeile am Ende der Antwort, die nie angezeigt wird. So braucht das Merken keine zweite Anfrage. */
+const REMEMBER = `
+
+Du baust dir Wissen über die Person auf und nutzt es, ohne es aufzuzählen.
+- Erzählt sie in ihrer letzten Nachricht etwas über sich, das in Wochen noch zählt, schreib nach der Antwort eine Zeile "Merken:" und dahinter je Angabe einen kurzen Satz, getrennt durch " | ". Gemeint sind Ziele, Wettkämpfe, Verletzungen, Krankheiten, Arbeit und Tagesablauf, Vorlieben, Ausrüstung und was ihr hilft oder schadet. Nenn bei Zeitlichem das Datum, etwa "Hat am 18.4.2027 einen Halbmarathon".
+- Bittet sie dich, etwas zu merken, tust du das immer.
+- Stimmt etwas aus deinem Wissen nicht mehr oder soll es weg, schreib eine Zeile "Vergessen:" mit den Kennungen aus den eckigen Klammern, getrennt durch " | ".
+- Merk dir keine Messwerte, keine eigenen Vermutungen und nichts, was du schon weißt. Meist gibt es nichts zu merken, dann entfallen beide Zeilen. Nenn die Kennungen nie in der Antwort.`;
 /** Nur im Gespräch: Vorschläge zum Antippen. Die JSON-Antworten kämen damit durcheinander. */
 const NEXT = `
 
 Schreib als allerletzte Zeile immer "Weiter:" und dahinter drei kurze Sätze aus Sicht der Person, getrennt durch " | ". Es sind Fragen oder Antworten, die sie jetzt am ehesten schicken würde, je höchstens sechs Wörter.`;
 
-export type Turn = { who: "du" | "coach"; text: string; /** Was sich als Nächstes antippen lässt. */ next?: string[]; note?: string; /** Es kam keine vollständige Antwort, die Frage lässt sich wiederholen. */ failed?: boolean };
+export type Turn = { who: "du" | "coach"; text: string; /** Was er sich dabei gemerkt hat. */ learned?: string[]; /** Was sich als Nächstes antippen lässt. */ next?: string[]; note?: string; /** Es kam keine vollständige Antwort, die Frage lässt sich wiederholen. */ failed?: boolean };
 type Chat = { turns: Turn[]; busy: boolean; /** Kennung der Seite, um die es geht. */ about: string | null };
-let chat: Chat = { turns: [], busy: false, about: null }, history: Message[] = [], prompt = "", stop: (() => void) | null = null, round = 0, /** Wann die Messwerte im Gespräch zuletzt frisch waren. */ built = 0;
+let chat: Chat = { turns: [], busy: false, about: null }, history: Message[] = [], prompt = "", stop: (() => void) | null = null, round = 0, edits = 0, /** Wann die Messwerte im Gespräch zuletzt frisch waren. */ built = 0;
 const listeners = new Set<() => void>();
 const set = (next: Partial<Chat>) => { chat = { ...chat, ...next }; listeners.forEach((f) => f()); };
 export const chatNow = () => chat;
@@ -131,8 +158,10 @@ export function waitOf(message: string): number | null {
   if (!m || !(m[1] || m[2] || m[3])) return null;
   return Math.ceil(Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) / (m[4] === "ms" ? 1000 : 1));
 }
+/** Ein Stück einer Abfrage, zusammengehalten durch `index`. */
+type Piece = { index: number; id?: string; function?: { name?: string; arguments?: string } };
 /** Liest die Antwort Stück für Stück. Ein Ereignis kann über mehrere Pakete verteilt sein. */
-export async function* pieces(body: ReadableStream<Uint8Array>): AsyncGenerator<{ text: string; end?: string }> {
+export async function* pieces(body: ReadableStream<Uint8Array>): AsyncGenerator<{ text: string; end?: string; calls?: Piece[] }> {
   const reader = body.getReader(), decoder = new TextDecoder();
   let rest = "";
   for (;;) {
@@ -144,9 +173,9 @@ export async function* pieces(body: ReadableStream<Uint8Array>): AsyncGenerator<
       if (!line.startsWith("data:")) continue;
       const data = line.slice(5).trim();
       if (data === "[DONE]") return;
-      const event = JSON.parse(data) as { choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[]; error?: unknown; x_groq?: { error?: unknown } }, choice = event.choices?.[0];
+      const event = JSON.parse(data) as { choices?: { delta?: { content?: string | null; tool_calls?: Piece[] }; finish_reason?: string | null }[]; error?: unknown; x_groq?: { error?: unknown } }, choice = event.choices?.[0];
       if (event.error || event.x_groq?.error) throw new Failure(500, "");
-      yield { text: choice?.delta?.content ?? "", end: choice?.finish_reason ?? undefined };
+      yield { text: choice?.delta?.content ?? "", end: choice?.finish_reason ?? undefined, ...(choice?.delta?.tool_calls && { calls: choice.delta.tool_calls }) };
     }
     if (done) return;
   }
@@ -176,42 +205,55 @@ export async function complete(facts: string, task: string, schema: object, agai
   return body?.choices?.[0]?.message?.content ?? "";
 }
 
-/** Trennt die Vorschläge am Ende von der Antwort. Beim Mitlesen verschwindet auch ein erst halb angekommenes „Weiter:“. */
-export function splitAnswer(raw: string): { text: string; next: string[] } {
-  const m = /(?:^|\n)[ *_]*Weiter[ *_]*:[ *_]*([^\n]*)\s*$/.exec(raw);
-  if (m) return { text: raw.slice(0, m.index).trimEnd(), next: m[1].split("|").map((x) => x.replace(/^[\s"„“*-]+|[\s"“”*]+$/g, "")).filter((x) => x.length > 1 && x.length <= 60).slice(0, 3) };
-  const cut = raw.lastIndexOf("\n") + 1, last = raw.slice(cut).trim();
-  return { text: last && "Weiter:".startsWith(last) ? raw.slice(0, cut).trimEnd() : raw, next: [] };
+const HIDDEN = ["Weiter", "Merken", "Vergessen"], pointsIn = (line: string) => line.split("|").map((x) => x.replace(/^[\s"„“*[-]+|[\s"“”*\]]+$/g, "")).filter((x) => x.length > 1);
+/** Trennt Vorschläge und Gemerktes von der Antwort. Beim Mitlesen verschwindet auch ein erst halb angekommenes „Weiter:“. */
+export function splitAnswer(raw: string): { text: string; next: string[]; learn: string[]; drop: string[] } {
+  const found: Record<string, string[]> = { Weiter: [], Merken: [], Vergessen: [] }, lines = raw.split("\n"), keep: string[] = [];
+  lines.forEach((line, i) => {
+    const m = /^[ *_]*(Weiter|Merken|Vergessen)[ *_]*:[ *_]*(.*)$/.exec(line), last = line.trim();
+    if (m) found[m[1]].push(...pointsIn(m[2])); else if (!(i === lines.length - 1 && last && HIDDEN.some((w) => `${w}:`.startsWith(last)))) keep.push(line);
+  });
+  const real = (x: string) => !/^(nichts|keine?s?|entfällt|-+)[.!]?$/i.test(x);
+  return { text: keep.length === lines.length ? raw : keep.join("\n").trimEnd(), next: found.Weiter.filter((x) => x.length <= 60).slice(0, 3), learn: found.Merken.filter(real).slice(0, 4), drop: found.Vergessen.filter((x) => /^[a-z0-9]{4,12}$/.test(x)) };
 }
 
 const OPENING = `Eröffne das Gespräch zu dem, was gerade offen ist. Zeile 1 sagt, was an genau diesen Werten auffällt. Dann "## Warum" mit ein bis zwei Punkten, was nach den Daten wahrscheinlich dahintersteckt, und "## Heute" mit ein bis zwei Punkten, was daraus folgt. Ist der Tag nach den Messwerten vorbei, heißt dieser Abschnitt "## Morgen". Zähl nicht auf, was ohnehin auf der Seite steht. Schließ mit einer kurzen Frage als eigener Zeile, wenn dir eine Angabe fehlt, die nur die Person kennt. Die drei Vorschläge sollen auch Antworten auf deine Frage sein können.`;
 /** Beginnt ein Gespräch zur offenen Seite. Läuft dazu schon eines, bleibt es stehen. */
-export function openChat(about: string, facts: () => string) {
+export function openChat(about: string, source: Source) {
   // Eine bloße Eröffnung vom Vormittag passt abends nicht mehr.
   switchChat(about);
   if (chat.turns.length && (chat.busy || chat.turns.length > 1 || (!chat.turns[0].failed && Date.now() - built < 3600_000))) return;
   newChat();
-  void ask(OPENING, facts, true);
+  void ask(OPENING, source, true);
 }
 
-/** `facts` gilt eine Viertelstunde, damit Antworten kurz nacheinander auf demselben Stand beruhen und spätere die Uhrzeit und neue Werte kennen. */
+/** Der feste Teil gilt eine Viertelstunde, damit Antworten kurz nacheinander auf demselben Stand beruhen und spätere die Uhrzeit und neue Werte kennen. */
 const FRESH = 900_000;
-export async function ask(question: string, facts: () => string, opening = false) {
+export async function ask(question: string, source: Source, opening = false) {
   if (chat.busy) return;
   const id = ++round, before = chat.turns, control = new AbortController(), { signal } = control;
-  let text = "";
-  const show = (busy: boolean, note?: string, failed = false) => { if (id === round) { const { text: said, next } = splitAnswer(text); set({ turns: [...before, ...(opening ? [] : [{ who: "du" as const, text: question }]), { who: "coach", text: said, next, note, failed }], busy }); } };
+  let text = "", learned: string[] = [];
+  const show = (busy: boolean, note?: string, failed = false) => { if (id === round) { const { text: said, next } = splitAnswer(text); set({ turns: [...before, ...(opening ? [] : [{ who: "du" as const, text: question }]), { who: "coach", text: said, next, note, failed, ...(learned.length && { learned }) }], busy }); } };
   show(true);
   stop = () => control.abort();
   try {
-    if (!prompt || Date.now() - built > FRESH) { prompt = system(facts()) + SHAPE + TALK + NEXT; built = Date.now(); }
-    const asked: Message[] = [...history, { role: "user", content: question }], stamp = `(Gesendet um ${clock(Date.now() / 1000)} Uhr.${opening ? "" : ` ${REPLY}`})`, sent = [...asked.slice(-MEMORY - 1, -1), { role: "user" as const, content: `${question}\n\n${stamp}` }];
+    const { look, tool } = source;
+    if (!prompt || Date.now() - built > FRESH || edits !== knowledgeEdits()) { prompt = system(source.facts()) + SHAPE + TALK + (look ? LOOK : "") + (source.learn ? REMEMBER : "") + NEXT; built = Date.now(); edits = knowledgeEdits(); }
+    const asked: Message[] = [...history, { role: "user", content: question }], stamp = `(Gesendet um ${clock(Date.now() / 1000)} Uhr.${opening ? "" : ` ${REPLY}`})`;
+    let earlier = asked.slice(-MEMORY - 1, -1), looked: Message[] = [], able = !!look, looks = opening ? LOOKS : 0;
+    const messages = (): Message[] => {
+      // Ohne die Funktion steht das Nachgeschaute als Text bei der Frage.
+      const found = able ? "" : looked.flatMap((m) => (m.role === "tool" ? [m.content] : [])).join("\n\n");
+      return [{ role: "system", content: prompt }, ...earlier, { role: "user", content: `${question}${found && `\n\nDazu nachgeschaut:\n${found}`}\n\n${stamp}` }, ...(able ? looked : [])];
+    };
     const send = async (again: boolean): Promise<Response> => {
       // Der Schlüssel gehört der Person am Gerät und geht nur an Groq. Darum ist der Aufruf aus dem Browser hier vertretbar.
       const r = await fetch(URL, { method: "POST", signal, headers: { Authorization: `Bearer ${loadCoachKey()}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ model: MODEL, stream: true, max_completion_tokens: ANSWER, reasoning_effort: "medium", include_reasoning: false, messages: [{ role: "system", content: prompt }, ...sent] }) });
+        body: JSON.stringify({ model: MODEL, stream: true, max_completion_tokens: ANSWER, reasoning_effort: "medium", include_reasoning: false, messages: messages(), ...(able && tool && { tools: [tool], tool_choice: looks < LOOKS ? "auto" : "none" }) }) });
       if (r.ok) return r;
       const message = ((await r.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message ?? "", wait = waitOf(message);
+      // Zu viel auf einmal: Das Gespräch davor und lange Tabellen weichen zuerst.
+      if (r.status === 413 && again && (earlier.length || looked.length)) { earlier = []; looked = looked.map((m) => (m.role === "tool" ? { ...m, content: m.content.slice(0, 1500) } : m)); return send(false); }
       if (r.status !== 429 || !again || !wait || wait > 65) throw new Failure(r.status, message);
       for (let left = wait + 1; left > 0; left--) {
         show(true, `Groq braucht eine kurze Pause. Die Antwort kommt in ${left} Sekunden.`);
@@ -221,22 +263,46 @@ export async function ask(question: string, facts: () => string, opening = false
       return send(false);
     };
     let end: string | undefined;
-    for await (const p of pieces((await send(true)).body!)) { if (p.end) end = p.end; if (p.text) { text += p.text; show(true); } }
+    for (;;) {
+      const calls: Call[] = [];
+      end = undefined;
+      try {
+        for await (const p of pieces((await send(true)).body!)) {
+          if (p.end) end = p.end;
+          for (const c of p.calls ?? []) { const x = (calls[c.index] ??= { id: "", type: "function", function: { name: "", arguments: "" } }); if (c.id) x.id = c.id; x.function.name += c.function?.name ?? ""; x.function.arguments += c.function?.arguments ?? ""; }
+          if (p.text) { text += p.text; show(true); }
+        }
+      } catch (e) {
+        // Manchmal misslingt dem Modell die Abfrage selbst. Dann antwortet es mit dem, was es schon weiß.
+        if (!able || text.trim() || !(e instanceof Failure) || (e.status !== 400 && e.status !== 500)) throw e;
+        able = false; continue;
+      }
+      if (id !== round) return;
+      const wanted = calls.filter(Boolean), room = Math.max(600, LOOKED - looked.reduce((n, m) => n + (m.role === "tool" ? m.content.length : 0), 0));
+      if (!wanted.length || !look) break;
+      text = "";
+      if (looks >= LOOKS) { if (!able) break; able = false; continue; }
+      looks++;
+      show(true, "Sieht in deinen Daten nach …");
+      const found = wanted.map((c): Message => { let result; try { result = look(JSON.parse(c.function.arguments || "{}")); } catch { result = "Diese Abfrage war nicht lesbar."; } return { role: "tool", tool_call_id: c.id, content: result.slice(0, Math.floor(room / wanted.length)) }; });
+      looked = [...looked, { role: "assistant", content: "", tool_calls: wanted }, ...found];
+    }
     if (id !== round) return;
-    if (!text.trim() || !end) return show(false, text.trim() ? "Die Antwort ist unterwegs abgebrochen." : "Es kam keine Antwort.", true);
+    if (!splitAnswer(text).text.trim() || !end) return show(false, text.trim() ? "Die Antwort ist unterwegs abgebrochen." : "Es kam keine Antwort.", true);
     history = [...asked, { role: "assistant", content: text }];
+    if (source.learn && !opening && end !== "length") { const { learn: fresh, drop } = splitAnswer(text); forget(drop); learned = learn(fresh, dayKey(Date.now() / 1000)); }
     show(false, end === "length" ? "Die Antwort war zu lang und bricht hier ab." : undefined);
   } catch (e) {
     show(false, signal.aborted ? "Abgebrochen." : reasonOf(e), true);
   } finally { if (id === round) stop = null; }
 }
 /** Stellt die letzte Frage noch einmal, wenn sie gescheitert ist. */
-export function askAgain(facts: () => string) {
+export function askAgain(source: Source) {
   const [question, answer] = chat.turns.slice(-2);
   if (chat.busy) return;
   // Ist schon die Eröffnung gescheitert, gibt es davor keine Frage.
-  if (chat.turns.length === 1 && question.failed) { set({ turns: [] }); return void ask(OPENING, facts, true); }
+  if (chat.turns.length === 1 && question.failed) { set({ turns: [] }); return void ask(OPENING, source, true); }
   if (!answer?.failed) return;
   set({ turns: chat.turns.slice(0, -2), busy: false });
-  void ask(question.text, facts);
+  void ask(question.text, source);
 }

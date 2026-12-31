@@ -1,11 +1,15 @@
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, Brain, ChevronRight, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { briefing } from "../lib/briefing";
-import { ask, describe, forgetChats, loadCoachKey, newChat, saveCoachKey, switchChat, useCoach, validCoachKey } from "../lib/coach";
+import { ask, forgetChats, loadCoachKey, newChat, saveCoachKey, switchChat, useCoach, validCoachKey } from "../lib/coach";
 import type { Day } from "../lib/metrics";
 import { IN_APP } from "../platform";
 import { clearErrors, forgetReadings } from "../lib/readings";
-import type { Data, DayKey, Profile } from "../lib/model";
+import { forget, learn, LONGEST_FACT, MOST_FACTS, useKnowledge } from "../lib/knowledge";
+import { sourceOf } from "../lib/lookup";
+import { dateShort } from "../lib/format";
+import { feel } from "../lib/haptics";
+import { dayKey, type Data, type DayKey, type Profile } from "../lib/model";
 import { Confirm, focusTitle, primary, quiet, Section } from "../ui/parts";
 import { Composer, Turns } from "./chat";
 
@@ -20,10 +24,10 @@ export function CoachView({ days, data, profile, today, demo, back, go, setup }:
     return () => removeEventListener("scroll", look);
   }, []);
   useEffect(() => { if (turns.length && follow.current) end.current?.scrollIntoView({ block: "end" }); }, [turns.length, length]);
-  const facts = () => (demo ? "Achtung: Das sind erfundene Beispieldaten, sag das dazu.\n" : "") + describe(days, data, profile, today);
-  const send = (question: string) => { if (!question.trim() || busy) return; follow.current = true; void ask(question.trim(), facts); };
+  const source = sourceOf({ days, data, profile, today, demo }), known = useKnowledge().facts.length;
+  const send = (question: string) => { if (!question.trim() || busy) return; follow.current = true; void ask(question.trim(), source); };
   const plan = useMemo(() => briefing(days, data, profile, today), [days, data, profile, today]), chatting = turns.length > 0;
-  if (setup) return <Setup renew={key !== ""} facts={facts} done={(k) => { saveCoachKey(k); clearErrors(); setKey(k); back(); }} />;
+  if (setup) return <Setup renew={key !== ""} facts={source.facts} done={(k) => { saveCoachKey(k); clearErrors(); setKey(k); back(); }} />;
   const composer = key && <Composer key={about} about={about} busy={busy} send={send} />, on = () => go("coach/einrichten");
   const Asks = ({ list }: { list: string[] }) => <ul className="divide-y divide-line rounded-2xl bg-panel px-4">{list.map((q) => <li key={q}><button type="button" className="flex min-h-14 w-full items-center gap-3 py-2 text-left active:opacity-80" onClick={() => (key ? send(q) : on())}><span className="min-w-0 flex-1">{q}</span><ArrowUp className="size-5 shrink-0 rotate-45 text-soft" aria-hidden /></button></li>)}</ul>;
   return (
@@ -31,7 +35,7 @@ export function CoachView({ days, data, profile, today, demo, back, go, setup }:
       <div className="mt-4 flex min-h-11 items-center justify-between gap-3"><h1 className="text-3xl font-medium">Coach</h1>{chatting && <button type="button" className={quiet} onClick={newChat}>Neues Gespräch</button>}</div>
       {chatting ? (
         <>
-          <Turns facts={facts} send={send} renew={on} />
+          <Turns source={source} send={send} renew={on} />
           {composer}
         </>
       ) : (
@@ -41,11 +45,34 @@ export function CoachView({ days, data, profile, today, demo, back, go, setup }:
             {composer || <button type="button" className={`${primary} mt-4 w-full`} onClick={on}>Coach einschalten</button>}
             {!key && <p className="mt-3 text-sm text-soft">Für Antworten braucht der Coach eine KI. Deinen Tagesausblick rechnet Pulswerk auch ohne sie, dafür verlässt nichts dein Gerät.</p>}
           </Section>
+          {key && !demo && <button type="button" className="mt-6 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-panel px-4 py-3 text-left active:bg-raised" onClick={() => go("coach/wissen")}><Brain className="size-5 shrink-0 text-soft" aria-hidden /><span className="min-w-0 flex-1">Was der Coach über dich weiß<span className="block text-sm text-soft">{known ? `${known} ${known === 1 ? "Eintrag" : "Einträge"}` : "Noch nichts, er lernt aus euren Gesprächen"}</span></span><ChevronRight className="size-5 shrink-0 text-soft" aria-hidden /></button>}
         </>
       )}
-      {key && <><p className="mt-3 text-sm text-soft">Antworten können falsch sein und ersetzen keine ärztliche Beratung. Das Gespräch wird hier nicht gespeichert.</p>
-        <Confirm className={`${quiet} text-sm`} label="Coach ausschalten und Schlüssel löschen" question="Coach ausschalten? Dein Schlüssel, alle Gespräche und die gespeicherten Analysen werden gelöscht. Zum Einschalten brauchst du wieder einen Schlüssel." yes="Ausschalten" no="Abbrechen" run={() => { forgetChats(); forgetReadings(); saveCoachKey(""); setKey(""); focusTitle(); }} /></>}
+      {key && <><p className="mt-3 text-sm text-soft">Antworten können falsch sein und ersetzen keine ärztliche Beratung. Das Gespräch wird hier nicht gespeichert, nur was der Coach sich merkt.</p>
+        <Confirm className={`${quiet} text-sm`} label="Coach ausschalten und Schlüssel löschen" question="Coach ausschalten? Dein Schlüssel, alle Gespräche und die gespeicherten Analysen werden gelöscht. Was er über dich weiß, bleibt auf dem Gerät. Zum Einschalten brauchst du wieder einen Schlüssel." yes="Ausschalten" no="Abbrechen" run={() => { forgetChats(); forgetReadings(); saveCoachKey(""); setKey(""); focusTitle(); }} /></>}
       <div ref={end} className="scroll-mb-8" />
+    </>
+  );
+}
+
+/** Alles Gemerkte zum Nachlesen, Ergänzen und Löschen. */
+export function KnowledgeView() {
+  const { facts } = useKnowledge(), [text, setText] = useState(""), [note, setNote] = useState("");
+  const add = () => { if (!text.trim()) return; if (facts.length >= MOST_FACTS) return setNote(`Mehr als ${MOST_FACTS} Einträge gehen nicht. Lösche zuerst einen.`); const done = learn([text], dayKey(Date.now() / 1000), true).length > 0; if (done) { feel("erfolg"); setText(""); } setNote(done ? "Eingetragen" : "Das steht schon da oder ist zu kurz."); };
+  return (
+    <>
+      <h1 className="mt-4 text-3xl font-medium">Was der Coach über dich weiß</h1>
+      <p className="mt-2 text-soft">Deine Messwerte kennt er ohnehin. Hier steht, was du ihm erzählt hast, etwa Ziele, Verletzungen oder dein Tagesablauf. Es gilt in jedem neuen Gespräch und geht mit jeder Frage an Groq.</p>
+      <form className="mt-6" onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <label className="block font-medium">Selbst etwas eintragen<textarea rows={2} maxLength={LONGEST_FACT} value={text} placeholder="Zum Beispiel: Ich klettere dienstags und donnerstags" onChange={(e) => { setText(e.target.value); setNote(""); }} className="mt-1.5 block w-full resize-none rounded-2xl border border-field bg-ground px-4 py-3 text-base" /></label>
+        <button type="submit" className={`${primary} mt-3 w-full`}>Eintragen</button>
+        <p role="status" className={note ? "mt-2 text-sm text-soft" : "sr-only"}>{note}</p>
+      </form>
+      <Section title="Gemerkt">
+        {facts.length ? <ul className="divide-y divide-line rounded-2xl bg-panel pl-4">{[...facts].reverse().map((f) => <li key={f.id} className="flex items-center gap-2 py-2"><span className="min-w-0 flex-1 wrap-anywhere">{f.text}<span className="block text-sm text-soft">{f.own ? "Von dir eingetragen" : "Aus einem Gespräch"}, {dateShort(f.day)}</span></span><button type="button" className="grid size-11 shrink-0 place-items-center text-soft" aria-label={`Löschen: ${f.text}`} onClick={() => { forget([f.id], true); setNote("Gelöscht"); }}><X className="size-5" aria-hidden /></button></li>)}</ul>
+          : <p className="text-soft">Noch nichts. Erzähl dem Coach etwas über dich oder sag „Merk dir, dass …“.</p>}
+        {facts.length > 1 && <Confirm className={`${quiet} mt-3 text-sm`} label="Alles löschen" question="Alles löschen, was der Coach über dich weiß?" yes="Löschen" run={() => { forget(facts.map((f) => f.id), true); focusTitle(); }} />}
+      </Section>
     </>
   );
 }
@@ -57,7 +84,7 @@ function Setup({ renew, facts, done }: { /** Es gibt schon einen Schlüssel, er 
       <h1 className="mt-4 text-3xl font-medium">{renew ? "Schlüssel neu eintragen" : "Coach einschalten"}</h1>
       <p className="mt-2 text-base text-soft">Du stellst Fragen, und eine KI antwortet mit deinen eigenen Werten. Jeden Morgen fasst sie dir außerdem Schlaf und Erholung zusammen, und nach einer Aktivität ordnet sie diese ein. Sie läuft beim Dienst Groq.</p>
       <h2 className="mt-8 text-base font-medium">Was dafür dein Gerät verlässt</h2>
-      <p className="mt-1 text-soft">Mit jeder Frage, einmal am Morgen und nach einer Aktivität gehen dein Profil und die Tageswerte der letzten 14 Tage an Groq, ein Unternehmen aus den USA: Schlaf, Erholung, Puls, Aktivitäten und Tagebuch, auch die Antworten zum Essen aus Tagwaage, dazu Schnitte über 30 Tage. Orte, Strecken und der Schlüssel des Straps sind nicht dabei. Groq kann Anfragen bis zu 30 Tage aufbewahren. Das schaltest du dort unter „Data Controls“ mit „Zero Data Retention“ ab.</p>
+      <p className="mt-1 text-soft">Mit jeder Frage, einmal am Morgen und nach einer Aktivität gehen dein Profil, die Tageswerte der letzten Tage und was der Coach sich über dich gemerkt hat an Groq, ein Unternehmen aus den USA: Schlaf, Erholung, Puls, Aktivitäten und Tagebuch, auch die Antworten zum Essen aus Tagwaage, dazu Schnitte über mehrere Monate. Braucht eine Frage mehr, liest die KI passende ältere Tage nach, auch Kalorien aus Tagwaage. Orte, Strecken und der Schlüssel des Straps sind nicht dabei. Groq kann Anfragen bis zu 30 Tage aufbewahren. Das schaltest du dort unter „Data Controls“ mit „Zero Data Retention“ ab.</p>
       <details className="mt-3 rounded-2xl bg-panel p-4"><summary className="-m-4 cursor-pointer p-4 font-medium">Genau das wird gesendet</summary><Preview facts={facts} /></details>
       <h2 className="mt-8 text-base font-medium">Dein API-Schlüssel</h2>
       <p className="mt-1 text-soft">Den legst du in der <a className="text-ink underline underline-offset-4" href="https://console.groq.com/keys" target="_blank" rel="noreferrer">Groq Console</a> an. Das kostenlose Konto reicht für einige Fragen am Tag.</p>

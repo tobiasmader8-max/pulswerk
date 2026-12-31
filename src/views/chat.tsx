@@ -1,8 +1,9 @@
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, BookmarkCheck, Square } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { blocksOf, type Block } from "../lib/briefing";
-import { ask, askAgain, BAD_KEY, describe, draftOf, keepDraft, loadCoachKey, newChat, openChat, stopCoach, useCoach } from "../lib/coach";
+import { ask, askAgain, BAD_KEY, draftOf, keepDraft, loadCoachKey, newChat, openChat, stopCoach, useCoach, type Source } from "../lib/coach";
 import { focusOf } from "../lib/focus";
+import { sourceOf } from "../lib/lookup";
 import type { Day } from "../lib/metrics";
 import type { Data, DayKey, Profile } from "../lib/model";
 import { Drawer } from "../ui/drawer";
@@ -36,14 +37,14 @@ function Answer({ text }: { text: string }) {
 }
 
 /** Das Gespräch samt Vorschlägen zum Antippen unter der letzten Antwort. */
-export function Turns({ facts, send, renew }: { facts: () => string; send: (question: string) => void; /** Führt zum Eintragen eines neuen Schlüssels. */ renew: () => void }) {
+export function Turns({ source, send, renew }: { source: Source; send: (question: string) => void; /** Führt zum Eintragen eines neuen Schlüssels. */ renew: () => void }) {
   const { turns, busy } = useCoach(), last = turns.at(-1), next = last?.next?.length ? last.next : MORE.filter((q) => !turns.some((t) => t.text === q)), asked = turns.findLastIndex((t) => t.who === "du");
   return (
     <>
       <ol className="mt-3 space-y-5" aria-live="polite" aria-busy={busy}>
         {turns.map((t, i) => t.who === "du"
           ? <li key={i} data-asked={i === asked || undefined} className="ml-10 w-fit max-w-full justify-self-end rounded-2xl bg-raised px-4 py-3 wrap-anywhere whitespace-pre-wrap">{t.text}</li>
-          : <li key={i} className="space-y-3 wrap-anywhere select-text"><Answer text={t.text} />{!t.text && !t.note && <p className="text-soft">Schaut sich deine Werte an …</p>}{t.note && <p className="text-base text-soft">{t.note}</p>}{t.failed && !busy && i === turns.length - 1 && <div className="flex flex-wrap gap-2">{t.note === BAD_KEY && <button type="button" className={primary} onClick={renew}>Schlüssel neu eintragen</button>}<button type="button" className={secondary} onClick={() => askAgain(facts)}>Erneut fragen</button></div>}</li>)}
+          : <li key={i} className="space-y-3 wrap-anywhere select-text"><Answer text={t.text} />{!t.text && !t.note && <p className="text-soft">Schaut sich deine Werte an …</p>}{t.note && <p className="text-base text-soft">{t.note}</p>}{t.learned && <p className="flex gap-2 text-sm text-soft"><BookmarkCheck className="mt-0.5 size-4 shrink-0" aria-hidden /><span>Gemerkt: {t.learned.join(" · ")}</span></p>}{t.failed && !busy && i === turns.length - 1 && <div className="flex flex-wrap gap-2">{t.note === BAD_KEY && <button type="button" className={primary} onClick={renew}>Schlüssel neu eintragen</button>}<button type="button" className={secondary} onClick={() => askAgain(source)}>Erneut fragen</button></div>}</li>)}
       </ol>
       {!busy && last?.who === "coach" && !last.failed && next.length > 0 && <ul className="mt-5 flex flex-wrap gap-2" aria-label="Vorschläge">{next.map((q) => <li key={q}><button type="button" className="min-h-11 rounded-2xl bg-ink px-4 py-2 text-left font-medium text-ground active:opacity-80" onClick={() => send(q)}>{q}</button></li>)}</ul>}
     </>
@@ -69,19 +70,19 @@ export function Composer({ busy, about, send }: { busy: boolean; about: string |
 export function CoachSheet({ path, day, days, data, profile, today, demo, go, close }: { path: string; day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: DayKey; demo: boolean; go: (to: string) => void; close: () => void }) {
   const { busy, turns, about } = useCoach(), on = loadCoachKey() !== "", list = useRef<HTMLDivElement>(null), follow = useRef(true), focus = useMemo(() => focusOf(path, day, days, data, profile, today), [path, day, days, data, profile, today]);
   // Die Seite steht hinten, damit der lange vordere Teil bei jeder Frage gleich bleibt und Groq ihn nur einmal zählt.
-  const facts = () => `${demo ? "Achtung: Das sind erfundene Beispieldaten.\n" : ""}${describe(days, data, profile, today)}\n\nGerade offen ist die Seite „${focus.title}“. Sie ist nur gemeint, wenn eine Frage offen lässt, worum es geht.\n${focus.facts}`;
-  const start = () => openChat(`${demo ? "beispiel " : ""}${focus.id}`, facts), first = useRef(start);
+  const source = sourceOf({ days, data, profile, today, demo }, `Gerade offen ist die Seite „${focus.title}“. Sie ist nur gemeint, wenn eine Frage offen lässt, worum es geht.\n${focus.facts}`);
+  const start = () => openChat(`${demo ? "beispiel " : ""}${focus.id}`, source), first = useRef(start);
   useEffect(() => { if (on) first.current(); }, [on]);
   // Die letzte Frage rückt nach oben und bleibt dort, während die Antwort darunter wächst. Wer selbst scrollt, behält seine Stelle.
   const length = turns.at(-1)?.text.length ?? 0;
   useEffect(() => { follow.current = true; }, [turns.length]);
   useEffect(() => { if (follow.current) list.current?.querySelector("[data-asked]")?.scrollIntoView({ block: "start" }); }, [turns.length, length, busy]);
   const free = () => { follow.current = false; }, setup = () => { close(); go("coach/einrichten"); };
-  const send = (q: string) => { if (q.trim() && !busy) void ask(q.trim(), facts); };
+  const send = (q: string) => { if (q.trim() && !busy) void ask(q.trim(), source); };
   return (
     <Drawer title="Coach" close={close}>
       <div className="flex min-h-11 items-center justify-between gap-3"><p className="min-w-0 truncate text-soft">{focus.title}</p>{turns.length > 1 && !busy && <button type="button" className={`${quiet} shrink-0`} onClick={() => { newChat(); start(); }}>Neu beginnen</button>}</div>
-      {on ? <div ref={list} onWheel={free} onTouchMove={free}><Turns facts={facts} send={send} renew={setup} /><Composer key={about} about={about} busy={busy} send={send} /><p className="mt-3 text-sm text-soft">Antworten können falsch sein und ersetzen keine ärztliche Beratung.</p></div>
+      {on ? <div ref={list} onWheel={free} onTouchMove={free}><Turns source={source} send={send} renew={setup} /><Composer key={about} about={about} busy={busy} send={send} /><p className="mt-3 text-sm text-soft">Antworten können falsch sein und ersetzen keine ärztliche Beratung.</p>{!demo && <button type="button" className={`${quiet} text-sm`} onClick={() => { close(); go("coach/wissen"); }}>Was der Coach über dich weiß</button>}</div>
         : <><p className="mt-2 text-base text-pretty">Der Coach ordnet dir ein, was du gerade siehst, und beantwortet Fragen dazu. Dafür braucht er eine KI, die du einmal einschaltest.</p><button type="button" className={`${primary} mt-5 w-full`} onClick={setup}>Coach einschalten</button></>}
     </Drawer>
   );
