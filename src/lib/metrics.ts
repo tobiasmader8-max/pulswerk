@@ -208,8 +208,8 @@ export const bandOf = (score: number): Band => (score >= 67 ? "gut" : score >= 3
 export const pointsOf = (c: Pick<Contributor, "score" | "weight">, all: Pick<Contributor, "factor" | "weight">[]) => ((c.score - NORMAL) * c.weight) / all.reduce((n, x) => n + (CORE.includes(x.factor) ? x.weight : 0), 0);
 const CORE: Factor[] = ["hrv", "rhr", "sleep"];
 
-/** Höher kann die Erholung mit diesem Teil nicht werden. Die Grenze sinkt gleitend, damit ein Hundertstel Grad nie viele Punkte kostet. */
-export const roofOf = (c: Pick<Contributor, "factor" | "score">) => (c.factor === "spo2" ? 100 : c.factor === "hrv" ? 25 + (75 / 31) * c.score : 45 + (55 / (c.factor === "temperature" || c.factor === "breath" ? 26 : 11.5)) * c.score);
+/** Höher kann die Erholung mit diesem Teil nicht werden. Die Grenze sinkt gleitend, damit ein Hundertstel Grad nie viele Punkte kostet. Temperatur und Atmung deckeln erst ab gut zwei Streuungen, darunter kosten sie nur ein paar Punkte. */
+export const roofOf = (c: Pick<Contributor, "factor" | "score">) => (c.factor === "spo2" ? 100 : c.factor === "hrv" ? 25 + (75 / 31) * c.score : 45 + (55 / (c.factor === "temperature" || c.factor === "breath" ? 12 : 11.5)) * c.score);
 
 /**
  * Wie weit die Nacht vom eigenen Üblichen entfernt ist. `earlier` sind die Nächte davor, die älteste zuerst.

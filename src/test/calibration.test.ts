@@ -35,6 +35,11 @@ describe("Eichung der Erholung", () => {
     expect(at({}) - at({ temp: 35 })).toBeLessThan(8);
     expect(at({}) - at({ breath: 14.8 })).toBeLessThan(8);
     expect(at({}) - at({ breath: 16 })).toBeGreaterThan(15);
+    // Mit sehr guter HRV und tiefem Ruhepuls: Eine Temperatur knapp zwei Streuungen daneben kostet wenig, ein Fieber viel.
+    const top = { hrv: 125, rhr: 44 };
+    expect(at(top)).toBeGreaterThan(88);
+    expect(at(top) - at({ ...top, temp: 34.84 })).toBeLessThan(4);
+    expect(at({ ...top, temp: 35.5 })).toBeLessThan(60);
   });
   it("erkennt schlechte Nächte", () => {
     expect(Math.abs(of({}) - NORMAL)).toBeLessThan(5);
