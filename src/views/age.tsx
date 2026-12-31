@@ -1,12 +1,12 @@
 import { ChevronDown, MoveRight, Scale } from "lucide-react";
-import { useId, useRef, useState, type CSSProperties } from "react";
+import { useId, useState, type CSSProperties } from "react";
 import { vo2From, type Vo2 } from "../lib/vo2max";
 import { AGE_NIGHTS, goal, limits, yearsOf, type AgeFactor, type AgeId, type BodyAge, vo2Known, weekAge } from "../lib/age";
 import { dateShort, fine, num, span } from "../lib/format";
 import type { Day } from "../lib/metrics";
 import { shiftDay, type DayKey, type Profile, type Weights } from "../lib/model";
 import { latestWeight, weightTrend } from "../lib/weight";
-import { Card, Insight, primary, secondary, Section, Stat } from "../ui/parts";
+import { Card, Insight, primary, Section, Stat } from "../ui/parts";
 import { AgeChart, ageSeries, factor } from "./agetrend";
 import { WayIcon } from "./weight";
 
@@ -40,7 +40,7 @@ const paceText = (p: number) => (p < 0 ? "Dein Körperalter sinkt gerade" : p < 
 
 const TICKS = 80, spot = (p: number) => ((Math.max(-1, Math.min(3, p)) + 1) / 4) * 100;
 /** Skala des Alterungsfaktors von −1 bis 3. Hell ist die Strecke bis 1, dem Takt der Zeit. */
-function Pace({ pace, before, more }: { pace: number | null; /** Vor einer Woche. */ before: number | null; more: () => void }) {
+function Pace({ pace, before }: { pace: number | null; /** Vor einer Woche. */ before: number | null }) {
   const at = pace === null ? null : spot(pace), way = pace === null || before === null ? null : Math.abs(pace - before) < 0.05 ? 0 : pace < before ? -1 : 1;
   return (
     <section className="mt-6 rounded-2xl bg-panel p-4">
@@ -53,7 +53,6 @@ function Pace({ pace, before, more }: { pace: number | null; /** Vor einer Woche
       </svg>
       <div className="figure relative mt-1 h-5 text-sm text-soft">{[-1, 1, 3].map((v) => <span key={v} className={`absolute ${v === -1 ? "" : v === 3 ? "-translate-x-full" : "-translate-x-1/2"}`} style={{ left: `${(v + 1) * 25}%` }}>{factor(v)}</span>)}</div>
       <p className="mt-3 text-soft">{pace === null ? "Kommt, sobald außer den letzten 30 Tagen noch zwei Wochen davor mit Schlaf erfasst sind." : `${paceText(pace)}.`}</p>
-      <button type="button" className={`${secondary} mt-4 w-full`} onClick={more}>Was dein Alter bewegt</button>
     </section>
   );
 }
@@ -161,7 +160,7 @@ function advice(a: BodyAge, p: Profile) {
 
 export function AgeView({ day, days, profile, weights, today, go }: { day: Day; days: Map<DayKey, Day>; profile: Profile; weights: Weights; today: DayKey; go: (to: string) => void }) {
   const a = weekAge(days, day.key, profile), last = latestWeight(weights), slope = weightTrend(weights, today), mood = moodOf(a), before = weekAge(days, shiftDay(day.key, -7), profile).pace, vo2 = vo2Known(days, a.until, profile), missing = a.age === null || a.delta === null;
-  const history = missing ? [] : ageSeries(days, day.key, 26, 7, profile), list = useRef<HTMLDivElement>(null);
+  const history = missing ? [] : ageSeries(days, day.key, 26, 7, profile);
   return (
     <>
       <h1 className="mt-6 text-center text-xl caps">Körperalter</h1>
@@ -170,11 +169,9 @@ export function AgeView({ day, days, profile, weights, today, go }: { day: Day; 
       {missing && (profile.age === null
         ? <div className="text-center"><p className="text-soft">Trag im Profil dein Alter ein, dann rechnet Pulswerk los.</p><button type="button" className={`${primary} mt-4`} onClick={() => go("mehr/profil")}>Alter eintragen</button></div>
         : <p className="text-center text-pretty text-soft">Es braucht {AGE_NIGHTS} Nächte aus den letzten 31 Tagen. Trage den Strap nachts, dann erscheint hier dein Körperalter.</p>)}
-      {!missing && <Pace pace={a.pace} before={before} more={() => list.current?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })} />}
+      {!missing && <Pace pace={a.pace} before={before} />}
       {!missing && <Insight title="Dein größter Hebel">{advice(a, profile)}</Insight>}
-      <div ref={list} className="scroll-mt-28">
-        {GROUPS.map(([title, ids]) => <Section key={title} title={title} aside={<LegendRow />}><ul className="divide-y divide-line rounded-2xl bg-panel">{ids.map((id) => <Factor key={id} f={a.factors.find((x) => x.id === id)!} profile={profile} vo2={vo2} go={go} />)}</ul></Section>)}
-      </div>
+      {GROUPS.map(([title, ids]) => <Section key={title} title={title} aside={<LegendRow />}><ul className="divide-y divide-line rounded-2xl bg-panel">{ids.map((id) => <Factor key={id} f={a.factors.find((x) => x.id === id)!} profile={profile} vo2={vo2} go={go} />)}</ul></Section>)}
       {history.filter((h) => h.y !== null).length > 1 && <Section title="Trend"><Card title="Körperalter-Trend" onClick={() => go("alter/trend")}><div className="mt-3"><AgeChart plain points={history} real={profile.age!} /></div></Card></Section>}
       <Section title="Gewicht"><Stat icon={Scale} name="Gewicht" value={last ? `${num(last.kg, 1)} kg` : "Eintragen"} arrow={slope !== null && <WayIcon perWeek={slope} className="size-4 text-soft" />} onClick={() => go("gewicht")} />
         <p className="mt-2 px-1 text-sm text-soft">Zählt nicht zum Körperalter, denn das Gewicht allein sagt nichts über Muskeln und Fett.</p></Section>
