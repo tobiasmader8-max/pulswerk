@@ -40,16 +40,23 @@ export function Drawer({ title, close, top, foot, tall = false, side, children }
       // Zurück zu dem Knopf, der das Fenster geöffnet hat.
       d.close(); if (opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true }); };
   }, []);
-  // Die Tastatur verkleinert nur den sichtbaren Teil. Ohne das läge das Eingabefeld dahinter.
+  // Die Tastatur legt sich über das Fenster. Es bleibt stehen, nur der Teil mit dem Eingabefeld rückt nach oben.
   useEffect(() => {
-    const v = window.visualViewport, d = ref.current!;
-    if (!tall || !v) return;
-    const fit = () => { if (v.scale > 1.01) return; const lift = Math.max(0, Math.round(innerHeight - v.height - v.offsetTop)); d.style.setProperty("--seen", `${v.height}px`); d.style.setProperty("--lift", `${lift}px`); d.toggleAttribute("data-typing", innerHeight - v.height > 120); };
-    // Der Inhalt läuft hinter dem Eingabefeld durch und braucht darunter so viel Platz, wie es hoch ist.
-    const foot = d.querySelector<HTMLElement>(".drawer-foot"), size = new ResizeObserver(() => d.style.setProperty("--foot", `${foot?.offsetHeight ?? 0}px`));
+    const v = window.visualViewport, d = ref.current!, list = scroller.current!, foot = d.querySelector<HTMLElement>(".drawer-foot");
+    if (!tall) return;
+    const fit = () => {
+      if (v && v.scale > 1.01) return;
+      const high = document.documentElement.clientHeight, seen = v?.height ?? high, lift = Math.max(0, Math.round(high - seen)), atEnd = list.scrollTop > 0 && list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+      // Verschiebt iOS die ganze Seite, damit das Feld zu sehen ist, geht das Fenster genau so weit zurück.
+      d.style.setProperty("--pan", `${Math.round(v?.offsetTop ?? 0)}px`); d.style.setProperty("--seen", `${seen}px`); d.style.setProperty("--lift", `${lift}px`); d.toggleAttribute("data-typing", lift > 120);
+      // Der Inhalt läuft hinter dem Eingabefeld durch und braucht darunter so viel Platz, wie es hoch ist.
+      d.style.setProperty("--foot", `${(foot?.offsetHeight ?? 0) + lift}px`);
+      if (atEnd) list.scrollTop = list.scrollHeight;
+    };
+    const size = new ResizeObserver(fit);
     if (foot) size.observe(foot);
-    fit(); v.addEventListener("resize", fit); v.addEventListener("scroll", fit);
-    return () => { size.disconnect(); v.removeEventListener("resize", fit); v.removeEventListener("scroll", fit); };
+    fit(); v?.addEventListener("resize", fit); v?.addEventListener("scroll", fit);
+    return () => { size.disconnect(); v?.removeEventListener("resize", fit); v?.removeEventListener("scroll", fit); };
   }, [tall]);
   const inside = tall ? <>
     <div ref={scroller} data-scroller inert={side?.open} className="tall-list min-h-0 flex-1 overflow-y-auto overscroll-contain px-4"><h1 ref={heading} tabIndex={-1} className="sr-only">{title}</h1>{children}</div>

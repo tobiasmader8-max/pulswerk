@@ -55,14 +55,18 @@ export function Turns({ source, send, renew, always }: { source: Source; send: (
 
 export const COMPOSER = "nachricht";
 /** Das Feld wächst mit, damit auch Diktiertes vor dem Senden ganz zu sehen ist. Der Entwurf bleibt beim Schließen erhalten. `children` stehen links daneben. */
-export function Composer({ busy, about, send, children }: { busy: boolean; about: string | null; send: (question: string) => void; children?: ReactNode }) {
+export function Composer({ busy, about, send, typing, children }: { busy: boolean; about: string | null; send: (question: string) => void; /** Ob schon etwas im Feld steht. */ typing?: (some: boolean) => void; children?: ReactNode }) {
   const [text, setText] = useState(() => draftOf(about)), field = useRef<HTMLTextAreaElement>(null), sent = useRef(0), write = (t: string) => { setText(t); keepDraft(about, t); }, idle = !busy && !text.trim();
+  const some = text.trim() !== "", from = useRef<{ x: number; y: number } | null>(null);
+  useLayoutEffect(() => { typing?.(some); }, [some]); // eslint-disable-line react-hooks/exhaustive-deps
   const done = () => { if (busy || !text.trim()) return; sent.current = Date.now(); send(text); write(""); };
   useLayoutEffect(() => { const f = field.current!; f.style.height = "auto"; f.style.height = `${f.scrollHeight}px`; }, [text]);
   return (
     <form className={`chat-glass flex items-end rounded-[1.75rem] p-1.5 focus-within:border-soft ${children ? "" : "pl-4"}`} onSubmit={(e) => { e.preventDefault(); done(); }}>
       {children}
-      <textarea ref={field} id={COMPOSER} rows={1} value={text} aria-label="Deine Nachricht" placeholder="Frag den Coach etwas" onChange={(e) => write(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); done(); } }} className="block max-h-38 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-[1.0625rem] leading-6 outline-none placeholder:text-soft" />
+      <textarea ref={field} id={COMPOSER} onTouchStart={(e) => { from.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
+        // Im Fenster rückt das Feld selbst über die Tastatur. Ohne das schöbe iOS vorher die ganze Seite hoch.
+        onTouchEnd={(e) => { const f = field.current!, a = from.current, t = e.changedTouches[0]; if (a && Math.hypot(t.clientX - a.x, t.clientY - a.y) < 10 && document.activeElement !== f && f.closest("dialog")) { e.preventDefault(); f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); } }} rows={1} value={text} aria-label="Deine Nachricht" placeholder="Frag den Coach etwas" onChange={(e) => write(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); done(); } }} className="block max-h-38 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 text-[1.0625rem] leading-6 outline-none placeholder:text-soft" />
       {/* Ein Knopf für beides, so behält er den Fokus. Ein Doppeltipp beim Senden bricht nichts ab. */}
       <button type="button" className="grid size-11 shrink-0 place-items-center" aria-label={busy ? "Antwort abbrechen" : "Nachricht senden"} aria-disabled={idle || undefined} onClick={() => { if (!busy) done(); else if (Date.now() - sent.current > 600) stopCoach(); }}><span className={`grid size-9 place-items-center rounded-full ${busy ? "bg-raised" : "bg-ink text-ground"} ${idle ? "opacity-50" : ""}`}>{busy ? <Square className="size-4 fill-current" aria-hidden /> : <ArrowUp className="size-5" strokeWidth={2.5} aria-hidden />}</span></button>
     </form>
@@ -101,15 +105,15 @@ export function CoachSheet({ path, day, days, data, profile, today, demo, go, cl
   useEffect(() => { follow.current = true; }, [turns.length]);
   useEffect(() => { if (follow.current) list.current?.querySelector("[data-asked]")?.scrollIntoView({ block: "start" }); }, [turns.length, length, busy]);
   const free = () => { follow.current = false; }, setup = () => { close(); go("coach/einrichten"); };
-  const [opened, setOpened] = useState<boolean | null>(null), shown = opened ?? !turns.length, [below, setBelow] = useState(false), end = useRef<HTMLDivElement>(null);
+  const [opened, setOpened] = useState<boolean | null>(null), [typed, setTyped] = useState(false), shown = opened ?? (!turns.length && !typed), [below, setBelow] = useState(false), end = useRef<HTMLDivElement>(null);
   const send = (q: string) => { if (q.trim() && !busy) { setOpened(null); void ask(q.trim(), source, q === opinion); } };
   // Zum Ende springt ein Knopf, sobald es unter dem Eingabefeld weitergeht.
   useEffect(() => {
-    const e = end.current;
-    if (!e) return;
-    const o = new IntersectionObserver(([x]) => setBelow(!x.isIntersecting), { root: e.closest("[data-scroller]"), rootMargin: "0px 0px -90px" });
-    o.observe(e);
-    return () => o.disconnect();
+    const e = end.current, box = e?.closest("[data-scroller]"), foot = e?.closest("dialog")?.querySelector(".drawer-foot");
+    if (!e || !box || !foot) return;
+    const look = () => setBelow(e.getBoundingClientRect().top > foot.getBoundingClientRect().top + 8), size = new ResizeObserver(look);
+    size.observe(e.parentElement!); size.observe(foot); box.addEventListener("scroll", look, { passive: true }); foot.addEventListener("transitionend", look);
+    return () => { size.disconnect(); box.removeEventListener("scroll", look); foot.removeEventListener("transitionend", look); };
   }, [turns.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const [past, setPast] = useState(false), fresh = () => { setOpened(null); newChat(); };
   const round = "chat-glass grid size-11 shrink-0 place-items-center rounded-full";
@@ -122,12 +126,12 @@ export function CoachSheet({ path, day, days, data, profile, today, demo, go, cl
       foot={on && <div className="relative space-y-2">
         {below && turns.length > 0 && !shown && <button type="button" className={`${round} absolute! -top-13 left-1/2 -translate-x-1/2`} aria-label="Zum Ende" onClick={() => { free(); end.current?.scrollIntoView({ block: "end", behavior: calm() ? "auto" : "smooth" }); }}><ArrowDown className="size-5" aria-hidden /></button>}
         {shown && <ul className="max-h-[max(3.5rem,calc(var(--seen,100dvh)-13rem))] space-y-2 overflow-y-auto" aria-label="Vorschläge">{ideas.map((q, i) => <li key={q}><button type="button" className="chat-glass flex min-h-12 w-full items-center gap-3 rounded-[1.375rem] px-4 py-2.5 text-left active:opacity-80" onClick={() => send(q)}>{!i && <Sparkles className="size-5 shrink-0" aria-hidden />}<span className={`min-w-0 flex-1 ${i ? "" : "font-medium"}`}>{q}</span></button></li>)}</ul>}
-        <Composer key={about} about={about} busy={busy} send={send}>
+        <Composer key={about} about={about} busy={busy} send={send} typing={(some) => { setTyped(some); if (some) setOpened(null); }}>
           <button type="button" className="grid size-11 shrink-0 place-items-center" aria-label="Vorschläge" aria-expanded={shown} onClick={() => setOpened(!shown)}><Plus className={`size-6 transition-transform ${shown ? "rotate-45" : ""}`} aria-hidden /></button>
         </Composer></div>}>
       {!on ? <><p className="text-[1.0625rem] leading-6 text-pretty">Der Coach ordnet dir ein, was du gerade siehst, und beantwortet Fragen dazu. Dafür braucht er eine KI, die du einmal einschaltest.</p><button type="button" className={`${primary} mt-5 w-full`} onClick={setup}>Coach einschalten</button></>
         : turns.length ? <div ref={list} onWheel={free} onTouchMove={free}><Turns source={source} send={send} renew={setup} always={opinion} /><div ref={end} className="h-px" /></div>
-        : <div className="my-auto text-center"><p className="text-3xl font-medium text-balance">Was möchtest du wissen?</p><p className="mx-auto mt-3 max-w-72 text-sm text-soft">Antworten können falsch sein und ersetzen keine ärztliche Beratung.</p></div>}
+        : <div className="chat-hello my-auto text-center"><p className="text-3xl font-medium text-balance">Was möchtest du wissen?</p><p className="mx-auto mt-3 max-w-72 text-sm text-soft">Antworten können falsch sein und ersetzen keine ärztliche Beratung.</p></div>}
     </Drawer>
   );
 }
