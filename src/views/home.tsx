@@ -62,6 +62,8 @@ function insights(d: Day, days: Map<DayKey, Day>, today: boolean): { title: stri
 /** Ruhiger Knopf in einer Karte. */
 const soft = `${button} rounded-xl bg-raised px-2 text-sm`;
 const READ = "pulswerk.gelesen";
+/** Der Rat wechselt über den Tag seinen Titel. Abgehakt bleibt er bis morgen weg. */
+const ADVICE = "rat", REVIEW = "rueckblick";
 type Read = Record<DayKey, string[]>;
 /** Gelesene Hinweise je Tag. Gemerkt wird der Titel, damit ein neuer Hinweis nach dem Abruf trotzdem erscheint. */
 const loadRead = (): Read => { try { return JSON.parse(localStorage.getItem(READ) ?? "{}"); } catch { return {}; } };
@@ -77,7 +79,14 @@ export function Home({ day, days, data, profile, today, demo, hidden, recording,
   const r = day.recovery?.score ?? null, advice = useMemo(() => (today ? adviceFor(day, days, Date.now() / 1000) : null), [today, day, days]), target = advice?.target ?? null;
   const week = Array.from({ length: 7 }, (_, i) => shiftDay(day.key, -i));
   const three = scores(day, advice ? target : r === null ? null : strainTarget(r, day.key, days)), read = seen[day.key] ?? [], cards = !show("hinweise") ? [] : [...(today ? reminders.filter((c) => !isQuiet(seen, week, c.title)) : []), ...insights(day, days, today)].filter((c) => !read.includes(c.title));
-  const checks = vitalsOf(day, days), word = today && show("rat") ? counsel(day, days, Date.now() / 1000, checks) : null, week7 = show("rueckblick") && isSunday(day.key) ? reviewOf(days, day.key, Date.now() / 1000) : null, known = checks.filter((v) => v.state), fine = known.filter((v) => v.state !== "auffällig").length;
+  const tick = (id: string) => { const next = { ...seen, [day.key]: [...read, id] }; setSeen(next); saveRead(next); };
+  const checks = vitalsOf(day, days), word = today && show("rat") && !read.includes(ADVICE) ? counsel(day, days, Date.now() / 1000, checks) : null, week7 = show("rueckblick") && !read.includes(REVIEW) && isSunday(day.key) ? reviewOf(days, day.key, Date.now() / 1000) : null, known = checks.filter((v) => v.state), fine = known.filter((v) => v.state !== "auffällig").length;
+  /** Alles zum Abhaken liegt in einem Stapel, der Rat für heute vorn. */
+  const hints: { id: string; title: string; body: ReactNode; to?: string }[] = [
+    ...(word ? [{ id: ADVICE, title: word.title, body: word.text, to: "ausblick" }] : []),
+    ...(week7 ? [{ id: REVIEW, title: "Rückblick auf deine Woche", body: <dl className="mt-1 space-y-2">{([[week7.early ? "Diese Woche" : "Besser", week7.better], [week7.early ? "Vergleich" : "Schlechter", week7.worse], ["Nächste Woche", week7.hint]] as const).map(([name, text]) => <div key={name}><dt className="text-sm caps">{name}</dt><dd className="leading-snug text-pretty text-soft">{text}</dd></div>)}</dl> }] : []),
+    ...cards.map((c) => ({ id: c.title, title: c.title, body: c.text, to: c.to })),
+  ];
   const stress = stressOf(day, data), stressValue = today ? stress.now?.value ?? null : stress.average, band = stressValue === null ? null : stressBand(stressValue);
   const plan = planProgress(days, day.key, goalsOf(profile, days)), left = 6 - weekOf(day.key).indexOf(day.key);
   const latest = day.workouts.reduce<Day["workouts"][number] | null>((a, b) => (a && a.workout.end > b.workout.end ? a : b), null);
@@ -97,18 +106,14 @@ export function Home({ day, days, data, profile, today, demo, hidden, recording,
         ))}
       </div>
 
-      {word && <button type="button" className="mt-7 flex w-full items-center gap-3 rounded-2xl bg-panel p-4 text-left active:opacity-80" onClick={() => go("ausblick")}><span className="min-w-0 flex-1"><span className="block text-xl leading-snug font-semibold text-balance">{word.title}</span><span className="mt-1 block text-base leading-snug text-pretty text-soft">{word.text}</span></span><ChevronRight className="size-5 shrink-0 text-soft" aria-hidden /></button>}
-      {week7 && <section className={`${word ? "mt-3" : "mt-7"} rounded-2xl bg-panel p-4`}><h2 className="text-sm caps">Rückblick auf deine Woche</h2>
-        <dl className="mt-3 space-y-3">{([[week7.early ? "Diese Woche" : "Besser", week7.better], [week7.early ? "Vergleich" : "Schlechter", week7.worse], ["Nächste Woche", week7.hint]] as const).map(([name, text]) => <div key={name}><dt className="font-medium">{name}</dt><dd className="leading-snug text-pretty text-soft">{text}</dd></div>)}</dl></section>}
-
-      <div ref={ticks}><Stack key={day.key} className={word || week7 ? "mt-3" : "mt-7"} items={cards.map((card) => ({ id: card.title, node: (
+      <div ref={ticks}><Stack key={day.key} className="mt-7" items={hints.map(({ id, title, body, to }) => ({ id, node: (
         <div className="flex items-start gap-3 rounded-2xl bg-panel p-4">
-          <button type="button" className="flex-1 text-left" onClick={() => go(card.to)}><span className="block text-base font-medium">{card.title}</span><span className="block text-base leading-snug text-pretty text-soft">{card.text}</span></button>
-          <button type="button" data-tick className="grid min-h-14 w-11 shrink-0 place-items-center rounded-xl bg-raised py-1.5" aria-label={`Gelesen, noch ${cards.length}`} onClick={() => { const next = { ...seen, [day.key]: [...read, card.title] }; setSeen(next); saveRead(next); requestAnimationFrame(() => (ticks.current?.querySelector<HTMLElement>("[data-tick]") ?? head.current)?.focus({ preventScroll: true })); }}><Check className="size-5" strokeWidth={3} /><span className="figure text-sm">{cards.length}</span></button>
+          {to === undefined ? <div className="min-w-0 flex-1"><h2 className="text-base font-medium">{title}</h2>{body}</div> : <button type="button" className="min-w-0 flex-1 text-left active:opacity-80" onClick={() => go(to)}><span className="block text-base font-medium">{title}</span><span className="block text-base leading-snug text-pretty text-soft">{body}</span></button>}
+          <button type="button" data-tick className="grid min-h-14 w-11 shrink-0 place-items-center rounded-xl bg-raised py-1.5" aria-label={`Gelesen, noch ${hints.length}`} onClick={() => { tick(id); requestAnimationFrame(() => (ticks.current?.querySelector<HTMLElement>("[data-tick]") ?? head.current)?.focus({ preventScroll: true })); }}><Check className="size-5" strokeWidth={3} /><span className="figure text-sm">{hints.length}</span></button>
         </div>
       ) }))} /></div>
 
-      {show("monitore") && <div className={`${cards.length ? "mt-3" : "mt-7"} grid grid-cols-2 gap-3`}>
+      {show("monitore") && <div className={`${hints.length ? "mt-3" : "mt-7"} grid grid-cols-2 gap-3`}>
         <Tile title="Health Monitor" onClick={() => go("gesundheit")} badge={known.length ? (fine === known.length ? <Check className="size-5" strokeWidth={3} /> : known.length - fine) : "–"} color={!known.length ? "var(--color-soft)" : fine === known.length ? "var(--color-gut)" : "var(--color-warm)"} head={!known.length ? "Lernt noch" : fine === known.length ? "Im Bereich" : "Auffällig"} note={known.length ? `${fine}/${known.length} Werte` : "Ab 7 Nächten"} />
         <Tile title="Stressmonitor" onClick={() => go("stress")} badge={stressValue === null ? "–" : num(stressValue, 1)} color={band ? STRESS_COLOR[band] : "var(--color-soft)"} head={band ?? "Kein Wert"} note={today && stress.now ? clock(stress.now.time) : band ? "Schnitt" : "Nicht gemessen"} />
       </div>}
