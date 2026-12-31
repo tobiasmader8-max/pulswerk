@@ -32,7 +32,7 @@ export function useSize() {
  * Der gewählte Messpunkt. Nach einem Fingertipp bleibt er stehen, bis woanders getippt oder gerollt wird, mit der Maus nur unter dem Zeiger.
  * Die Pfeiltasten gehen Punkt für Punkt weiter.
  */
-export function usePick(count: number, left: number, plot: number, /** Sucht den Punkt nach Lage statt nur nach der Breite. */ find?: (x: number, y: number) => number) {
+export function usePick(count: number, left: number, plot: number) {
   const [chosen, set] = useState<number | null>(null), [svg, setSvg] = useState<SVGSVGElement | null>(null), at = chosen !== null && chosen < count ? chosen : null, held = at !== null;
   useEffect(() => {
     if (!held) return;
@@ -40,7 +40,7 @@ export function usePick(count: number, left: number, plot: number, /** Sucht den
     addEventListener("pointerdown", elsewhere);
     return () => removeEventListener("pointerdown", elsewhere);
   }, [held, svg]);
-  const move = (e: PointerEvent) => { const box = e.currentTarget.getBoundingClientRect(); set(find ? find(e.clientX - box.left, e.clientY - box.top) : Math.max(0, Math.min(count - 1, Math.floor(((e.clientX - box.left - left) / plot) * count)))); };
+  const move = (e: PointerEvent) => set(Math.max(0, Math.min(count - 1, Math.floor(((e.clientX - e.currentTarget.getBoundingClientRect().left - left) / plot) * count))));
   const keys = (e: KeyboardEvent) => {
     const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
     if (e.key === "Escape") set(null);
@@ -51,14 +51,14 @@ export function usePick(count: number, left: number, plot: number, /** Sucht den
   return [at, { ref: setSvg, "data-pick": true, tabIndex: 0, className: "block touch-pan-y select-none", onPointerDown: move, onPointerMove: move, onPointerCancel: () => set(null), onPointerLeave: (e: PointerEvent) => { if (e.pointerType === "mouse") set(null); }, onBlur: () => set(null), onKeyDown: keys }] as const;
 }
 
-export function niceTicks(min: number, max: number, parts = 3) {
-  const raw = (max - min) / parts || 1, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map((k) => k * p).find((s) => s >= raw)!;
+function niceTicks(min: number, max: number) {
+  const raw = (max - min) / 3 || 1, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map((k) => k * p).find((s) => s >= raw)!;
   const out: number[] = [];
   for (let v = Math.ceil(min / step) * step; v <= max + 1e-9; v += step) out.push(v);
   return out;
 }
 
-export const RIGHT = 44, TOP = 8, BOTTOM = 20;
+const RIGHT = 44, TOP = 8, BOTTOM = 20;
 type Common = { height?: number; label: string; format: (v: number) => string; /** Kurzform für die Achse, sonst `format` ohne Einheit. */ axis?: (v: number) => string; idle: ReactNode };
 const short = (format: (v: number) => string) => (v: number) => format(v).replace(/ .*/, "");
 /** Für Vorleseprogramme: Das Bild selbst sagt ihnen nichts. */

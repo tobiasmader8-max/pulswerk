@@ -1,6 +1,6 @@
 import { Minus, Pencil } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { clock, dayName, fine, num } from "../lib/format";
+import { clock, num } from "../lib/format";
 import { pairsOf, placeText } from "../lib/pairs";
 import { feel } from "../lib/haptics";
 import { stressBand, stressOf, zoneBounds, type Day } from "../lib/metrics";
@@ -8,14 +8,13 @@ import type { Data, DayKey, Profile } from "../lib/model";
 import { adviceFor } from "../lib/rest";
 import { pulseScale, SignalChart, zoneSteps } from "../ui/charts";
 import { Drawer } from "../ui/drawer";
-import { ScatterChart } from "../ui/scatter";
 import { Arrow, button, enough, OpenCard, spanText, Stat, STRESS_COLOR } from "../ui/parts";
 import { Reorder } from "../ui/reorder";
 import { Track } from "../ui/sheet";
 import { average } from "../ui/trend";
 import { StressCurve } from "./health";
 import { before, vitalTone } from "./home";
-import { EfficiencyCard, formatOf, GROUPS, isVital, MARKS, NeedCard, RhythmCard, runningNote, settled, shortOf, StressCard, TrendArrow, TrendCard, type Group, type MarkId } from "./marks";
+import { EfficiencyCard, formatOf, GROUPS, isVital, MARKS, NeedCard, PulsePair, RhythmCard, runningNote, settled, shortOf, StressCard, TrendArrow, TrendCard, type Group, type MarkId } from "./marks";
 import { Hypnogram } from "./sleep";
 
 type Source = { day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean; go: (to: string) => void };
@@ -42,12 +41,9 @@ const EXTRAS: Record<string, Extra> = {
     const s = stressOf(day, data), v = today ? s.now?.value ?? null : s.average, band = v === null ? null : stressBand(v);
     return <Panel title="Stressmonitor" open={() => go("stress")}>{s.total > 0 ? <><p className="mb-2 flex items-baseline justify-between gap-3 text-sm text-soft"><span>{today && s.now ? `Zuletzt ${clock(s.now.time)}` : "Tagesschnitt"}</span>{band && <span className="caps" style={{ color: STRESS_COLOR[band] }}>{band}<b className="figure ml-2 text-xl text-ink">{num(v!, 1)}</b></span>}</p><StressCurve day={day} days={days} points={s.points} /></> : <None>Für diesen Tag hat der Strap keinen Stress gemessen.</None>}</Panel>;
   } },
-  hrvpuls: { name: "HRV und Ruhepuls", group: "erholung", node: ({ day, days, go }) => {
-    const nights = pairsOf([...before(days, day.key, 59), day]), own = nights.at(-1)?.key === day.key ? nights.at(-1)! : null, on = dayName(day.key);
-    return <Panel title="HRV und Ruhepuls" open={() => go("wert/hrv")}>{nights.length < 3 ? <None>Dafür braucht es mindestens drei Nächte mit HRV und Ruhepuls.</None> : <>
-      <ScatterChart key={day.key} points={nights.map((n) => ({ key: n.key, label: dayName(n.key), x: n.rhr, y: n.hrv }))} lit={own?.key ?? null} x={{ name: "Ruhepuls", format: (v) => `${fine(v)} bpm` }} y={{ name: "HRV", format: (v) => `${fine(v)} ms` }} />
-      <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-soft">{own && <span className="flex items-center gap-2"><span className="size-3 rounded-full bg-ink" aria-hidden />{on}</span>}<span className="flex items-center gap-2"><span className="size-3 rounded-full bg-curve" aria-hidden />{own ? "Nächte davor, ältere blasser" : "Nächte, ältere blasser"}</span><span className="flex items-center gap-2"><span className="w-4 border-t-2 border-dashed border-soft" aria-hidden />Dein Schnitt</span></p>
-      {own && nights.length >= 7 && <p className="mt-3 text-pretty">{placeText(own, nights.slice(0, -1))}</p>}</>}</Panel>;
+  hrvpuls: { name: "HRV vs. Ruhepuls", group: "erholung", node: ({ day, days, go }) => {
+    const nights = pairsOf([...before(days, day.key, 59), day]), own = nights.at(-1)?.key === day.key ? nights.at(-1)! : null;
+    return <Panel title="HRV vs. Ruhepuls" open={() => go("wert/hrv")}><PulsePair day={day} days={days} />{own && nights.length >= 7 && <p className="mt-3 text-pretty">{placeText(own, nights.slice(0, -1))}</p>}</Panel>;
   } },
   nachtpuls: { name: "Puls in der Nacht", group: "schlaf", node: ({ day, data, go }) => {
     const n = day.sleep?.night, from = (n?.start ?? 0) - 1800, to = (n?.end ?? 0) + 1800, hr = n ? data.minutes.pulse(from, to) : [];

@@ -320,6 +320,15 @@ export function TrendCard({ id, title = MARKS[id].long ?? MARKS[id].name, day, d
     </OpenCard>
   );
 }
+/** HRV und Ruhepuls einer Woche, gezeichnet wie Schlaf gegen Bedarf. Beide teilen sich eine Achse, die Zahl an jedem Punkt nennt den Wert. */
+export function PulsePair({ day, days }: { day: Day; days: Map<DayKey, Day> }) {
+  const slots = slotsOf(days, day.key, 7), pick = (id: "hrv" | "rhr") => slots.map((s) => (s.day ? MARKS[id].pick(s.day) : null)), hrv = pick("hrv"), rhr = pick("rhr"), all = [...hrv, ...rhr].flatMap((v) => v ?? []);
+  if (!all.length) return <p className="text-soft">In dieser Woche gibt es keine Werte. {NO_NIGHT}</p>;
+  const ticks = niceTicks(Math.max(0, Math.min(...all) - 8), Math.max(...all) + 8), whole = (v: number) => num(v);
+  return <ColumnChart plain label={`HRV und Ruhepuls von ${dateShort(slots[0].key)} bis ${slots.at(-1)!.label}`} lit={day.key} min={ticks[0]} max={ticks.at(-1)!} ticks={ticks} axis={whole} legend={[{ name: "HRV (ms)", color: "var(--color-curve)", ring: true }, { name: "Ruhepuls (bpm)", color: "var(--color-gut)", ring: true }]}
+    columns={slots.map((s, i) => ({ key: s.key, tick: s.tick, sub: s.sub, label: s.label, text: hrv[i] === null && rhr[i] === null ? null : `HRV ${hrv[i] === null ? "–" : `${num(hrv[i])} ms`}, Ruhepuls ${rhr[i] === null ? "–" : `${num(rhr[i])} bpm`}` }))}
+    tracks={[{ name: "rhr", color: "var(--color-gut)", values: rhr, format: whole }, { name: "hrv", color: "var(--color-curve)", values: hrv, format: whole }]} />;
+}
 /** Die letzten sieben Tage in jedem Wert der Seite. Antippen öffnet den langen Verlauf. */
 export function WeekTrends({ group, day, days, go }: { group: Group; day: Day; days: Map<DayKey, Day>; go: (to: string) => void }) {
   return (
