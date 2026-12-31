@@ -99,7 +99,7 @@ export function Home({ day, days, data, profile, today, demo, hidden, recording,
 
       {word && <button type="button" className="mt-7 flex w-full items-center gap-3 rounded-2xl bg-panel p-4 text-left active:opacity-80" onClick={() => go("ausblick")}><span className="min-w-0 flex-1"><span className="block text-xl leading-snug font-semibold text-balance">{word.title}</span><span className="mt-1 block text-base leading-snug text-pretty text-soft">{word.text}</span></span><ChevronRight className="size-5 shrink-0 text-soft" aria-hidden /></button>}
       {week7 && <section className={`${word ? "mt-3" : "mt-7"} rounded-2xl bg-panel p-4`}><h2 className="text-sm caps">Rückblick auf deine Woche</h2>
-        <dl className="mt-3 space-y-3">{([["Besser", week7.better], ["Schlechter", week7.worse], ["Nächste Woche", week7.hint]] as const).map(([name, text]) => <div key={name}><dt className="font-medium">{name}</dt><dd className="leading-snug text-pretty text-soft">{text}</dd></div>)}</dl></section>}
+        <dl className="mt-3 space-y-3">{([[week7.early ? "Diese Woche" : "Besser", week7.better], [week7.early ? "Vergleich" : "Schlechter", week7.worse], ["Nächste Woche", week7.hint]] as const).map(([name, text]) => <div key={name}><dt className="font-medium">{name}</dt><dd className="leading-snug text-pretty text-soft">{text}</dd></div>)}</dl></section>}
 
       <div ref={ticks}><Stack key={day.key} className={word || week7 ? "mt-3" : "mt-7"} items={cards.map((card) => ({ id: card.title, node: (
         <div className="flex items-start gap-3 rounded-2xl bg-panel p-4">

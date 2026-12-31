@@ -16,7 +16,7 @@ const ITEMS: Item[] = [
 export const isSunday = (key: DayKey) => weekOf(key)[6] === key;
 
 /** Drei Sätze zur Woche bis zu diesem Sonntag: was besser wurde, was schlechter und worauf es ankommt. Null, solange die Woche zu wenige Nächte hat. */
-export function reviewOf(days: Map<DayKey, Day>, sunday: DayKey, now: number): { better: string; worse: string; hint: string } | null {
+export function reviewOf(days: Map<DayKey, Day>, sunday: DayKey, now: number): { better: string; worse: string; hint: string; /** Es gibt noch keine Wochen zum Vergleichen. */ early: boolean } | null {
   const list = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => days.get(shiftDay(sunday, -to + i))).filter((d) => d !== undefined), week = list(0, 6), before = list(7, 34), today = dayKey(now);
   const nights = week.flatMap((d) => d.sleep ?? []);
   if (nights.length < 3) return null;
@@ -27,7 +27,7 @@ export function reviewOf(days: Map<DayKey, Day>, sunday: DayKey, now: number): {
     const gap = mean(a) - mean(b), size = Math.abs(gap) / Math.max(x.least, (1.5 * spread(b)) / Math.sqrt(a.length));
     return [{ x, size, up: Math.sign(gap) === x.good, text: `${x.name} lag${x.name === "Deine Schritte am Tag" ? "en" : ""} im Schnitt bei ${x.say(mean(a))}, in den Wochen davor bei ${x.say(mean(b))}.` }];
   });
-  if (!found.length) return { better: `Du hast im Schnitt ${hours(mean(nights.map((s) => s.asleep)))} h geschlafen.`, worse: `Ein Vergleich kommt, sobald ${NIGHTS_NEEDED} Nächte aus den Wochen davor da sind.`, hint: "Trag den Strap jede Nacht, dann lernt Pulswerk am schnellsten." };
+  if (!found.length) return { better: `Du hast im Schnitt ${hours(mean(nights.map((s) => s.asleep)))} h geschlafen.`, worse: `Ein Vergleich kommt, sobald ${NIGHTS_NEEDED} Nächte aus den Wochen davor da sind.`, hint: "Trag den Strap jede Nacht, dann lernt Pulswerk am schnellsten.", early: true };
   const top = (up: boolean) => found.filter((f) => f.up === up && f.size >= 1).sort((p, q) => q.size - p.size)[0], better = top(true), worse = top(false);
-  return { better: better?.text ?? "Nichts hat sich deutlich verbessert, das ist normal.", worse: worse?.text ?? "Kein Wert ist deutlich schlechter geworden.", hint: worse?.x.hint ?? "Mach nächste Woche einfach so weiter." };
+  return { better: better?.text ?? "Nichts hat sich deutlich verbessert, das ist normal.", worse: worse?.text ?? "Kein Wert ist deutlich schlechter geworden.", hint: worse?.x.hint ?? "Mach nächste Woche einfach so weiter.", early: false };
 }

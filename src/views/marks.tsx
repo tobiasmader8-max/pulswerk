@@ -200,9 +200,12 @@ export const settled = (id: MarkId, key: DayKey) => !(GROUPS.belastung as MarkId
 /** Solange der Tag läuft, urteilt der Pfeil über den Schnitt: die letzten sieben vollen Tage gegen die 30 davor. */
 export function TrendArrow({ id, past, least }: { id: MarkId; past: Day[]; least: number }) {
   const all = past.flatMap((d) => MARKS[id].pick(d) ?? []), week = all.slice(-7);
-  return all.length < 14 ? null : <Arrow value={average(week)!} usual={average(all)!} good={MARKS[id].good} least={least} />;
+  return all.length < TREND_DAYS ? null : <Arrow value={average(week)!} usual={average(all)!} good={MARKS[id].good} least={least} />;
 }
-export const RUNNING = "Solange der Tag läuft, zeigt der Pfeil am Ø deine letzten 7 Tage ohne heute.";
+const TREND_DAYS = 14;
+/** Erklärt den Pfeil am Ø, sobald es ihn gibt. */
+export const runningNote = (ids: MarkId[], day: DayKey, count: number) => (count >= TREND_DAYS && ids.some((id) => !settled(id, day)) ? ` ${RUNNING}` : "");
+const RUNNING = "Solange der Tag läuft, zeigt der Pfeil am Ø deine letzten 7 Tage ohne heute.";
 const EFFORT: { name: string; range: string; over: number; color: string }[] = [["Alles gegeben", "über 18", 18, 100], ["Hoch", "14,1 bis 18", 14, 80], ["Mittel", "10,1 bis 14", 10, 62], ["Leicht", "bis 10", -1, 45]].map(([name, range, over, share]) => ({ name: name as string, range: range as string, over: over as number, color: `color-mix(in srgb, var(--color-strain) ${share}%, #0f1518)` }));
 const effortOf = (v: number) => EFFORT.find((e) => Math.round(v * 10) / 10 > e.over)!;
 /** So breit ist das graue Band um den Schnitt, in der Einheit des Werts. */
@@ -302,7 +305,7 @@ export function KeyRows({ ids, day, days, past, today, go }: { ids: MarkId[]; da
           {settled(id, day.key) && v !== null && usual !== null && <Arrow young={!enough(past.length)} value={v} usual={usual} good={m.good} least={least} tone={isVital(id) ? vitalTone(id as "hrv", day, days) : undefined} />}
           <span className="figure text-right"><span className="block text-xl leading-tight">{v === null ? "–" : show(v)}</span>{usual !== null && <span className="flex items-center justify-end gap-1.5 text-sm text-soft">{!settled(id, day.key) && <TrendArrow id={id} past={past} least={least} />}Ø {brief(usual)}</span>}</span><ChevronRight className="-ml-1 size-5 shrink-0 text-soft" aria-hidden /></button></li>;
       })}</ul>
-      <p className="border-t border-line pt-3 text-sm text-soft"><span className="text-ink">{today ? "Heute" : dayName(day.key)}</span> und {past.length >= 21 ? "die 30 Tage" : past.length === 1 ? "der Tag" : `die ${past.length} Tage`} davor.{ids.some((id) => !settled(id, day.key)) && ` ${RUNNING}`}</p>
+      <p className="border-t border-line pt-3 text-sm text-soft"><span className="text-ink">{today ? "Heute" : dayName(day.key)}</span> und {past.length >= 21 ? "die 30 Tage" : past.length === 1 ? "der Tag" : `die ${past.length} Tage`} davor.{runningNote(ids, day.key, past.length)}</p>
     </section>
   );
 }

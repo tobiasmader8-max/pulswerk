@@ -13,7 +13,7 @@ import { Track } from "../ui/sheet";
 import { average } from "../ui/trend";
 import { StressCurve } from "./health";
 import { before, vitalTone } from "./home";
-import { EfficiencyCard, formatOf, GROUPS, isVital, MARKS, NeedCard, RhythmCard, RUNNING, settled, shortOf, StressCard, TrendArrow, TrendCard, type Group, type MarkId } from "./marks";
+import { EfficiencyCard, formatOf, GROUPS, isVital, MARKS, NeedCard, RhythmCard, runningNote, settled, shortOf, StressCard, TrendArrow, TrendCard, type Group, type MarkId } from "./marks";
 import { Hypnogram } from "./sleep";
 
 type Source = { day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean; go: (to: string) => void };
@@ -70,7 +70,7 @@ export function Board({ chosen, change, ...s }: Source & { /** Fehlt, solange ni
     <section className="mt-9">
       <div className="mb-3 flex items-center justify-between gap-3"><h2 className="text-xl font-medium">Mein Dashboard</h2><button type="button" className="-mr-1 flex min-h-11 items-center gap-2 px-1 text-sm caps" aria-label="Dashboard anpassen" onClick={() => setOpen(true)}>Anpassen<Pencil className="size-4.5" aria-hidden /></button></div>
       <div className="space-y-3">{ids.map((id) => { const key = id.slice(2); return <div key={id} className="empty:hidden">{id[0] === "k" ? EXTRAS[key].node(all) : id[0] === "g" ? <TrendCard id={key as MarkId} day={s.day} days={s.days} go={s.go} /> : <ValueRow id={key as MarkId} {...all} />}</div>; })}</div>
-      {ids.some((id) => id[0] === "w") && <p className="mt-3 text-sm text-soft">Ø ist dein Schnitt {past.length >= 21 ? "der letzten 30 Tage" : spanText(past.length)}.{ids.some((id) => id[0] === "w" && !settled(id.slice(2) as MarkId, s.day.key)) && ` ${RUNNING}`}</p>}
+      {ids.some((id) => id[0] === "w") && <p className="mt-3 text-sm text-soft">Ø ist dein Schnitt {past.length >= 21 ? "der letzten 30 Tage" : spanText(past.length)}.{runningNote(ids.flatMap((id) => (id[0] === "w" ? [id.slice(2) as MarkId] : [])), s.day.key, past.length)}</p>}
       {!ids.length && <p className="rounded-2xl bg-panel p-4 text-soft">Dein Dashboard ist leer. Tippe auf „Anpassen“ und such dir Werte und Graphen aus.</p>}
       {open && <Customize ids={ids} close={() => setOpen(false)} save={change} />}
     </section>
