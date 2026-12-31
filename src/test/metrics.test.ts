@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoData } from "../lib/demo";
-import { baseline, buildDays, nightStats, nightStress, nightStressOf, stressZones, sleepRhythm, planProgress, pulseCurve, pulseTime, goalsOf, restingEnergy, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
+import { baseline, buildDays, nightStats, nightStress, nightStressOf, stressZones, sleepRhythm, sleepScore, planProgress, pulseCurve, pulseTime, goalsOf, restingEnergy, recovery, sleepNeed, strainOf, stressOf, tonight, vitals, weekOf, workoutStats, zoneBounds, zoneOf, zoneRange, type NightStats } from "../lib/metrics";
 import { dayKey, dayStart, DEFAULT_PROFILE, emptyData, Minutes, shiftDay, type Workout } from "../lib/model";
 import { smooth } from "../lib/smooth";
 import { validZones } from "../lib/profile";
@@ -11,19 +11,57 @@ const night = (start: number, minutes: number): Night => ({ time: start, start, 
 const stat = (i: number, o: Partial<NightStats> = {}): NightStats => ({ night: night(T0 + i * 86400, 480), asleep: 460, awake: 20, efficiency: 96, hrv: 60, rhr: 50, breath: 14, spo2: 97, temperature: 33.5, valid: true, worn: true, ...o });
 const usual = Array.from({ length: 14 }, (_, i) => stat(i, { hrv: 58 + (i % 5), rhr: 49 + (i % 3) }));
 
+const slept = { score: 82, earlier: [] };
+
 describe("Erholung", () => {
   it("braucht sieben gültige Nächte", () => {
     expect(baseline([1, 2, 3], 1)).toBeNull();
-    expect(recovery(stat(20), usual.slice(0, 6), 480, null)).toMatchObject({ score: null, nights: 6 });
-    expect(recovery(stat(14), usual, 480, null).score).not.toBeNull();
+    expect(recovery(stat(20), usual.slice(0, 6), slept)).toMatchObject({ score: null, nights: 6 });
+    expect(recovery(stat(14), usual, slept).score).not.toBeNull();
   });
   it("bewertet eine übliche Nacht mit rund 60 und eine schlechte klar niedriger", () => {
-    const normal = recovery(stat(14), usual, 480, null).score!, bad = recovery(stat(14, { hrv: 32, rhr: 61 }), usual, 480, null).score!;
+    const normal = recovery(stat(14), usual, slept).score!, bad = recovery(stat(14, { hrv: 32, rhr: 61 }), usual, slept).score!;
     expect(normal).toBeGreaterThan(54);
     expect(normal).toBeLessThan(70);
     expect(bad).toBeLessThan(25);
   });
-  it("gibt ohne HRV und Puls keinen Wert aus", () => expect(recovery(stat(14, { valid: false }), usual, 480, null).score).toBeNull());
+  it("wiegt HRV, Ruhepuls und Schlaf wie 60 zu 20 zu 20", () => {
+    const w = Object.fromEntries(recovery(stat(14), usual, slept).contributors.map((c) => [c.factor, c.weight]));
+    expect([w.hrv / w.rhr, w.hrv / w.sleep, w.hrv + w.rhr + w.sleep]).toEqual([3, 3, 90]);
+  });
+  it("nimmt die HRV im Tiefschlaf, sobald sie ein Übliches hat, und zeigt weiter die der Nacht", () => {
+    const deep = usual.map((n) => ({ ...n, hrvDeep: n.hrv! + 10 })), of = (hrvDeep: number, past: NightStats[] = deep) => recovery(stat(14, { hrvDeep }), past, slept);
+    expect(of(45).score!).toBeLessThan(of(72).score! - 25);
+    expect(of(45).contributors[0].value).toBe(60);
+    // Ohne eigene Vergangenheit dieser Reihe zählt die gewöhnliche HRV, sonst sähe jeder Wert auffällig aus.
+    expect(of(45, usual).score).toBe(of(72, usual).score);
+  });
+  it("gibt ohne HRV und Puls keinen Wert aus", () => expect(recovery(stat(14, { valid: false }), usual, slept).score).toBeNull());
+});
+
+describe("Schlafwert und Muskelarbeit", () => {
+  const calm = { niedrig: 80, mittel: 15, hoch: 5 }, good = { asleep: 480, need: 480, efficiency: 95, rhythm: 90, stress: calm };
+  it("setzt sich aus vier Teilen zusammen", () => {
+    expect(sleepScore({ ...good, efficiency: 100, rhythm: 100, stress: { niedrig: 100, mittel: 0, hoch: 0 } })).toBe(100);
+    expect(sleepScore(good)).toBe(97);
+    // Mehr als der Bedarf bringt nichts dazu, die Hälfte kostet 30 Punkte.
+    expect(sleepScore({ ...good, asleep: 600 })).toBe(97);
+    expect(sleepScore({ ...good, asleep: 240 })).toBe(67);
+    expect(sleepScore({ ...good, rhythm: 40 })).toBeLessThan(sleepScore(good));
+    expect(sleepScore({ ...good, stress: { niedrig: 40, mittel: 20, hoch: 40 } })).toBeLessThan(sleepScore(good));
+    expect(sleepScore({ ...good, rhythm: null, stress: null })).toBe(99);
+  });
+  it("wiegt HRV im Tiefschlaf dreifach und lässt Wachzeit weg", () => {
+    const n: Night = { ...night(T0, 120), stages: [{ kind: "tief", start: T0, end: T0 + 1800 }, { kind: "leicht", start: T0 + 1800, end: T0 + 5400 }, { kind: "wach", start: T0 + 5400, end: T0 + 7200 }] };
+    const s = nightStats(n, new Minutes(), Array.from({ length: 120 }, (_, i) => ({ kind: "hrv" as const, time: T0 + i * 60, value: i < 30 ? 80 : i < 90 ? 50 : 190 })));
+    expect(s.hrvDeep).toBeCloseTo((30 * 3 * 80 + 60 * 50) / 150, 5);
+  });
+  it("rechnet bei Kraft Muskelarbeit dazu, aber nur mit Puls und höchstens 90 Minuten", () => {
+    const w = (sport: string, min: number, hr = true): Workout => ({ id: "x", sport, start: T0, end: T0 + min * 60, pauses: [], hr: hr ? Array.from({ length: min * 6 }, (_, i) => [T0 + i * 10, 110] as [number, number]) : [], track: [], distance: null }), load = (...a: Parameters<typeof w>) => workoutStats(w(...a), new Minutes(), DEFAULT_PROFILE, 60).load;
+    expect(load("strength", 60) - load("run", 60)).toBeCloseTo(36, 5);
+    expect(load("strength", 180) - load("run", 180)).toBeCloseTo(54, 5);
+    expect(load("strength", 60, false)).toBe(0);
+  });
 });
 
 describe("Kalorien", () => {
@@ -55,7 +93,7 @@ describe("Nacht", () => {
     expect(nightStats(n, new Minutes(), hrv(400))).toMatchObject({ valid: true, rhr: null });
     expect(nightStats(n, new Minutes(), hrv(60)).valid).toBe(false);
     const old = usual.map((s) => ({ ...s, rhr: null }));
-    const r = recovery(stat(14), old, 480, null);
+    const r = recovery(stat(14), old, slept);
     expect(r.score).not.toBeNull();
     expect(r.contributors.map((c) => c.factor)).not.toContain("rhr");
   });
@@ -69,7 +107,7 @@ describe("Werte vom Strap", () => {
     for (let i = 0; i < 480; i++) d.minutes.put(nights[11].start + i * 60, 44, 0, true);
     const days = [...buildDays(d, DEFAULT_PROFILE, T0 + 11 * 86400 + 60000).values()];
     expect(days.map((x) => x.sleep!.rhr)).toEqual([50, 51, 50, 51, 50, null, 50, 51, 50, 51, 50, 51]);
-    expect(days.at(-1)).toMatchObject({ strapScore: 77, sleepScore: 71 });
+    expect(days.at(-1)).toMatchObject({ strapScore: 77, sleepScore: 95 });
     expect(days.map((x) => x.recovery!.score !== null)).toEqual([...Array(8).fill(false), true, true, true, true]);
     // Ohne Werte vom Strap zählt die eigene Messung, Nächte ohne Messung bleiben leer.
     const own = [...buildDays({ ...d, samples: [] }, DEFAULT_PROFILE, T0 + 11 * 86400 + 60000).values()];
@@ -79,7 +117,8 @@ describe("Werte vom Strap", () => {
     const n = { ...night(T0, 600), score: null, minutes: { tief: 60, leicht: 380, rem: 60, wach: 100 } }, d = { ...emptyData(), nights: [n] };
     const day = buildDays(d, DEFAULT_PROFILE, T0 + 60000).get(dayKey(n.end))!;
     expect(day.covered).toBe(104);
-    expect(day.sleepScore).toBe(77);
+    // Der Bedarf ist gedeckt, die 100 Minuten wach kosten über die Effizienz.
+    expect(day.sleepScore).toBe(97);
   });
   it("zählt nur die Phasen dieser Nacht und lässt Nächte auf dem Tisch weg", () => {
     const n: Night = { ...night(T0, 480), stages: [{ kind: "leicht", start: T0, end: T0 + 300 * 60 }, { kind: "wach", start: T0 + 300 * 60, end: T0 + 480 * 60 }] }, m = new Minutes();
@@ -229,7 +268,7 @@ describe("Tage", () => {
   it("wertet die Beispieldaten vollständig aus", () => {
     const now = T0 + 20 * 3600, days = [...buildDays(demoData(now), DEFAULT_PROFILE, now).values()], last = days.at(-1)!;
     expect(last.key).toBe(dayKey(now));
-    expect(last.recovery!.contributors.map((c) => c.factor)).toEqual(["hrv", "rhr", "sleep", "temperature", "breath", "load", "spo2"]);
+    expect(last.recovery!.contributors.map((c) => c.factor)).toEqual(["hrv", "rhr", "sleep", "temperature", "breath", "spo2"]);
     const scores = days.slice(10).flatMap((d) => d.recovery?.score ?? []);
     expect(Math.min(...scores)).toBeLessThan(60);
     expect(Math.max(...scores)).toBeGreaterThan(75);

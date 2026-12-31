@@ -13,7 +13,7 @@ export type Focus = { id: string; title: string; facts: string };
 
 const list = (v: (string | false | null | undefined)[]) => v.filter(Boolean).join("\n");
 const mean = (v: (number | null | undefined)[]) => { const n = v.flatMap((x) => x ?? []); return n.length ? n.reduce((a, b) => a + b, 0) / n.length : null; };
-const FACTOR: Record<string, string> = { hrv: "HRV", rhr: "Ruhepuls", sleep: "Schlafwert", temperature: "Hauttemperatur", breath: "Atemfrequenz", load: "Belastung am Vortag", spo2: "Blutsauerstoff" };
+const FACTOR: Record<string, string> = { hrv: "HRV", rhr: "Ruhepuls", sleep: "Schlafwert", temperature: "Hauttemperatur", breath: "Atemfrequenz", spo2: "Blutsauerstoff" };
 const VITAL: Record<string, string> = { hrv: "HRV", rhr: "Ruhepuls", breath: "Atemfrequenz", spo2: "Blutsauerstoff", temperature: "Hauttemperatur" };
 type Show = [name: string, pick: (d: Day) => number | null | undefined, format: (v: number) => string];
 const pc = (v: number) => `${num(v)} %`, hm = (v: number) => `${hours(v)} h`;

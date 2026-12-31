@@ -3,7 +3,7 @@ import { NORMAL, type Contributor, type Day, type Factor, type Recovery, type Vi
 
 const WORD: Record<Factor, { name: string; say: (v: number) => string }> = {
   hrv: { name: "Deine HRV", say: (v) => `${num(v)} ms` }, rhr: { name: "Dein Ruhepuls", say: (v) => `${num(v)} bpm` }, sleep: { name: "Dein Schlafwert", say: (v) => `${num(v)} %` },
-  temperature: { name: "Deine Hauttemperatur", say: (v) => `${num(v, 2)} °C` }, breath: { name: "Deine Atemfrequenz", say: (v) => `${num(v, 1)} pro Minute` }, load: { name: "Deine Belastung am Vortag", say: (v) => num(v, 1) }, spo2: { name: "Dein Blutsauerstoff", say: (v) => `${fine(v)} %` },
+  temperature: { name: "Deine Hauttemperatur", say: (v) => `${num(v, 2)} °C` }, breath: { name: "Deine Atemfrequenz", say: (v) => `${num(v, 1)} pro Minute` }, spo2: { name: "Dein Blutsauerstoff", say: (v) => `${fine(v)} %` },
 };
 /** Der Wert, der die Erholung heute am stärksten von einer normalen Nacht wegzieht. */
 export const mover = (r: Recovery): Contributor | null => r.contributors.reduce<Contributor | null>((best, c) => (!best || Math.abs(c.score - NORMAL) * c.weight > Math.abs(best.score - NORMAL) * best.weight ? c : best), null);
@@ -21,7 +21,7 @@ export function verdict(r: Recovery, vitals: Vital[]): string | null {
 export function sleepVerdict(day: Pick<Day, "sleep" | "need" | "sleepScore" | "nightStress" | "rhythm">, bed: number | null): { title: string; text: string } | null {
   const s = day.sleep;
   if (!s) return null;
-  const at = bed === null ? null : `${Math.floor(bed / 60)}:${String(bed % 60).padStart(2, "0")} Uhr`, missing = day.need - s.asleep, high = day.nightStress?.hoch ?? 0, good = (day.sleepScore ?? 0) >= 80;
+  const at = bed === null ? null : `${Math.floor(bed / 60)}:${String(bed % 60).padStart(2, "0")} Uhr`, missing = day.need - s.asleep, high = day.nightStress?.hoch ?? 0, good = (s.efficiency ?? 0) >= 88 && high < 10;
   // Jeweils ab 0 auffällig, ab etwa 1 deutlich.
   const causes = [
     { size: (missing - 20) / 90, title: at ? `Heute um ${at} ins Bett` : "Zu kurz geschlafen", text: `Dir fehlte Schlaf (${span(missing)}) zu deinem Bedarf von ${span(day.need)}.${good ? " Die Qualität war gut." : ""}` },

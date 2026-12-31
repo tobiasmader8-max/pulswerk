@@ -2,9 +2,9 @@
 
 Liest den Amazfit Helio Strap direkt per Bluetooth aus, im Browser oder als iPhone-App. Zeigt Erholung, Schlaf, Belastung und Vitalwerte und zeichnet Aktivitäten mit dem GPS des Handys auf. Anmeldung, Live-Puls, Akku und Abruf klappen mit einem echten Helio Strap (Firmware 3.22.0.1). Beispieldaten zeigen alles auch ohne Strap.
 
-- **Erholung:** Vergleich der Nacht mit deinem eigenen Üblichen, ab 7 Nächten
+- **Erholung:** Vergleich der Nacht mit deinem eigenen Üblichen, ab 7 Nächten. HRV, Ruhepuls und Schlaf zählen 60 zu 20 zu 20, Atmung, Temperatur und Sauerstoff ziehen nur ab. An WHOOP angelehnt, dessen Formel nicht öffentlich ist
 - **Schlaf:** Phasen, Effizienz, Schlafmangel, Puls in der Nacht
-- **Belastung:** 0 bis 21 aus Training und Alltag, Pulszonen, Zielbereich
+- **Belastung:** 0 bis 21 aus Training und Alltag, logarithmisch, mit Zuschlag für Kraft, Klettern und Intervalle, dazu Pulszonen und Zielbereich
 - **Health Monitor und Stress:** Nachtwerte gegen den üblichen Bereich, Stress je Tag von 0 bis 3
 - **Schlafplaner:** Bedarf aus Ziel, Belastung und Schlafmangel, dazu eine Bettzeit
 - **Tagebuch und Wochenplan:** Gewohnheiten antippen und sehen, wie sie mit der Erholung zusammenhängen, eigene Ziele
