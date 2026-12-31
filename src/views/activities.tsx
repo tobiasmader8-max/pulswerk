@@ -1,7 +1,7 @@
-import { Activity, ChevronLeft, ChevronRight, FileUp, FileX, HeartPulse, Hourglass, MapPin, Pencil, Play, Plus, Share, Trash2, Zap } from "lucide-react";
+import { Activity, ChevronDown, ChevronLeft, ChevronRight, FileUp, FileX, HeartPulse, Hourglass, MapPin, Pencil, Play, Plus, Share, Sparkle, Trash2, Zap } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { climb, legs, splits } from "../lib/geo";
-import { applyFilter, byWeek, itemsOf, NO_FILTER, slots, sportsOf, totals, type Filter, type Item, type Slot } from "../lib/activities";
+import { applyFilter, byWeek, itemsOf, NO_FILTER, slots, smallOf, sportsOf, totals, type Filter, type Item, type Slot } from "../lib/activities";
 import { clock, dateShort, dayName, exact, hours, km, num, shortDay, span, speed, speedUnit, timer } from "../lib/format";
 import { removeFit, type FitRide } from "../lib/fit";
 import { fitName, writeFit } from "../lib/fitout";
@@ -63,10 +63,13 @@ function FitWaiting({ ride, create, drop }: { ride: FitRide; create: () => Promi
 }
 
 export function Activities({ stand, waiting, days, go, recording, today, filter, setFilter }: { /** Letzter Abruf. */ stand: number | null; /** Karte einer wartenden Datei. */ waiting: { ride: FitRide; create: () => Promise<void>; drop: () => void } | null; days: Map<DayKey, Day>; go: (to: string) => void; recording: boolean; today: DayKey; filter: Filter; setFilter: (f: Filter) => void }) {
-  const [count, setCount] = useState(30), all = useMemo(() => itemsOf(days), [days]);
+  const [count, setCount] = useState(30), all = useMemo(() => itemsOf(days), [days]), brief = useMemo(() => smallOf(days), [days]);
   const list = applyFilter(all, filter, today), sports = sportsOf(all, applyFilter(all, { ...filter, sport: null }, today)), sum = totals(list), bars = slots(list, filter.span, today);
   const most = Math.max(30, ...bars.map((b) => b.minutes)), step = [15, 30, 60, 120, 180, 300, 600, 1200, 3000].find((s) => most / s <= 4) ?? 6000, top = Math.ceil(most / step) * step;
   const label = (b: Slot) => (b.kind === "tag" ? dayName(b.key) : b.kind === "woche" ? weekName(b.key, today) : monthName(b.key));
+  // Kurze Bewegungen stehen als eine Zeile je Tag zwischen den Aktivitäten, nur ohne Filter nach Sportart oder Karte.
+  const shown = list.slice(0, count), until = list.length > count ? shown.at(-1)!.day : null, small = filter.sport !== null || filter.route ? [] : brief.filter(([{ day }]) => (filter.span === null || day > shiftDay(today, -filter.span)) && (until === null || day >= until));
+  const rows: Row[] = [...shown.map((item) => ({ day: item.day, at: item.workout.start, item })), ...small.map((items) => ({ day: items[0].day, at: items[0].workout.start, items }))].sort((a, b) => b.at - a.at);
   const change = (f: Partial<Filter>) => { setFilter({ ...filter, ...f }); setCount(30); };
   return (
     <>
@@ -74,7 +77,7 @@ export function Activities({ stand, waiting, days, go, recording, today, filter,
       <RestBanner days={days} today={today} stand={stand} />
       {waiting && <FitWaiting {...waiting} />}
       {recording && <button type="button" className={`${primary} mt-4 w-full`} onClick={() => go("aufnahme")}><Play className="size-5 fill-current" aria-hidden />Zur laufenden Aktivität</button>}
-      {!all.length ? <div className="mt-6"><Empty>Hier erscheinen deine Aktivitäten mit Strecke, Puls und Belastung. Was der Strap selbst aufgezeichnet hat, kommt beim nächsten Abruf dazu.</Empty></div> : (
+      {!all.length && !brief.length ? <div className="mt-6"><Empty>Hier erscheinen deine Aktivitäten mit Strecke, Puls und Belastung. Was der Strap selbst aufgezeichnet hat, kommt beim nächsten Abruf dazu.</Empty></div> : (
         <>
           <div className="mt-4 grid grid-cols-4 rounded-xl bg-panel p-1 text-sm" role="group" aria-label="Zeitraum">{SPANS.map(([span, name]) => <button key={name} type="button" aria-pressed={filter.span === span} className={`min-h-11 rounded-lg ${filter.span === span ? "bg-ink font-semibold text-ground" : "text-soft"}`} onClick={() => change({ span })}>{name}</button>)}</div>
           <div className="-mx-4 mt-2 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 py-1" role="group" aria-label="Sportart">
@@ -83,9 +86,9 @@ export function Activities({ stand, waiting, days, go, recording, today, filter,
             {all.some((i) => i.workout.track.length > 1) && <button type="button" aria-pressed={filter.route} className={chip(filter.route)} onClick={() => change({ route: !filter.route })}><MapPin className="size-4" aria-hidden />Mit Karte</button>}
           </div>
 
-          {!list.length ? <div className="mt-4 rounded-2xl bg-panel p-5 text-center"><p className="text-soft">Keine Aktivität passt zu dieser Auswahl.</p><button type="button" className={`${secondary} mt-4`} onClick={() => change(NO_FILTER)}>Filter zurücksetzen</button></div> : (
+          {!rows.length ? <div className="mt-4 rounded-2xl bg-panel p-5 text-center"><p className="text-soft">Keine Aktivität passt zu dieser Auswahl.</p><button type="button" className={`${secondary} mt-4`} onClick={() => change(NO_FILTER)}>Filter zurücksetzen</button></div> : (
             <>
-              <section className="mt-4 rounded-2xl bg-panel p-4" aria-label="Zusammenfassung">
+              {list.length > 0 && <section className="mt-4 rounded-2xl bg-panel p-4" aria-label="Zusammenfassung">
                 <h2 className="text-sm caps">{filter.sport ?? (filter.route ? "Mit Karte" : "Trainingszeit")}</h2>
                 <p className="figure mt-1 text-6xl leading-none"><Value text={span(sum.minutes)} /></p>
                 <dl className="mt-4 mb-4 grid grid-cols-3 gap-3 border-t border-line pt-4">
@@ -93,12 +96,12 @@ export function Activities({ stand, waiting, days, go, recording, today, filter,
                 </dl>
                 <BarChart label="Trainingszeit im Verlauf" max={top} ticks={Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step)} idle={`Zeit je ${{ tag: "Tag", woche: "Woche", monat: "Monat" }[bars[0].kind]}`} format={span} axis={hours} height={150}
                   bars={bars.map((b) => ({ key: b.key, label: label(b), y: b.minutes, color: "var(--color-strain)", tick: b.kind === "monat" ? b.key.slice(5) : bars.length <= 7 && b.kind === "tag" ? shortDay(b.key) : dateShort(b.key) }))} />
-              </section>
+              </section>}
 
-              {byWeek(list.slice(0, count)).map((g) => (
+              {byWeek(rows).map((g) => (
                 <section key={g.week} className="mt-7">
                   <div className="mb-2 flex items-baseline justify-between px-1"><h2 className="text-sm caps">{weekName(g.week, today)}</h2><p className="figure text-soft">{span(totals(list.filter((i) => weekOf(i.day)[0] === g.week)).minutes)}</p></div>
-                  <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-panel">{g.items.map((i) => <Entry key={i.workout.id} item={i} go={go} />)}</ul>
+                  <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-panel">{g.items.map((i) => ("item" in i ? <Entry key={i.item.workout.id} item={i.item} go={go} /> : <Small key={i.day} items={i.items} go={go} />))}</ul>
                 </section>
               ))}
               {list.length > count && <button type="button" className={`${secondary} mt-6 w-full`} onClick={() => setCount(count + 30)}>Ältere zeigen</button>}
@@ -107,6 +110,23 @@ export function Activities({ stand, waiting, days, go, recording, today, filter,
         </>
       )}
     </>
+  );
+}
+
+type Row = { day: DayKey; at: number } & ({ item: Item } | { items: Item[] });
+/** Was der Strap an einem Tag nebenbei erkannt hat, zusammengefasst in einer Zeile zum Aufklappen. */
+function Small({ items, go }: { items: Item[]; go: (to: string) => void }) {
+  const [open, setOpen] = useState(false), minutes = items.reduce((n, i) => n + i.stats.active / 60, 0);
+  return (
+    <li>
+      <button type="button" className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left -outline-offset-4 active:bg-raised" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="grid w-14 shrink-0 place-items-center text-soft"><Sparkle className="size-5" aria-hidden /></span>
+        <span className="min-w-0 flex-1"><span className="block">{items.length === 1 ? "1 kurze Bewegung" : `${items.length} kurze Bewegungen`}</span><span className="block text-sm text-soft">{dayName(items[0].day)}</span></span>
+        <span className="figure shrink-0 text-soft"><Value text={span(minutes)} /></span>
+        <ChevronDown className={`size-5 shrink-0 text-soft transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+      </button>
+      {open && <ul className="divide-y divide-line border-t border-line bg-ground/50">{items.map((i) => <Entry key={i.workout.id} item={i} go={go} />)}</ul>}
+    </li>
   );
 }
 
@@ -245,9 +265,9 @@ function Manage({ item: { workout: w, stats: s }, change, remove, told, edit }: 
 }
 const Ask = ({ icon, danger, label, ...rest }: { icon: ReactNode; danger?: boolean; label: string; question: string; yes: string; run: () => void }) => <div className={`border-t border-line ${danger ? "text-bad" : ""} [&>[role=group]]:my-3 [&>[role=group]]:text-ink`}><Confirm className="flex min-h-15 w-full items-center gap-3 text-left" label={<>{icon}{label}</>} {...rest} /></div>;
 
-export function Detail({ reading, item, days, minutes, profile: now, menu, closeMenu, remove, change }: { /** Das Fenster hinter den drei Punkten ist offen. */ menu: boolean; closeMenu: () => void; minutes: Minutes; /** Einordnung durch die KI. */ reading: ReactNode; item: Day["workouts"][number]; days: Map<DayKey, Day>; profile: Profile; /** Beides fehlt bei erfundenen Aktivitäten. */ remove?: () => Promise<void>; change?: (w: Workout) => Promise<void> }) {
+export function Detail({ small, reading, item, days, minutes, profile: now, menu, closeMenu, remove, change }: { /** Das Fenster hinter den drei Punkten ist offen. */ menu: boolean; closeMenu: () => void; /** Kurz und locker, zählt nicht als Training. */ small: boolean; minutes: Minutes; /** Einordnung durch die KI. */ reading: ReactNode; item: Day["workouts"][number]; days: Map<DayKey, Day>; profile: Profile; /** Beides fehlt bei erfundenen Aktivitäten. */ remove?: () => Promise<void>; change?: (w: Workout) => Promise<void> }) {
   const profile = profileAt(now, dayKey(item.workout.start));
-  const { workout: w, stats: s } = item, sport = sportOf(w.sport), added = w.id.startsWith("m-"), [editing, setEditing] = useState(false), [note, setNote] = useState(""), title = useRef<HTMLHeadingElement>(null), [zone, setZone] = useState<number | null>(null);
+  const { workout: w, stats: s } = item, sport = sportOf(w.sport), added = w.id.startsWith("m-"), [editing, setEditing] = useState(false), [note, setNote] = useState(""), [failed, setFailed] = useState(false), title = useRef<HTMLHeadingElement>(null), [zone, setZone] = useState<number | null>(null);
   /** Oben steht jetzt anderes, darum führt der Fokus dorthin. */
   const told = (text: string) => { closeMenu(); feel("erfolg"); setNote(text); scrollTo({ top: 0 }); title.current?.focus({ preventScroll: true }); };
   const { curve, pulse, scale, pad } = usePulse(item, minutes), bounds = zoneBounds(profile);
@@ -280,6 +300,11 @@ export function Detail({ reading, item, days, minutes, profile: now, menu, close
         {steps ? <Headline value={num(steps)} name="Schritte" pill={usualSteps !== null && <><Arrow value={steps} usual={usualSteps} good={0} least={50} /><span className="sr-only">im Schnitt </span>{num(usualSteps)}</>} /> : <Split stats={s} />}
       </div>
       <p role="status" className={note ? "mt-3 rounded-xl bg-panel px-4 py-3" : "sr-only"}>{note}</p>
+      {small && <section className="mt-4 rounded-2xl bg-panel p-4" aria-label="Kurze Bewegung">
+        <p>Kurz und locker, darum zählt das nicht als Training. In der Belastung des Tages ist es enthalten.</p>
+        {change && <button type="button" className={`${secondary} mt-3 w-full`} onClick={() => { setFailed(false); change(w).then(() => told("Zählt jetzt als Training"), () => setFailed(true)); }}>Als Training behalten</button>}
+        {failed && <p role="alert" className="mt-2 text-bad">Das Speichern hat nicht geklappt. Versuche es gleich noch einmal.</p>}
+      </section>}
       <dl className="mt-6 grid grid-cols-2 gap-x-6 rounded-2xl bg-panel px-4 pb-1">
         {facts.map(([k, v, unit], i) => <div key={k} className={`py-3 ${i > 1 ? "border-t border-line" : ""}`}><dt className="text-sm text-soft caps">{k}</dt><dd className="figure mt-0.5 text-xl leading-tight">{v}{unit && v !== "–" && <span className="ml-1 text-sm font-medium text-soft">{unit}</span>}</dd></div>)}
       </dl>

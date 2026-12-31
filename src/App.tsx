@@ -256,9 +256,9 @@ export function App() {
     catch { setSaveError(true); setDraft({ ...w, pausedSince: w.end, saved: w.end }); replace("aktivitaeten"); }
   };
 
-  const store = async (w: Parameters<typeof saveWorkout>[0]) => { await saveWorkout(w); await reload(); };
+  const store = async (w: Parameters<typeof saveWorkout>[0]) => { await saveWorkout(w.strap ? { ...w, kept: true } : w); await reload(); };
   // Eine geteilte FIT-Datei kommt zur passenden Aktivität. Gibt es die noch nicht, wartet sie auf den nächsten Abruf.
-  const home = useMemo(() => (ride ? matchFit([...days.values()].flatMap((d) => d.workouts.map((x) => x.workout)).filter((w) => !w.id.startsWith("demo-")), ride) : null), [ride, days]), adding = useRef(false);
+  const home = useMemo(() => (ride ? matchFit([...days.values()].flatMap((d) => [...d.workouts, ...d.small].map((x) => x.workout)).filter((w) => !w.id.startsWith("demo-")), ride) : null), [ride, days]), adding = useRef(false);
   useEffect(() => {
     // Während einer Aufzeichnung springt nichts weg, die Datei kommt danach dran.
     if (!ride || !home || adding.current || rec) return;
@@ -340,7 +340,7 @@ export function App() {
       </main>
     );
   }
-  const item = name === "training" ? [...days.values()].flatMap((d) => d.workouts).find((w) => w.workout.id === id) : undefined;
+  const item = name === "training" ? [...days.values()].flatMap((d) => [...d.workouts, ...d.small]).find((w) => w.workout.id === id || w.workout.parts?.includes(id)) : undefined;
   const power = level ?? loadCharge(), battery = power === null ? null : `${power}%`;
   const trend = name === "alter" && id === "trend", inside = DETAILS.includes(name) || trend || (name === "wert" && id in MARKS);
   const diary = name === "tagebuch" && !empty;
@@ -393,7 +393,7 @@ export function App() {
         {name === "coach" && !empty && shown && <CoachView key={String(demo)} days={days} data={shown} profile={profile} today={today} demo={demo} back={back("coach")} go={go} setup={id === "einrichten"} />}
         {name === "nachtragen" && <AddPast recent={recentSports(days, 1)} save={async (w) => { await store(w); setDay(dayKey(w.start)); replace(`training/${w.id}`); }} />}
         {name === "aktivitaeten" && <Activities stand={demo ? null : stand} waiting={ride && !home ? { ride, create: async () => { const w = workoutFromFit(ride); await store(w); setRide(null); feel("erfolg"); setDay(dayKey(w.start)); go(`training/${w.id}`); }, drop: () => setRide(null) } : null} days={days} go={go} recording={!!rec} today={today} filter={filter} setFilter={setFilter} />}
-        {name === "training" && shown && (item ? <Detail key={id} menu={managing === path} closeMenu={() => setManaging(null)} minutes={shown.minutes} reading={<WorkoutReading item={item} days={days} data={shown} profile={profile} demo={demo} go={go} />} item={item} days={days} profile={profile} change={id.startsWith("demo-") ? undefined : store} remove={id.startsWith("demo-") ? undefined : async () => { await deleteWorkout(id); back("aktivitaeten")(); await reload(); }} /> : <Missing title="Aktivität nicht gefunden" text="Diese Aktivität gibt es nicht mehr." to="aktivitaeten" label="Zu den Aktivitäten" back={back("aktivitaeten")} />)}
+        {name === "training" && shown && (item ? <Detail key={id} small={[...days.values()].some((d) => d.small.includes(item))} menu={managing === path} closeMenu={() => setManaging(null)} minutes={shown.minutes} reading={<WorkoutReading item={item} days={days} data={shown} profile={profile} demo={demo} go={go} />} item={item} days={days} profile={profile} change={id.startsWith("demo-") ? undefined : store} remove={id.startsWith("demo-") ? undefined : async () => { await deleteWorkout(item.workout.id, item.workout.parts); back("aktivitaeten")(); await reload(); }} /> : <Missing title="Aktivität nicht gefunden" text="Diese Aktivität gibt es nicht mehr." to="aktivitaeten" label="Zu den Aktivitäten" back={back("aktivitaeten")} />)}
         {name === "mehr" && <More key={id ?? ""} weights={data?.weights ?? {}} page={id ?? ""} go={go} charge={power} stand={stand} app={app} setApp={changeApp} days={days} strap={strap} syncing={syncing} sync={() => { const h = history(); if (h) void sync(h, write).catch(() => {}); }} profile={profile} setProfile={changeProfile} demo={demo} setDemo={setDemo} applied={applied} cloudFailed={cloudFailed} reload={reload} onConnect={() => { paused.current = false; }} onDisconnect={() => { paused.current = true; }} />}
         {!shown && <Loading />}
         {!VIEWS.includes(name) && (name === "bereit" && rec ? <Missing title="Es läuft schon eine Aktivität" text="Beende sie zuerst, dann kannst du die nächste starten." to="aufnahme" label="Zur laufenden Aktivität" back={back("")} /> : <Missing title="Seite nicht gefunden" text="Diese Seite gibt es nicht." to="" label="Zur Übersicht" back={back("")} />)}

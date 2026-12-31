@@ -47,6 +47,8 @@ export function demoData(now = Date.now() / 1000, days = 45): Data {
     const plan = [null, "run", "strength", null, "bike", "run", "walk"][(Math.round(day / 86400) % 7 + 7) % 7];
     const from = day + 3600 * (17 + Math.round(rnd() * 4) / 4), took = plan === "bike" ? 74 : plan === "strength" ? 52 : plan === "walk" ? 48 : 38 + Math.round(rnd() * 14);
     const training = plan && from + took * 60 < now ? workout(plan, from, took * 60, rnd) : null;
+    // Kleinigkeiten, die der Strap nebenbei erkennt.
+    if (back % 3 === 1) for (const [h, min] of [[8, 7], [12.5, 9]]) if (day + h * 3600 + min * 60 < now) data.workouts.unshift({ id: `demo-kurz-${day + h * 3600}`, sport: "walk", name: "Gehen", start: day + h * 3600, end: day + h * 3600 + min * 60, pauses: [], hr: [], track: [], distance: null, strap: { active: min * 60, kcal: null } });
     if (training) data.workouts.unshift(training);
 
     // Tag

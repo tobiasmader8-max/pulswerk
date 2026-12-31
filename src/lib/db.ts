@@ -1,7 +1,7 @@
 import { validFit, validRide } from "./ride";
 import { renamed } from "./sports";
 import type { Night } from "../strap/history";
-import { twin, unite } from "./twins";
+import { join, twin, unite } from "./twins";
 import { dayKey, Minutes, type Chunk, type Data, type Journal, type Profile, type Sample, type StrapZones, type Weights, type Workout, type StrengthSet } from "./model";
 import { validWeights } from "./weight";
 import { validProfile } from "./profile";
@@ -137,7 +137,7 @@ export async function loadData(now = Date.now() / 1000): Promise<Data> {
     minutes: new Minutes(new Map(chunks.map((c) => [c.day, c.stress ? c : { ...c, stress: new Uint8Array(1440) }]))),
     nights: nights.map((n) => n.night).sort((a, b) => a.end - b.end),
     samples,
-    workouts: unite(workouts.map(renamed)).sort((a, b) => b.start - a.start),
+    workouts: join(unite(workouts.map(renamed))).sort((a, b) => b.start - a.start),
     journal: journal ?? {},
     weights: weights ?? {},
   };
@@ -159,22 +159,28 @@ export const saveNights = (list: Night[], cursor: Cursor) => change(["nights", "
   mark(s, list.map((night) => partOf.night(dayKey(night.end))));
   setCursor(s, cursor);
 });
-export const saveWorkout = (w: Workout) => change(["workouts", "meta"], (s) => {
-  const r = s("workouts").get(w.id) as IDBRequest<Workout | undefined>;
-  // Mit einem neuen Beginn kann sie in einen anderen Teil wandern.
-  r.onsuccess = () => { s("workouts").put(w); mark(s, [partOf.workout(w.start), ...(r.result ? [partOf.workout(r.result.start)] : [])]); };
-});
+export async function saveWorkout(w: Workout) {
+  // Eine verbundene Aktivität ersetzt beim Speichern ihre Stücke. Der Abruf darf sie nicht zurückholen.
+  const others = (w.parts ?? []).filter((id) => id !== w.id), pieces = others.length ? (await read<Workout>("workouts")).filter((x) => others.includes(x.id)) : [], before = pieces.length ? await getDeleted() : [];
+  await change(["workouts", "meta"], (s) => {
+    const r = s("workouts").get(w.id) as IDBRequest<Workout | undefined>;
+    // Mit einem neuen Beginn kann sie in einen anderen Teil wandern.
+    r.onsuccess = () => { s("workouts").put(w); mark(s, [w, ...pieces, ...(r.result ? [r.result] : [])].map((x) => partOf.workout(x.start))); };
+    for (const x of pieces) s("workouts").delete(x.id);
+    if (pieces.length) s("meta").put([...before, ...pieces.map((x) => x.id)].slice(-200), DELETED);
+  });
+}
 /** `known`: war schon einmal da. Dann wird nur der Puls danach ergänzt, damit Änderungen bleiben und Gelöschtes gelöscht bleibt. */
 export async function saveStrapWorkout(w: Workout, cursor: Cursor, known = false) {
   const old = known ? (await read<Workout>("workouts")).find((x) => x.id === w.id) : undefined;
-  await change(["workouts", "meta"], (s) => { if (!known) s("workouts").put(w); else if (old) s("workouts").put({ ...old, after: w.after, strap: { ...old.strap, ...w.strap! } }); if (!known || old) mark(s, [partOf.workout((old ?? w).start)]); setCursor(s, cursor); });
+  await change(["workouts", "meta"], (s) => { if (!known) s("workouts").put(w); else if (old && !old.parts) s("workouts").put({ ...old, after: w.after, strap: { ...old.strap, ...w.strap! } }); if (!known || old) mark(s, [partOf.workout((old ?? w).start)]); setCursor(s, cursor); });
 }
 export type StrapExtra = { zones?: StrapZones; vo2max?: number };
 /** Trägt Zonen und VO₂max des Straps bei Aktivitäten nach, die ohne sie gespeichert wurden. */
 export async function addStrapExtras(found: Map<string, StrapExtra>) {
   const list = (await read<Workout>("workouts")).flatMap((w) => {
     const x = found.get(w.id);
-    if (!w.strap || !x || ((w.strap.zones || !x.zones) && (w.vo2max || !x.vo2max))) return [];
+    if (!w.strap || w.parts || !x || ((w.strap.zones || !x.zones) && (w.vo2max || !x.vo2max))) return [];
     const zones = w.strap.zones ?? x.zones, vo2max = w.vo2max ?? x.vo2max;
     return [{ ...w, ...(vo2max && { vo2max }), strap: { ...w.strap, ...(zones && { zones }) } }];
   });
@@ -186,8 +192,8 @@ export const getDeleted = async () => (await getMeta<string[]>(DELETED)) ?? [];
 export const getNights = () => read<{ day: string; night: Night }>("nights");
 export const getWorkoutIds = async () => (await read<Workout>("workouts")).map((w) => w.id);
 /** Löscht auch die Fassung des Straps, sonst käme sie an derselben Stelle wieder zum Vorschein. */
-export async function deleteWorkout(id: string) {
-  const all = await read<Workout>("workouts"), gone = all.find((w) => w.id === id), strap = all.filter((w) => w.strap && (w.id === id || (gone && !gone.strap && twin(w, gone)))).map((w) => w.id), before = await getDeleted();
+export async function deleteWorkout(id: string, /** Bei verbundenen Aktivitäten die Kennungen aller Stücke. */ parts: string[] = []) {
+  const all = await read<Workout>("workouts"), gone = all.find((w) => w.id === id), strap = all.filter((w) => w.strap && (w.id === id || parts.includes(w.id) || (gone && !gone.strap && twin(w, gone)))).map((w) => w.id), before = await getDeleted();
   await change(["workouts", "meta"], (s) => {
     for (const x of new Set([id, ...strap])) s("workouts").delete(x);
     mark(s, all.filter((w) => w.id === id || strap.includes(w.id)).map((w) => partOf.workout(w.start)));

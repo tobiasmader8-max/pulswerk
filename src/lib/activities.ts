@@ -30,9 +30,11 @@ export function totals(items: Item[]) {
   };
 }
 
+/** Kurze Bewegungen je Tag, neueste zuerst. */
+export const smallOf = (days: Map<DayKey, Day>): Item[][] => [...days.values()].reverse().flatMap((d) => (d.small.length ? [d.small.map((w) => ({ ...w, day: d.key })).sort((a, b) => b.workout.start - a.workout.start)] : []));
 /** Nach Wochen, Montag bis Sonntag, neueste zuerst. */
-export function byWeek(items: Item[]): { week: DayKey; items: Item[] }[] {
-  const out: { week: DayKey; items: Item[] }[] = [];
+export function byWeek<T extends { day: DayKey }>(items: T[]): { week: DayKey; items: T[] }[] {
+  const out: { week: DayKey; items: T[] }[] = [];
   for (const i of items) {
     const week = weekOf(i.day)[0];
     if (out.at(-1)?.week === week) out.at(-1)!.items.push(i); else out.push({ week, items: [i] });

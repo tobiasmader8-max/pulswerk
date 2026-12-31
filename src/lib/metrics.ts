@@ -3,6 +3,7 @@ import type { Night } from "../strap/history";
 import { cooldown, type Cooldown } from "./cooldown";
 import { pausedSeconds } from "./geo";
 import { napOf } from "./behaviors";
+import { untouched } from "./twins";
 import { dayKey, dayStart, shiftDay, type Data, type DayKey, type Journal, type Minutes, type Plan, type Profile, type Sample, type Workout } from "./model";
 
 /** Die Rechenwege folgen docs/algorithms/calculations.md von unstrap, siehe THIRD_PARTY_NOTICES.md. */
@@ -481,7 +482,10 @@ export type Day = {
   /** Letzte Einzelmessung des Sauerstoffs an diesem Tag, wie Zepp sie groß zeigt. */ oxygen: { time: number; value: number } | null;
   key: DayKey; start: number; end: number; /** Minuten mit gemessenem Puls. */ seen: number; sleep: NightStats | null; /** Wie gleichmäßig die Schlafzeiten sind, in Prozent. */ rhythm: number | null; /** Um so viel Prozent liegt der Puls im Schlaf unter dem üblichen am Tag. */ dip: number | null; /** Anteile der Nacht mit niedrigem, mittlerem und hohem Stress, zusammen 100. */ nightStress: Record<StressBand, number> | null; /** Punkte von 0 bis 100 für Dauer und Güte. */ sleepScore: number | null; /** Schlafbedarf in Minuten und wie viel Prozent davon erreicht sind. */ need: number; /** Der Bedarf nach Gründen. */ needs: Need; covered: number | null; /** Erholungswert des Straps zum Vergleich. */ strapScore: number | null; shortfall: number | null; recovery: Recovery | null;
   load: number; strain: number | null; steps: number | null; /** Geschätzter Gesamtverbrauch, am laufenden Tag bis jetzt. */ kcal: number | null; zones: number[]; workouts: { workout: Workout; stats: WorkoutStats }[];
+  /** Vom Strap erkannt, aber kurz und locker. Zählt voll zu Belastung und Verbrauch, nicht als Training. */ small: { workout: Workout; stats: WorkoutStats }[];
 };
+/** Was der Strap nebenbei erkennt: unter 15 Minuten und locker. Kurz und hart bleibt ein Training. */
+const isSmall = (w: Workout, s: WorkoutStats) => untouched(w) && s.active < 900 && (s.strain ?? 0) < 2 && s.zones[4] + s.zones[5] < 2;
 
 /** Grundumsatz in kcal je Minute nach Schofield, er kommt ohne Körpergröße aus. */
 export function restingEnergy(p: Profile): number | null {
@@ -493,16 +497,23 @@ export function restingEnergy(p: Profile): number | null {
 /** Gehen kostet rund 0,5 kcal je Kilo und Kilometer über der Ruhe, bei etwa 1400 Schritten je Kilometer. */
 const STEP_COST = 0.5 / 1400;
 
+/** Eine verbundene Aktivität ohne ihre Pausen. Die gehören zum Alltag. */
+function awakeSpans({ start, end, pauses }: Workout) {
+  const out: { start: number; end: number }[] = [];
+  let from = start;
+  for (const [a, b] of [...pauses].sort((x, y) => x[0] - y[0])) { if (a > from) out.push({ start: from, end: a }); from = Math.max(from, b); }
+  return end > from ? [...out, { start: from, end }] : out;
+}
 /** Belastung des Tages: alle Trainingsminuten, dazu Alltag, wenn der Puls bei Bewegung oder über längere Zeit erhöht ist. */
 function everyday(day: { start: number; end: number }, data: Data, p: Profile, rest: number) {
   const max = maxHr(p), bounds = zoneBounds(p), zones = [0, 0, 0, 0, 0, 0];
   const n = Math.round((day.end - day.start) / 60);
-  const asleep = data.nights.filter((x) => x.end > day.start && x.start < day.end), busy = data.workouts.filter((w) => w.end > day.start && w.start < day.end);
+  const asleep = data.nights.filter((x) => x.end > day.start && x.start < day.end), found = data.workouts.filter((w) => w.end > day.start && w.start < day.end), busy = found.flatMap((w) => (w.parts ? awakeSpans(w) : [w]));
   /** Anteil der Minute außerhalb von Aktivitäten. */
   const free = (t: number) => !busy.length ? 1 : Math.max(0, 1 - busy.reduce((k, w) => k + Math.max(0, Math.min(t + 60, w.end) - Math.max(t, w.start)), 0) / 60);
   // Nach einer Aktivität misst der Strap noch einige Minuten jede Sekunde weiter.
   const after = new Map<number, number[]>();
-  for (const w of busy) for (const [t, v] of w.after ?? []) { const i = Math.floor((t - day.start) / 60); after.set(i, [...(after.get(i) ?? []), v]); }
+  for (const w of found) for (const [t, v] of w.after ?? []) { const i = Math.floor((t - day.start) / 60); after.set(i, [...(after.get(i) ?? []), v]); }
   const x = new Array<number>(n).fill(-1), pass = new Array<boolean>(n).fill(false);
   let steps = 0, seen = 0;
   for (let i = 0; i < n; i++) {
@@ -581,12 +592,13 @@ export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<
     while (known < stats.length && stats[known].night.end < end) known++;
     // Jeder Tag rechnet mit dem, was bis dahin galt. Spätere Nächte und ein neuer Höchstpuls ändern ihn nicht mehr.
     const own = profileAt(p, key), rest = restingOf(stats.slice(Math.max(0, known - 14), known)), base = everyday({ start, end }, data, own, rest);
-    const workouts = data.workouts.filter((w) => w.start >= start && w.start < end).map((workout) => ({ workout, stats: workoutStats(workout, data.minutes, own, rest, data.workouts.reduce((n, o) => (o.start >= workout.end ? Math.min(n, o.start) : n), Infinity)) }));
-    const load = base.load + workouts.reduce((n, w) => n + w.stats.load, 0);
+    const all = data.workouts.filter((w) => w.start >= start && w.start < end).map((workout) => ({ workout, stats: workoutStats(workout, data.minutes, own, rest, data.workouts.reduce((n, o) => (o.start >= workout.end ? Math.min(n, o.start) : n), Infinity)) }));
+    const workouts = all.filter((w) => !isSmall(w.workout, w.stats)), small = all.filter((w) => isSmall(w.workout, w.stats));
+    const load = base.load + all.reduce((n, w) => n + w.stats.load, 0);
     // Ohne genug Puls fehlt ein Teil des Tages, dann bleibt der Verbrauch offen.
-    const worn = base.seen >= (key === today ? 1 : 480), kcal = idle === null || !worn ? null : Math.round((Math.min(now, end) - start) / 60 * idle + base.extra + workouts.reduce((n, w) => n + Math.max(0, (w.stats.kcal ?? 0) - (w.stats.active / 60) * idle), 0));
+    const worn = base.seen >= (key === today ? 1 : 480), kcal = idle === null || !worn ? null : Math.round((Math.min(now, end) - start) / 60 * idle + base.extra + all.reduce((n, w) => n + Math.max(0, (w.stats.kcal ?? 0) - (w.stats.active / 60) * idle), 0));
     // Kurz getragen heißt nicht ruhig: Unter acht Stunden Puls bleibt die Belastung offen, statt mit 0 in den Schnitt zu gehen. Heute zählt, was da ist.
-    const measured = base.seen >= (key === today ? 1 : 480) || workouts.some((w) => w.stats.strain !== null), few = !measured && !workouts.length && (base.steps ?? 0) < 1000;
+    const measured = base.seen >= (key === today ? 1 : 480) || all.some((w) => w.stats.strain !== null), few = !measured && !all.length && (base.steps ?? 0) < 1000;
     const i = byDay.get(key), sleep = i === undefined ? null : stats[i], earlier = i === undefined ? [] : stats.slice(0, i);
     const before = shiftDay(key, -1), yesterday = loads.at(-1)?.key === before ? loads.at(-1)!.load : null;
     const nights = i === undefined ? stats.slice(0, known) : earlier, goal = ownNeed(nights, p), needs = { ...sleepNeed(earlier, goal, yesterday === null ? 0 : strainOf(yesterday), sleep?.nap), own: knowsNeed(nights, p) }, need = needs.total;
@@ -597,11 +609,11 @@ export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<
       shortfall: sleep && shortfall([...earlier, sleep], goal),
       recovery: sleep && recovery(sleep, earlier.filter((n) => sleep.night.end - n.night.end < 61 * 86400), { score: score!, earlier: slept.filter((n) => sleep.night.end - n.end < 61 * 86400).map((n) => n.score) }),
       oxygen: latest("oxygen"), vo2max: latest("vo2max")?.value ?? null,
-      load, strain: measured ? strainOf(load) : null, steps: few ? null : base.steps, kcal, seen: base.seen, zones: base.zones.map((z, k) => z + workouts.reduce((n, w) => n + w.stats.zones[k], 0)), workouts,
+      load, strain: measured ? strainOf(load) : null, steps: few ? null : base.steps, kcal, seen: base.seen, zones: base.zones.map((z, k) => z + all.reduce((n, w) => n + w.stats.zones[k], 0)), workouts, small,
     });
     if (sleep) slept.push({ end: sleep.night.end, score: score! });
     // Tage ohne ausreichend Puls sagen nichts über das Übliche aus.
-    if (base.seen >= 480 || workouts.length) loads.push({ key, load });
+    if (base.seen >= 480 || all.length) loads.push({ key, load });
   }
   return out;
 }

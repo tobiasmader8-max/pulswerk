@@ -29,7 +29,7 @@ export async function seal(code: string, text: string) {
 export const open = async (code: string, data: ArrayBuffer) => new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: data.slice(0, 12) }, await keyOf(code), data.slice(12)));
 
 type Choice = Pick<Link, "since" | "walks">;
-const inTime = (days: Iterable<Day>, link: Choice, now: number) => [...days].flatMap((d) => d.workouts).filter(({ workout: w }) => w.start >= Math.max(link.since, now - DAYS * 86400) && (link.walks || w.sport !== "walk"));
+const inTime = (days: Iterable<Day>, link: Choice, now: number) => [...days].flatMap((d) => [...d.workouts, ...d.small]).filter(({ workout: w }) => w.start >= Math.max(link.since, now - DAYS * 86400) && (link.walks || w.sport !== "walk"));
 /** Was seit dem Koppeln nicht hinübergeht und warum, damit nichts still fehlt. */
 export function leftOut(days: Iterable<Day>, link: Choice, now = Date.now() / 1000) {
   const list = inTime(days, link, now), long = list.filter((x) => x.stats.active >= 60);

@@ -44,6 +44,10 @@ export type Workout = {
   vo2max?: number;
   /** Strecke, Karte und Leistung stammen aus der FIT-Datei eines Radcomputers. Er lief nicht genau gleich lang, darum gelten für sie seine Zeiten. */
   fit?: { start: number; end: number; /** Sekunden ohne Pausen. */ active: number; pauses: [number, number][]; ascent: number | null; /** Was vorher da war, zum Entfernen. */ before: Pick<Workout, "track" | "distance" | "ride"> & { hr?: Workout["hr"] } };
+  /** Vom Strap erkannte Bruchstücke, die hier zu einer Aktivität verbunden sind: ihre Kennungen, die erste ist `id`. */
+  parts?: string[];
+  /** Vom Nutzer behalten oder bearbeitet. Wird nie eingeklappt oder verbunden. */
+  kept?: true;
   /** Nur bei Aktivitäten vom Strap: seine eigene Messung. */
   strap?: { active: number | null; kcal: number | null; zones?: StrapZones };
 };
