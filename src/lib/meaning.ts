@@ -1,6 +1,6 @@
 import { answerOf } from "./behaviors";
 import { clock, fine, hours, num } from "./format";
-import { bedSpan, NIGHTS_NEEDED, NORMAL, roofOf, sleepInput, sleepLosses, strainNeed, type Contributor, type Day, type SleepPart, type Vital, type VitalId } from "./metrics";
+import { bedSpan, NIGHTS_NEEDED, pointsOf, roofOf, sleepInput, sleepLosses, strainNeed, type Contributor, type Day, type SleepPart, type Vital, type VitalId } from "./metrics";
 import { shiftDay, type DayKey, type Journal } from "./model";
 import { nameOf } from "./sports";
 import { sleepVerdict, verdict } from "./verdict";
@@ -42,7 +42,7 @@ function why(of: Of, fits: Cause["id"][], other: string) {
 /** So viele Punkte Erholung bringt oder kostet ein Teil gegenüber einer normalen Nacht. */
 function points(day: Day, factor: Contributor["factor"]) {
   const list = day.recovery?.contributors ?? [], c = list.find((x) => x.factor === factor);
-  return c && day.recovery!.score !== null ? { n: Math.round(((c.score - NORMAL) * c.weight) / list.reduce((n, x) => n + x.weight, 0)), extreme: roofOf(c) <= day.recovery!.score! + 0.5 } : null;
+  return c && day.recovery!.score !== null ? { n: Math.round(pointsOf(c, list)), extreme: roofOf(c) <= day.recovery!.score! + 0.5 } : null;
 }
 function effect(day: Day, factor: Contributor["factor"], what = "Das") {
   const p = points(day, factor);

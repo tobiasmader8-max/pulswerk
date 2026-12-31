@@ -26,8 +26,8 @@ export function baseline(values: number[], floor: number): Baseline | null {
 
 /** So viele Punkte bringt ein ganz üblicher Wert. Jeder Teil der Erholung ist darauf geeicht, darüber ist er besser als sonst, darunter schlechter. */
 export const NORMAL = 50;
-/** `z` zählt in eigenen Streuungen: eine darunter ergibt 12 Punkte, eine darüber 88. Steilheit und Mitte sind so gewählt, dass die Erholung nah an der von Bevel liegt. */
-const toScore = (z: number, steep = 2) => 100 / (1 + Math.exp(-(steep * z + Math.log(NORMAL / (100 - NORMAL)))));
+/** `z` zählt in eigenen Streuungen: eine darunter ergibt 8 Punkte, eine darüber 92. Steilheit und Mitte sind so gewählt, dass die Erholung nah an der von Bevel liegt. */
+const toScore = (z: number, steep = 2.4) => 100 / (1 + Math.exp(-(steep * z + Math.log(NORMAL / (100 - NORMAL)))));
 /** Kleine Abweichungen gelten als Rauschen. */
 const deadZone = (z: number) => Math.sign(z) * Math.max(0, Math.abs(z) - 0.5);
 
@@ -201,8 +201,15 @@ export type Recovery = { score: number | null; contributors: Contributor[]; nigh
 export type Band = "gut" | "mittel" | "niedrig";
 export const bandOf = (score: number): Band => (score >= 67 ? "gut" : score >= 34 ? "mittel" : "niedrig");
 
+/**
+ * Punkte, die ein Teil gegenüber einer üblichen Nacht bringt oder kostet. HRV, Ruhepuls und Schlaf teilen sich die ganze Skala.
+ * Temperatur, Atmung und Sauerstoff ziehen nur ab: Zählten sie unauffällig mit, zögen sie jede gute Nacht zur Mitte.
+ */
+export const pointsOf = (c: Pick<Contributor, "score" | "weight">, all: Pick<Contributor, "factor" | "weight">[]) => ((c.score - NORMAL) * c.weight) / all.reduce((n, x) => n + (CORE.includes(x.factor) ? x.weight : 0), 0);
+const CORE: Factor[] = ["hrv", "rhr", "sleep"];
+
 /** Höher kann die Erholung mit diesem Teil nicht werden. Die Grenze sinkt gleitend, damit ein Hundertstel Grad nie viele Punkte kostet. */
-export const roofOf = (c: Pick<Contributor, "factor" | "score">) => (c.factor === "spo2" ? 100 : c.factor === "hrv" ? 25 + (75 / 34) * c.score : 45 + (55 / (c.factor === "temperature" || c.factor === "breath" ? 26 : 15)) * c.score);
+export const roofOf = (c: Pick<Contributor, "factor" | "score">) => (c.factor === "spo2" ? 100 : c.factor === "hrv" ? 25 + (75 / 31) * c.score : 45 + (55 / (c.factor === "temperature" || c.factor === "breath" ? 26 : 11.5)) * c.score);
 
 /**
  * Wie weit die Nacht vom eigenen Üblichen entfernt ist. `earlier` sind die Nächte davor, die älteste zuerst.
@@ -224,7 +231,7 @@ export function recovery(tonight: NightStats, earlier: NightStats[], sleep: { sc
       const since = tonight.night.end - 7 * 86400 + 7200;
       const week = nums([...valid.filter((n) => n.night.end > since), tonight], (n) => { const v = pick(n); return v ? Math.log(v) : null; });
       // Es zählt die letzte Nacht. Die Woche dämpft nur ein wenig, damit ein einzelner Messfehler nicht alles bestimmt.
-      const mixed = week.length >= 3 ? 0.8 * z(Math.log(now)) + 0.2 * z(mean(week)!) : z(Math.log(now));
+      const mixed = week.length >= 3 ? 0.7 * z(Math.log(now)) + 0.3 * z(mean(week)!) : z(Math.log(now));
       add("hrv", 52, tonight.hrv, Math.exp(shown.center), toScore(mixed));
     }
     const rhr = baseline(nums(valid, (n) => n.rhr), 1.5);
@@ -244,8 +251,7 @@ export function recovery(tonight: NightStats, earlier: NightStats[], sleep: { sc
   if (oxygen && tonight.spo2 !== null) add("spo2", 2, tonight.spo2, oxygen.center, NORMAL - 25 * Math.max(0, oxygen.center - tonight.spo2 - 1));
 
   if (!core) return { score: null, contributors: list, nights };
-  const total = list.reduce((n, c) => n + c.weight, 0);
-  let score = list.reduce((n, c) => n + c.score * c.weight, 0) / total;
+  let score = clamp(NORMAL + list.reduce((n, c) => n + pointsOf(c, list), 0), 0, 100);
   // Ein sehr auffälliges Körpersignal soll ein guter Schlafwert nicht verdecken, und eine sehr schlechte Nacht nicht eine gute HRV.
   for (const c of list) score = Math.min(score, roofOf(c));
   return { score: Math.round(score), contributors: list, nights };
