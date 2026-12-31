@@ -18,7 +18,7 @@ type Message = { role: "system" | "user" | "assistant"; content: string; tool_ca
 /** Woraus ein Gespräch schöpft: feste Angaben, dazu das Nachschauen in allen gespeicherten Werten. */
 export type Source = { facts: () => string; tool?: object; look?: (args: unknown) => string; /** Was die Person erzählt, bleibt für spätere Gespräche. */ learn?: boolean };
 /** Kostenlos sind bei Groq etwa 8.000 Tokens je Minute. Messwerte, Verlauf und ANSWER müssen zusammen darunter bleiben. */
-const URL = "https://api.groq.com/openai/v1/chat/completions", MODEL = "openai/gpt-oss-120b", PLACE = "pulswerk.groq", DAYS = 14, ANSWER = 2000, MEMORY = 4, /** So oft darf der Coach je Frage nachschauen, und so viele Zeichen bekommt er dabei zusammen. */ LOOKS = 2, LOOKED = 4500;
+const URL = "https://api.groq.com/openai/v1/chat/completions", MODEL = "openai/gpt-oss-120b", /** Springt ein, wenn das Limit des großen erreicht ist. */ SPARE = "openai/gpt-oss-20b", PLACE = "pulswerk.groq", DAYS = 14, ANSWER = 2000, MEMORY = 4, /** So oft darf der Coach je Frage nachschauen, und so viele Zeichen bekommt er dabei zusammen. */ LOOKS = 2, LOOKED = 4500;
 try { localStorage.removeItem("pulswerk.coach"); } catch { /* der frühere Anbieter wird nicht mehr gebraucht */ }
 
 export const loadCoachKey = () => { try { return localStorage.getItem(PLACE) ?? ""; } catch { return ""; } };
@@ -127,7 +127,7 @@ Schreib als allerletzte Zeile immer "Weiter:" und dahinter drei kurze Nachrichte
 const ASKS = "brauchst|möchtest|magst|willst|bist|fühlst|planst|trainierst|schläfst|gehst|trinkst|isst|nimmst|warst|hattest|machst|spürst|interessiert";
 const swapped = (q: string) => new RegExp(`(^|\\s)(dich|dir|dein|deine[mnrs]?)(?![\\p{L}])|^(${ASKS}) (du|es)(?!\\p{L})|^(was|wie|wann|wo|warum|womit|wozu|welche[mnrs]?|wie viel|wie lange|wie oft)( \\S+)? (${ASKS}|hast) du(?!\\p{L})|^hast du (?!(ein|eine|einen|noch|mehr|andere|weitere|konkrete)?\\s?(ein|eine|einen)?\\s?(tipp|idee|vorschl|plan|beispiel|übung))`, "iu").test(q);
 
-export type Turn = { who: "du" | "coach"; text: string; /** Gefragt war seine Meinung zur offenen Seite. */ opinion?: boolean; /** Wann die Antwort fertig war. */ at?: number; /** Sekunden bis zum ersten Wort. */ thought?: number; /** Was er dafür nachgesehen hat, in Worten. */ looked?: string[]; /** Was er sich dabei gemerkt hat. */ learned?: string[]; /** Was sich als Nächstes antippen lässt. */ next?: string[]; note?: string; /** Es kam keine vollständige Antwort, die Frage lässt sich wiederholen. */ failed?: boolean };
+export type Turn = { who: "du" | "coach"; text: string; /** Gefragt war seine Meinung zur offenen Seite. */ opinion?: boolean; /** Wann die Antwort fertig war. */ at?: number; /** Sekunden bis zum ersten Wort. */ thought?: number; /** Was er dafür nachgesehen hat, in Worten. */ looked?: string[]; /** Was er sich dabei gemerkt hat. */ learned?: string[]; /** Was sich als Nächstes antippen lässt. */ next?: string[]; note?: string; /** Vom kleineren Modell, weil das Limit des großen erreicht war. */ spare?: boolean; /** Es kam keine vollständige Antwort, die Frage lässt sich wiederholen. */ failed?: boolean };
 type Chat = { turns: Turn[]; busy: boolean; /** Kennung der Seite, um die es geht. */ about: string | null; /** Kennung im Verlauf, leer vor der ersten Antwort. */ id: string };
 let chat: Chat = { turns: [], busy: false, about: null, id: "" }, history: Message[] = [], prompt = "", stop: (() => void) | null = null, round = 0, edits = 0, /** Wann die Messwerte im Gespräch zuletzt frisch waren. */ built = 0;
 const listeners = new Set<() => void>();
@@ -179,13 +179,23 @@ export function switchChat(about: string) {
   set({ turns: old?.turns ?? [], busy: false, about, id: old?.id ?? "" });
 }
 /** Beim Ausschalten und beim Wechsel zwischen Beispielen und eigenen Werten. */
-export function forgetChats() { newChat(); kept.clear(); drafts.clear(); set({ about: null }); }
+export function forgetChats() { full.clear(); newChat(); kept.clear(); drafts.clear(); set({ about: null }); }
 
 /** Groq nennt die Wartezeit nur im Text, etwa "try again in 7.66s" oder "in 1m2.5s". Ergebnis in Sekunden. */
 export function waitOf(message: string): number | null {
   const m = /try again in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?/i.exec(message);
   if (!m || !(m[1] || m[2] || m[3])) return null;
   return Math.ceil(Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) / (m[4] === "ms" ? 1000 : 1));
+}
+/** Bis wann das Limit eines Modells erreicht ist. Groq zählt je Modell, darum springt das kleinere ein, statt warten zu lassen. */
+const full = new Map<string, number>(), leftOf = (model: string) => Math.max(0, Math.ceil(((full.get(model) ?? 0) - Date.now()) / 1000));
+const freest = () => (leftOf(SPARE) < leftOf(MODEL) ? SPARE : MODEL);
+/** Merkt sich ein volles oder gesperrtes Modell. Sagt, ob ein anderes Modell oder Warten hilft. */
+function filled(model: string, status: number, message: string) {
+  const barred = model === SPARE && (status === 403 || status === 404);
+  if (status !== 429 && !barred) return false;
+  full.set(model, Date.now() + (barred ? 86400 : (waitOf(message) ?? 60) + 1) * 1000);
+  return true;
 }
 /** Ein Stück einer Abfrage, zusammengehalten durch `index`. */
 type Piece = { index: number; id?: string; function?: { name?: string; arguments?: string } };
@@ -223,12 +233,16 @@ export const reasonOf = (e: unknown) => {
 };
 
 /** Eine einzelne Antwort als JSON, außerhalb des Gesprächs. Mit Schema kann Groq nicht stückweise antworten. Ist das Limit der Minute erreicht, wartet sie einmal. */
-export async function complete(facts: string, task: string, schema: object, again = true): Promise<string> {
+export async function complete(facts: string, task: string, schema: object, again = 2, model = freest()): Promise<string> {
   const r = await fetch(URL, { method: "POST", signal: AbortSignal.timeout(45_000), headers: { Authorization: `Bearer ${loadCoachKey()}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: MODEL, max_completion_tokens: ANSWER, reasoning_effort: "low", include_reasoning: false, response_format: { type: "json_schema", json_schema: { name: "analyse", strict: true, schema } }, messages: [{ role: "system", content: system(facts) }, { role: "user", content: task }] }) });
+    body: JSON.stringify({ model, max_completion_tokens: ANSWER, reasoning_effort: "low", include_reasoning: false, response_format: { type: "json_schema", json_schema: { name: "analyse", strict: true, schema } }, messages: [{ role: "system", content: system(facts) }, { role: "user", content: task }] }) });
   const body = (await r.json().catch(() => null)) as { choices?: { message?: { content?: string | null } }[]; error?: { message?: string; code?: string } } | null;
-  const wait = waitOf(body?.error?.message ?? "");
-  if (r.status === 429 && again && wait && wait <= 65) { await new Promise((ok) => setTimeout(ok, (wait + 1) * 1000)); return complete(facts, task, schema, false); }
+  if (!r.ok && filled(model, r.status, body?.error?.message ?? "")) {
+    const next = freest(), pause = leftOf(next);
+    if (!again || pause > 66) throw new Failure(429, `try again in ${pause}s`);
+    if (pause) await new Promise((ok) => setTimeout(ok, pause * 1000));
+    return complete(facts, task, schema, pause ? 0 : again - 1, next);
+  }
   if (r.status === 400 && body?.error?.code === "json_validate_failed") return "";
   if (!r.ok) throw new Failure(r.status, body?.error?.message ?? "");
   return body?.choices?.[0]?.message?.content ?? "";
@@ -260,8 +274,8 @@ export async function ask(question: string, source: Source, /** Die Frage nach s
   if (chat.busy) return;
   const id = ++round, before = chat.turns, control = new AbortController(), { signal } = control;
   const begun = Date.now(), views: string[] = [];
-  let text = "", learned: string[] = [], thought: number | undefined;
-  const show = (busy: boolean, note?: string, failed = false) => { if (id === round) { const { text: said, next } = splitAnswer(text); set({ turns: [...before, { who: "du", text: question, ...(opinion && { opinion }) }, { who: "coach", text: said, next, note, failed, ...(learned.length && { learned }), ...(views.length && { looked: views }), ...(thought !== undefined && { thought }), ...(!busy && { at: Date.now() / 1000 }) }], busy }); if (!busy) { record(); set({}); } } };
+  let text = "", learned: string[] = [], thought: number | undefined, model = freest();
+  const show = (busy: boolean, note?: string, failed = false) => { if (id === round) { const { text: said, next } = splitAnswer(text); set({ turns: [...before, { who: "du", text: question, ...(opinion && { opinion }) }, { who: "coach", text: said, next, note, failed, ...(learned.length && { learned }), ...(views.length && { looked: views }), ...(thought !== undefined && { thought }), ...(!busy && { at: Date.now() / 1000 }), ...(!busy && !failed && model === SPARE && { spare: true }) }], busy }); if (!busy) { record(); set({}); } } };
   show(true);
   stop = () => control.abort();
   try {
@@ -274,21 +288,25 @@ export async function ask(question: string, source: Source, /** Die Frage nach s
       const found = able ? "" : looked.flatMap((m) => (m.role === "tool" ? [m.content] : [])).join("\n\n");
       return [{ role: "system", content: prompt }, ...earlier, { role: "user", content: `${question}${found && `\n\nDazu nachgeschaut:\n${found}`}\n\n${stamp}` }, ...(able ? looked : [])];
     };
-    const send = async (again: boolean): Promise<Response> => {
+    const send = async (again: boolean, waited = false, swaps = 0): Promise<Response> => {
       // Der Schlüssel gehört der Person am Gerät und geht nur an Groq. Darum ist der Aufruf aus dem Browser hier vertretbar.
       const r = await fetch(URL, { method: "POST", signal, headers: { Authorization: `Bearer ${loadCoachKey()}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ model: MODEL, stream: true, max_completion_tokens: ANSWER, reasoning_effort: "medium", include_reasoning: false, messages: messages(), ...(able && tool && { tools: [tool], tool_choice: looks < LOOKS ? "auto" : "none" }) }) });
+        body: JSON.stringify({ model, stream: true, max_completion_tokens: ANSWER, reasoning_effort: "medium", include_reasoning: false, messages: messages(), ...(able && tool && { tools: [tool], tool_choice: looks < LOOKS ? "auto" : "none" }) }) });
       if (r.ok) return r;
-      const message = ((await r.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message ?? "", wait = waitOf(message);
+      const message = ((await r.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message ?? "";
       // Zu viel auf einmal: Das Gespräch davor und lange Tabellen weichen zuerst.
-      if (r.status === 413 && again && (earlier.length || looked.length)) { earlier = []; looked = looked.map((m) => (m.role === "tool" ? { ...m, content: m.content.slice(0, 1500) } : m)); return send(false); }
-      if (r.status !== 429 || !again || !wait || wait > 65) throw new Failure(r.status, message);
-      for (let left = wait + 1; left > 0; left--) {
+      if (r.status === 413 && again && (earlier.length || looked.length)) { earlier = []; looked = looked.map((m) => (m.role === "tool" ? { ...m, content: m.content.slice(0, 1500) } : m)); return send(false, waited, swaps); }
+      if (!filled(model, r.status, message)) throw new Failure(r.status, message);
+      model = freest();
+      const pause = leftOf(model);
+      if (!pause && swaps < 2) return send(again, waited, swaps + 1);
+      if (waited || pause > 66) throw new Failure(429, `try again in ${pause}s`);
+      for (let left = pause; left > 0; left--) {
         show(true, `Groq braucht eine kurze Pause. Die Antwort kommt in ${left} Sekunden.`);
         await new Promise((ok, no) => { const t = setTimeout(ok, 1000); signal.addEventListener("abort", () => { clearTimeout(t); no(signal.reason); }, { once: true }); });
       }
       show(true);
-      return send(false);
+      return send(again, true, 2);
     };
     let end: string | undefined;
     for (;;) {

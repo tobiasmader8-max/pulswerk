@@ -8,6 +8,30 @@ import { fill } from "../lib/meals";
 const answer = (text: string) => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`, { status: 200 });
 const texts = () => chatNow().turns.map((t) => t.text);
 
+describe("Limit erreicht", () => {
+  const facts = { facts: () => "" }, limit = (s: string) => new Response(JSON.stringify({ error: { message: `Rate limit reached. Please try again in ${s}.` } }), { status: 429 });
+  let used: string[] = [], reply: (() => Response)[] = [];
+  beforeEach(() => { used = []; vi.stubGlobal("localStorage", { getItem: () => "gsk_test", setItem: () => {}, removeItem: () => {} }); vi.stubGlobal("fetch", vi.fn(async (_: string, o: RequestInit) => { used.push((JSON.parse(o.body as string) as { model: string }).model.replace(/.*-/, "")); return reply.shift()!(); })); dropChats(); forgetChats(); switchChat("schlaf"); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+  it("fragt sofort das kleinere Modell und später wieder das große", async () => {
+    vi.useFakeTimers(); reply = [() => limit("20s"), () => answer("Klein."), () => answer("Noch klein."), () => answer("Groß.")];
+    await ask("Eins", facts); expect(chatNow().turns.at(-1)).toMatchObject({ text: "Klein.", spare: true });
+    await ask("Zwei", facts); vi.advanceTimersByTime(30_000); await ask("Drei", facts);
+    expect(used).toEqual(["120b", "20b", "20b", "120b"]); expect(chatNow().turns.at(-1)!.spare).toBeUndefined();
+  });
+  it("wartet nur, wenn beide voll sind, und dann auf das frühere", async () => {
+    vi.useFakeTimers(); reply = [() => limit("40s"), () => limit("5s"), () => answer("Da.")];
+    const run = ask("Eins", facts); await vi.advanceTimersByTimeAsync(1000); expect(chatNow().turns.at(-1)!.note).toContain("kurze Pause");
+    await vi.advanceTimersByTimeAsync(8000); await run; expect(used).toEqual(["120b", "20b", "20b"]); expect(texts().at(-1)).toBe("Da.");
+  });
+  it("gibt auf, wenn beide lange voll sind oder das kleine gesperrt ist", async () => {
+    reply = [() => limit("2h0m0s"), () => limit("3h0m0s")]; await ask("Eins", facts);
+    expect(used).toEqual(["120b", "20b"]); expect(chatNow().turns.at(-1)).toMatchObject({ failed: true }); expect(chatNow().turns.at(-1)!.note).toContain("2 Stunden");
+    forgetChats(); switchChat("schlaf"); used = []; reply = [() => limit("2h0m0s"), () => new Response("{}", { status: 404 })]; await ask("Zwei", facts);
+    expect(used).toEqual(["120b", "20b"]); expect(chatNow().turns.at(-1)!.note).toContain("2 Stunden");
+  });
+});
+
 describe("Verlauf", () => {
   let box: Record<string, string> = {};
   beforeEach(() => { box = {}; vi.stubGlobal("localStorage", { getItem: (k: string) => box[k] ?? null, setItem: (k: string, v: string) => { box[k] = v; }, removeItem: () => {} }); vi.stubGlobal("fetch", vi.fn(async () => answer("Ruh dich aus."))); dropChats(); forgetChats(); });

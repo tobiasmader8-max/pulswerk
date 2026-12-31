@@ -32,10 +32,10 @@ function Thought({ seconds, looked }: { seconds: number; looked?: string[] }) {
   return <details className="group text-base text-soft"><summary className="-my-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">{text}<ChevronRight className="size-5 shrink-0 transition-transform group-open:rotate-90" aria-hidden /></summary><p className="pt-2">Nachgesehen: {looked.join("; ")}.</p></details>;
 }
 /** Unter jeder fertigen Antwort: kopieren, rechts die Uhrzeit. */
-function Below({ text, at }: { text: string; at: number }) {
+function Below({ text, at, spare }: { text: string; at: number; spare?: boolean }) {
   const [done, setDone] = useState(false);
   const copy = () => void navigator.clipboard.writeText(text.replaceAll("**", "").replace(/^## /gm, "")).then(() => { feel("erfolg"); setDone(true); setTimeout(() => setDone(false), 2000); }, () => {});
-  return <div className="flex items-center justify-between text-sm text-soft"><button type="button" className="-ml-3 grid size-11 place-items-center" aria-label={done ? "Kopiert" : "Antwort kopieren"} onClick={copy}>{done ? <Check className="size-5" aria-hidden /> : <Copy className="size-5" aria-hidden />}</button><span className="tabular-nums">{clock(at)}</span></div>;
+  return <div className="flex items-center justify-between text-sm text-soft"><button type="button" className="-ml-3 grid size-11 place-items-center" aria-label={done ? "Kopiert" : "Antwort kopieren"} onClick={copy}>{done ? <Check className="size-5" aria-hidden /> : <Copy className="size-5" aria-hidden />}</button><span className="tabular-nums">{spare && "Kleineres Modell · "}{clock(at)}</span></div>;
 }
 
 /** Das Gespräch samt Vorschlägen zum Antippen unter der letzten Antwort. */
@@ -46,7 +46,7 @@ export function Turns({ source, send, renew, always }: { source: Source; send: (
       <ol className="space-y-6 text-[1.0625rem] leading-6" aria-live="polite" aria-busy={busy}>
         {turns.map((t, i) => t.who === "du"
           ? <li key={i} data-asked={i === asked || undefined} className="ml-auto w-fit max-w-[82%] rounded-[1.375rem] bg-raised px-4 py-3 wrap-anywhere whitespace-pre-wrap">{t.text}</li>
-          : <li key={i} className="space-y-4 wrap-anywhere select-text">{t.text && t.thought !== undefined && <Thought seconds={t.thought} looked={t.looked} />}<Answer text={t.text} />{!t.text && !t.note && <p className="text-soft">Denkt nach …</p>}{t.note && <p className="text-soft">{t.note}</p>}{t.learned && <p className="flex gap-2 text-sm text-soft"><BookmarkCheck className="mt-0.5 size-4 shrink-0" aria-hidden /><span>Gemerkt: {t.learned.join(" · ")}</span></p>}{t.failed && !busy && i === turns.length - 1 && <div className="flex flex-wrap gap-2">{t.note === BAD_KEY && <button type="button" className={primary} onClick={renew}>Schlüssel neu eintragen</button>}<button type="button" className={secondary} onClick={() => askAgain(source)}>Erneut fragen</button></div>}{t.text && t.at !== undefined && <Below text={t.text} at={t.at} />}</li>)}
+          : <li key={i} className="space-y-4 wrap-anywhere select-text">{t.text && t.thought !== undefined && <Thought seconds={t.thought} looked={t.looked} />}<Answer text={t.text} />{!t.text && !t.note && <p className="text-soft">Denkt nach …</p>}{t.note && <p className="text-soft">{t.note}</p>}{t.learned && <p className="flex gap-2 text-sm text-soft"><BookmarkCheck className="mt-0.5 size-4 shrink-0" aria-hidden /><span>Gemerkt: {t.learned.join(" · ")}</span></p>}{t.failed && !busy && i === turns.length - 1 && <div className="flex flex-wrap gap-2">{t.note === BAD_KEY && <button type="button" className={primary} onClick={renew}>Schlüssel neu eintragen</button>}<button type="button" className={secondary} onClick={() => askAgain(source)}>Erneut fragen</button></div>}{t.text && t.at !== undefined && <Below text={t.text} at={t.at} spare={t.spare} />}</li>)}
       </ol>
       {!busy && last?.who === "coach" && !last.failed && next.length > 0 && <ul className="mt-3 flex flex-wrap gap-2" aria-label="Vorschläge">{next.map((q) => <li key={q}><button type="button" className="min-h-11 rounded-full bg-raised px-4 py-2 text-left font-medium active:opacity-80" onClick={() => send(q)}>{q}</button></li>)}</ul>}
     </>
