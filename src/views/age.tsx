@@ -87,14 +87,15 @@ const signed = (y: number) => (Math.abs(y) < 0.05 ? "0,0" : `${y < 0 ? "−" : "
 const toneOf = (y: number) => (Math.abs(y) < 0.05 ? "var(--color-soft)" : y < 0 ? "var(--color-gut)" : "var(--color-warm)");
 
 /** Was noch fehlt, mit dem Stand bisher. */
-function missingText(f: AgeFactor, p: Profile) {
+function missingText(f: AgeFactor, p: Profile, next: DayKey) {
   const c = f.count, what = FACTS[f.id].missing;
   if (!c) return !p.age || !p.sex ? "Trag im Profil Alter und Geschlecht ein" : "Trag im Profil deine VO₂max oder deinen gemessenen Höchstpuls ein, oder zeichne einen gleichmäßigen Lauf mit GPS auf";
+  if (c.have >= c.need) return `Genug ${what.split(" ")[0]} sind da. Der Wert kommt mit der nächsten Berechnung am Montag, ${dateShort(next)}`;
   const left = c.need - c.have, [first, ...rest] = what.split(" ");
-  return `Braucht ${c.need} ${what}, bisher ${c.have ? c.have === 1 ? `ist es ${first === "Nächte" ? "eine" : "einer"}` : `sind es ${c.have}` : "gibt es keine"}. ${left === 1 ? `Es fehlt noch ${first === "Nächte" ? "eine Nacht" : "ein Tag"}` : `Es fehlen noch ${left} ${first}`}${rest.includes("Schlafkonstanz") ? ". Gezählt wird ab der vierten Nacht, vorher gibt es nichts zu vergleichen" : ""}`;
+  return `Braucht ${c.need} ${what}, bisher ${c.have ? c.have === 1 ? `ist es ${first === "Nächte" ? "eine" : "einer"}` : `sind es ${c.have}` : "gibt es keine"}. ${left === 1 ? `Es fehlt noch ${first === "Nächte" ? "eine Nacht" : "ein Tag"}` : `Es fehlen noch ${left} ${first}`}${rest.includes("Schlafkonstanz") ? ". Gezählt wird ab der vierten Nacht, vorher gibt es nichts zu vergleichen" : ""}${["steps", "easy", "hard"].includes(f.id) ? ". Ein Tag zählt ab zehn Stunden Puls vom Strap, eine Aktivität allein reicht nicht" : ""}`;
 }
 
-function Factor({ f, profile, vo2, go }: { f: AgeFactor; profile: Profile; vo2: Vo2[]; go: (to: string) => void }) {
+function Factor({ f, next, profile, vo2, go }: { f: AgeFactor; /** An diesem Montag wird neu gerechnet. */ next: DayKey; profile: Profile; vo2: Vo2[]; go: (to: string) => void }) {
   const [open, setOpen] = useState(false), id = useId(), m = FACTS[f.id], [from, to, first, last] = SCALE[f.id], ready = f.long !== null && f.years !== null, at = (v: number) => Math.max(1, Math.min(99, ((v - from) / (to - from)) * 100)), room = open || m.unit.length > 3 ? "3.5rem" : "2rem", near = (v: number) => ({ left: `clamp(${room}, ${at(v)}%, 100% - ${room})` });
   // Ohne Alter und Geschlecht gibt es für die VO₂max keinen Vergleich, die Skala bleibt dann grau.
   const cells = Array.from({ length: 10 }, (_, i) => (ready ? yearsOf(f.id, from + ((i + 0.5) / 10) * (to - from), profile) : 0)), best = Math.min(...cells), worst = Math.max(...cells), look = (y: number) => (Math.abs(y) < 0.1 ? { background: "var(--color-soft)" } : { background: y < 0 ? "var(--color-gut)" : "var(--color-warm)", opacity: 0.3 + 0.7 * Math.min(1, (y / (y < 0 ? best : worst)) * 1.15) });
@@ -102,10 +103,10 @@ function Factor({ f, profile, vo2, go }: { f: AgeFactor; profile: Profile; vo2: 
   return (
     <li className="p-4">
       <h3><button type="button" className="-m-4 flex min-h-13 w-[calc(100%+2rem)] items-center justify-between gap-3 p-4 text-left text-sm caps active:scale-100!" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{m.name}<ChevronDown className={`size-5 shrink-0 text-soft transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} aria-hidden /></button></h3>
-      <p className="sr-only">{ready ? `Sechs Monate ${m.format(f.long!)} ${m.unit}, 30 Tage ${f.short === null ? "ohne Wert" : `${m.format(f.short)} ${m.unit}`}, ${signed(f.years!)} Jahre` : missingText(f, profile)}</p>
+      <p className="sr-only">{ready ? `Sechs Monate ${m.format(f.long!)} ${m.unit}, 30 Tage ${f.short === null ? "ohne Wert" : `${m.format(f.short)} ${m.unit}`}, ${signed(f.years!)} Jahre` : missingText(f, profile, next)}</p>
       <div className="mt-2 flex items-center gap-4" aria-hidden>
         <div className="min-w-0 flex-1">
-          <div className={`relative ${open && ready ? "h-15" : "h-11"}`}><p className="absolute bottom-3.5 -translate-x-1/2 text-center leading-tight whitespace-nowrap" style={ready ? near(f.long!) : { left: "50%" }}>{open && ready && <span className="block text-sm">Ø 6 Monate</span>}<b className="figure text-xl">{ready ? m.format(f.long!) : f.count ? `${f.count.have} von ${f.count.need}` : "–"}</b>{!ready && f.count && <span className="text-sm text-soft"> {m.missing.split(" ")[0]}</span>}{ready && m.unit && <span className="text-sm text-soft"> {m.unit}</span>}</p>
+          <div className={`relative ${open && ready ? "h-15" : "h-11"}`}><p className="absolute bottom-3.5 -translate-x-1/2 text-center leading-tight whitespace-nowrap" style={ready ? near(f.long!) : { left: "50%" }}>{open && ready && <span className="block text-sm">Ø 6 Monate</span>}<b className="figure text-xl">{ready ? m.format(f.long!) : f.count ? `${Math.min(f.count.have, f.count.need)} von ${f.count.need}` : "–"}</b>{!ready && f.count && <span className="text-sm text-soft"> {m.missing.split(" ")[0]}</span>}{ready && m.unit && <span className="text-sm text-soft"> {m.unit}</span>}</p>
             <span className="absolute bottom-0.5 -translate-x-1/2 border-x-7 border-t-9 border-x-transparent border-t-ink" style={{ left: `${ready ? at(f.long!) : 50}%` }} /></div>
           <div className="relative"><div className="flex gap-0.5">{cells.map((y, i) => <span key={i} className="flex-1"><span className="block h-1" style={look(y)} /><span className="block h-6" style={{ background: Math.abs(y) < 0.1 ? "var(--color-soft)" : y < 0 ? "var(--color-gut)" : "var(--color-warm)", opacity: 0.18 }} /></span>)}</div>
             <p className="figure absolute inset-x-1.5 bottom-0.5 flex justify-between text-sm"><span style={{ color: toneOf(cells[0]) }}>{first}</span><span style={{ color: toneOf(cells[9]) }}>{last}</span></p></div>
@@ -114,7 +115,7 @@ function Factor({ f, profile, vo2, go }: { f: AgeFactor; profile: Profile; vo2: 
         <p className="w-12 shrink-0 text-center leading-tight"><b className="figure block text-xl" style={{ color: ready ? toneOf(f.years!) : "var(--color-soft)" }}>{ready ? signed(f.years!) : "–"}</b><span className="text-sm text-soft">Jahre</span></p>
       </div>
       <div id={id} hidden={!open}><p className="mt-3 text-base font-medium">{state ?? "Noch kein Wert"}</p>
-        <p className="mt-1 text-pretty text-soft">{ready ? `Ideal ist ${goalText(f.id, profile)}. ${f.short === null ? "" : Math.abs(shift) < 0.05 ? "Die letzten 30 Tage liegen gleichauf." : shift < 0 ? "Die letzten 30 Tage waren günstiger als dein Schnitt." : "Die letzten 30 Tage waren ungünstiger als dein Schnitt."}${f.id === "vo2max" ? vo2Note(vo2) : ""}` : `${missingText(f, profile)}.`}</p>
+        <p className="mt-1 text-pretty text-soft">{ready ? `Ideal ist ${goalText(f.id, profile)}. ${f.short === null ? "" : Math.abs(shift) < 0.05 ? "Die letzten 30 Tage liegen gleichauf." : shift < 0 ? "Die letzten 30 Tage waren günstiger als dein Schnitt." : "Die letzten 30 Tage waren ungünstiger als dein Schnitt."}${f.id === "vo2max" ? vo2Note(vo2) : ""}` : `${missingText(f, profile, next)}.`}</p>
         <button type="button" className="mt-1 -mb-2 flex min-h-11 items-center gap-2 text-sm text-curve caps" onClick={() => go(trend)}>{f.id === "vo2max" ? "Im Profil ändern" : "Trend ansehen"}<MoveRight className="size-5" aria-hidden /></button></div>
     </li>
   );
@@ -179,7 +180,7 @@ export function AgeView({ day, days, profile, weights, today, go }: { day: Day; 
         : <p className="text-center text-pretty text-soft">Es braucht {AGE_NIGHTS} Nächte aus den letzten 31 Tagen, bisher {a.nights === 1 ? "ist es eine" : `sind es ${a.nights}`}. Trage den Strap nachts, dann erscheint hier dein Körperalter.</p>)}
       {!missing && <Pace pace={a.pace} before={before} />}
       {!missing && <Insight title="Dein größter Hebel">{advice(a, profile)}</Insight>}
-      {GROUPS.map(([title, ids]) => <Section key={title} title={title} aside={<LegendRow />}><ul className="divide-y divide-line rounded-2xl bg-panel">{ids.map((id) => <Factor key={id} f={a.factors.find((x) => x.id === id)!} profile={profile} vo2={vo2} go={go} />)}</ul></Section>)}
+      {GROUPS.map(([title, ids]) => <Section key={title} title={title} aside={<LegendRow />}><ul className="divide-y divide-line rounded-2xl bg-panel">{ids.map((id) => <Factor key={id} next={a.next} f={a.factors.find((x) => x.id === id)!} profile={profile} vo2={vo2} go={go} />)}</ul></Section>)}
       {history.filter((h) => h.y !== null).length > 1 && <Section title="Trend"><Card title="Körperalter-Trend" onClick={() => go("alter/trend")}><div className="mt-3"><AgeChart plain points={history} real={profile.age!} /></div></Card></Section>}
       <Section title="Gewicht"><Stat icon={Scale} name="Gewicht" value={last ? `${num(last.kg, 1)} kg` : "Eintragen"} arrow={slope !== null && <WayIcon perWeek={slope} className="size-4 text-soft" />} onClick={() => go("gewicht")} />
         <p className="mt-2 px-1 text-sm text-soft">Zählt nicht zum Körperalter, denn das Gewicht allein sagt nichts über Muskeln und Fett.</p></Section>

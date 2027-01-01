@@ -59,6 +59,9 @@ describe("Körperalter", () => {
     const list = days(180, (b) => (b < 7 ? bad : good)), week = Array.from({ length: 7 }, (_, i) => weekAge(list, shiftDay(END, -i), profile));
     expect(new Set(week.map((a) => a.age)).size).toBe(1);
     expect(week[0]).toMatchObject({ until: "2026-12-13", next: "2026-12-21" });
+    // Fehlt einem Teil noch etwas, zählt er bis heute, nicht nur bis Sonntag.
+    const late = new Map([...days(60, () => good)].map(([k, d]) => [k, k > shiftDay(END, -4) ? d : { ...d, seen: 0 }])), easy = weekAge(late, END, profile).factors.find((f) => f.id === "easy")!;
+    expect([easy.long, easy.count]).toEqual([null, { have: 4, need: 7 }]);
     expect(weekAge(list, shiftDay(END, -7), profile).until).toBe("2026-12-06");
     // Der erste Wert erscheint, sobald genug Nächte da sind, und bleibt dann ebenso stehen.
     const first = days(AGE_NIGHTS + 2, () => good);

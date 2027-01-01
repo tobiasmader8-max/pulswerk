@@ -115,9 +115,11 @@ export function bodyAge(days: Map<DayKey, Day>, day: DayKey, p: Profile): BodyAg
 }
 
 export type WeekAge = BodyAge & { /** Letzter Tag, der mitzählt. */ until: DayKey; /** An diesem Montag kommt der nächste Wert. */ next: DayKey };
+/** Was noch keinen Wert hat, zählt bis heute weiter. Sonst stünde dort die ganze Woche der Stand vom Sonntag. */
+const untilToday = (factors: AgeFactor[], now: AgeFactor[]) => factors.map((f) => (f.long === null ? { ...f, count: now.find((n) => n.id === f.id)!.count } : f));
 /** Der Wert der Woche: Er rechnet bis zum Sonntag davor und bleibt bis zum nächsten Montag. Nur der allererste erscheint, sobald genug Nächte da sind. */
 export function weekAge(days: Map<DayKey, Day>, day: DayKey, p: Profile): WeekAge {
   const next = shiftDay(weekOf(day)[0], 7);
-  for (let until = shiftDay(next, -8); until < day; until = shiftDay(until, 1)) { const a = bodyAge(days, until, p); if (a.age !== null) return { ...a, until, next }; }
+  for (let until = shiftDay(next, -8); until < day; until = shiftDay(until, 1)) { const a = bodyAge(days, until, p); if (a.age !== null) return { ...a, factors: untilToday(a.factors, bodyAge(days, day, p).factors), until, next }; }
   return { ...bodyAge(days, day, p), until: day, next };
 }
