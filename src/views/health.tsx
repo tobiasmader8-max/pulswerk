@@ -1,9 +1,11 @@
+import { ChevronDown, Dumbbell, Footprints, HeartPulse, Minus, MoonStar, Plus, type LucideIcon } from "lucide-react";
+import { feel } from "../lib/haptics";
 import { clock, num, span } from "../lib/format";
 import { goalsOf, NIGHTS_NEEDED, planProgress, stressBand, stressOf, type Day, type StressBand } from "../lib/metrics";
 import { signsOf, signText } from "../lib/signs";
 import { type Data, type DayKey, type Profile } from "../lib/model";
 import { LineChart } from "../ui/charts";
-import { Card, Empty, Insight, Value, STRESS_COLOR } from "../ui/parts";
+import { Card, Empty, Insight, Section, Value, STRESS_COLOR } from "../ui/parts";
 import { NORMAL, RangeKey, Track, typical, vitalLook, vitalShare } from "../ui/sheet";
 import { before, METRICS, PlanList, vitalsOf } from "./home";
 
@@ -75,18 +77,35 @@ export function StressView({ day, days, data, today }: { day: Day; days: Map<Day
 const range = (from: number, to: number, step: number) => Array.from({ length: (to - from) / step + 1 }, (_, i) => from + i * step);
 export function PlanView({ day, days, profile, setProfile }: { day: DayKey; days: Map<DayKey, Day>; profile: Profile; setProfile: (p: Profile) => void }) {
   const goals = profile.plan, plan = planProgress(days, day, goalsOf(profile, days));
-  const field = (id: keyof Profile["plan"], name: string, values: number[], text: (v: number) => string) => <label key={id} className="flex min-h-14 items-center justify-between gap-3"><span className="min-w-0 hyphens-auto">{name}</span><select className="min-h-11 max-w-[55%] rounded-lg border border-field bg-ground px-3" value={goals[id] ?? ""} onChange={(e) => setProfile({ ...profile, plan: { ...goals, [id]: e.target.value ? Number(e.target.value) : null } })}>{id === "sleep" && <option value="">Schlafbedarf, {span(goalsOf({ ...profile, plan: { ...goals, sleep: null } }, days).sleep)}</option>}{values.map((v) => <option key={v} value={v}>{text(v)}</option>)}</select></label>;
+  const auto = goalsOf({ ...profile, plan: { ...goals, sleep: null } }, days).sleep, set = (id: keyof Profile["plan"], v: number | null) => { feel("auswahl"); setProfile({ ...profile, plan: { ...goals, [id]: v } }); };
+  /** Minus und Plus gehen eine Stufe weiter, ein Tipp auf die Zahl öffnet die ganze Auswahl. */
+  const field = (id: keyof Profile["plan"], name: string, Icon: LucideIcon, color: string, per: string, values: number[], text: (v: number) => string) => {
+    const now = goals[id] ?? auto, less = values.findLast((v) => v < now), more = values.find((v) => v > now), round = "grid size-12 shrink-0 place-items-center rounded-full bg-raised active:opacity-80 disabled:opacity-35";
+    return (
+      <li key={id} className="rounded-2xl bg-panel p-4">
+        <p className="flex items-center gap-2.5 text-sm caps"><Icon className="size-5 shrink-0" style={{ color }} aria-hidden />{name}</p>
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <button type="button" className={round} aria-label={`${name}: weniger`} disabled={less === undefined} onClick={() => set(id, less!)}><Minus className="size-5" strokeWidth={2.5} aria-hidden /></button>
+          <label className="relative min-w-0 flex-1 cursor-pointer rounded-xl text-center focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink">
+            <span className="figure block text-3xl leading-none" aria-hidden><Value text={text(now)} /></span><span className="mt-1.5 flex items-center justify-center gap-1 text-sm text-soft" aria-hidden>{id === "sleep" && goals.sleep === null ? "nach deinem Bedarf" : per}<ChevronDown className="size-4" /></span>
+            <select className="absolute inset-0 size-full cursor-pointer text-base opacity-0" aria-label={`${name} ${per}`} value={goals[id] ?? ""} onChange={(e) => set(id, e.target.value ? Number(e.target.value) : null)}>{id === "sleep" && <option value="">Nach deinem Bedarf, {span(auto)}</option>}{goals[id] !== null && !values.includes(now) && <option value={now}>{text(now)}</option>}{values.map((v) => <option key={v} value={v}>{text(v)}</option>)}</select>
+          </label>
+          <button type="button" className={round} aria-label={`${name}: mehr`} disabled={more === undefined} onClick={() => set(id, more!)}><Plus className="size-5" strokeWidth={2.5} aria-hidden /></button>
+        </div>
+      </li>
+    );
+  };
   return (
     <>
       <h1 className="mt-4 text-3xl font-medium">Mein Plan</h1>
       <p className="mt-1 text-soft">Montag bis Sonntag, {Math.round(plan.share * 100)} % geschafft.</p>
       <Card title="Diese Woche" className="mt-5"><PlanList plan={plan.parts} goals={goalsOf(profile, days)} /></Card>
-      <Card title="Ziele ändern" className="mt-3"><div className="divide-y divide-line">
-        {field("steps", "Schritte am Tag", range(3000, 15000, 1000), (v) => num(v))}
-        {field("sleep", "Schlaf pro Nacht", range(360, 540, 30), span)}
-        {field("zone", "Zone 2 und 3 pro Woche", range(30, 300, 30), span)}
-        {field("strength", "Krafttraining pro Woche", range(1, 6, 1), (v) => `${v}-mal`)}
-      </div></Card>
+      <Section title="Ziele ändern"><ul className="space-y-2.5">
+        {field("steps", "Schritte", Footprints, "var(--color-curve)", "am Tag", range(3000, 15000, 1000), (v) => num(v))}
+        {field("sleep", "Schlaf", MoonStar, "var(--color-sleep)", "pro Nacht", range(360, 540, 30), span)}
+        {field("zone", "Zone 2 und 3", HeartPulse, "var(--color-zone3)", "pro Woche", range(30, 300, 30), span)}
+        {field("strength", "Krafttraining", Dumbbell, "var(--color-strain)", "pro Woche", range(1, 6, 1), (v) => `${v}×`)}
+      </ul></Section>
     </>
   );
 }
