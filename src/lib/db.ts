@@ -25,20 +25,42 @@ function database() {
       db.createObjectStore("workouts", { keyPath: "id" });
       db.createObjectStore("meta");
     };
-    r.onsuccess = () => ok(r.result);
+    r.onsuccess = () => {
+      const db = r.result;
+      db.onclose = () => { opened = null; };
+      ok(db);
+    };
     r.onerror = () => no(r.error);
   }).catch((e) => { opened = null; throw e; });
   return opened;
 }
 
-/** Schreibt alles zusammen oder gar nichts. */
-export async function change(stores: Store[], job: (store: (s: Store) => IDBObjectStore) => void) {
-  const t = (await database()).transaction(stores, "readwrite");
-  const finished = new Promise<void>((ok, no) => { t.oncomplete = () => ok(); t.onerror = t.onabort = () => no(t.error ?? new Error("Speichern abgebrochen")); });
-  job((s) => t.objectStore(s));
-  await finished;
+/** iOS kappt die Verbindung zur Datenbank, während die App im Hintergrund liegt. Die alte bleibt dann für immer tot, eine neue geht sofort. */
+const LOST = ["InvalidStateError", "UnknownError", "AbortError"];
+class Aborted extends Error { override name = "AbortError"; }
+async function withDb<T>(job: (db: IDBDatabase) => Promise<T>): Promise<T> {
+  for (const pause of [0, 400, null]) {
+    const mine = database();
+    try { return await job(await mine); } catch (e) {
+      if (pause === null || !LOST.includes((e as Error | null)?.name ?? "")) throw e;
+      // Gleichzeitige Zugriffe scheitern gemeinsam, nur der erste wirft die Verbindung weg.
+      if (opened === mine) { opened = null; void mine.then((db) => db.close(), () => {}); }
+      if (pause) await new Promise((r) => setTimeout(r, pause));
+    }
+  }
+  throw new Aborted("Speicher nicht erreichbar");
 }
-export const read = async <T,>(store: Store, query?: IDBKeyRange) => done((await database()).transaction(store).objectStore(store).getAll(query)) as Promise<T[]>;
+
+/** Schreibt alles zusammen oder gar nichts. Reißt die Verbindung ab, läuft `job` noch einmal. */
+export async function change(stores: Store[], job: (store: (s: Store) => IDBObjectStore) => void) {
+  await withDb(async (db) => {
+    const t = db.transaction(stores, "readwrite");
+    const finished = new Promise<void>((ok, no) => { t.oncomplete = () => ok(); t.onerror = t.onabort = () => no(t.error ?? new Aborted("Speichern abgebrochen")); });
+    job((s) => t.objectStore(s));
+    await finished;
+  });
+}
+export const read = async <T,>(store: Store, query?: IDBKeyRange) => withDb((db) => done(db.transaction(store).objectStore(store).getAll(query)) as Promise<T[]>);
 
 /** Teile, in denen sich seit dem letzten Abgleich etwas geändert hat, mit einer Marke je Änderung. */
 export type Marks = Record<string, number>;
@@ -56,7 +78,7 @@ function mark(s: (x: Store) => IDBObjectStore, parts: Iterable<string>) {
 }
 /** Ohne Angabe alles, was hier gespeichert ist. */
 export async function markAll(parts?: string[]) {
-  const keys = async (store: Store) => done((await database()).transaction(store).objectStore(store).getAllKeys());
+  const keys = async (store: Store) => withDb((db) => done(db.transaction(store).objectStore(store).getAllKeys()));
   const list: string[] = parts ?? (await Promise.all([keys("minutes"), keys("nights"), keys("samples"), read<Workout>("workouts")]).then(([m, n, x, w]) => [...m.map((d: IDBValidKey) => partOf.chunk(d as number)), ...n.map((d) => partOf.night(d as string)), ...x.map((k) => partOf.sample((k as [string, number])[1])), ...w.map((o) => partOf.workout(o.start))]));
   await change(["meta"], (s) => mark(s, list));
 }
@@ -88,8 +110,8 @@ function unpack({ kinds }: Packed, since: number, fresh: Sample[][]): Sample[] {
   });
   return out;
 }
-async function loadSamples(since: number, now: number): Promise<Sample[]> {
-  const t = (await database()).transaction(["samples", "meta"]), store = t.objectStore("samples"), pack = await done(t.objectStore("meta").get(PACK) as IDBRequest<Packed | undefined>);
+const loadSamples = (since: number, now: number) => withDb(async (db): Promise<Sample[]> => {
+  const t = db.transaction(["samples", "meta"]), store = t.objectStore("samples"), pack = await done(t.objectStore("meta").get(PACK) as IDBRequest<Packed | undefined>);
   if (pack && pack.from <= since) {
     const [counts, fresh] = await Promise.all([
       Promise.all(KINDS.map((k) => done(store.count(IDBKeyRange.bound([k, pack.from], [k, pack.until]))))),
@@ -103,7 +125,7 @@ async function loadSamples(since: number, now: number): Promise<Sample[]> {
   const all = (await Promise.all(KINDS.map((k) => done(store.getAll(IDBKeyRange.bound([k, since], [k, Infinity])) as IDBRequest<Sample[]>)))).flat();
   if (all.length >= PACK_LEAST) repack(since, now);
   return all;
-}
+});
 let packing: ReturnType<typeof setTimeout> | undefined;
 /** Erst wenn die Seite steht. Misslingt es, wird beim nächsten Mal wieder einzeln gelesen. */
 function repack(since: number, now: number) {
@@ -203,7 +225,7 @@ export async function deleteWorkout(id: string, /** Bei verbundenen Aktivitäten
   });
 }
 
-export const getMeta = async <T,>(key: string) => done((await database()).transaction("meta").objectStore("meta").get(key)) as Promise<T | undefined>;
+export const getMeta = async <T,>(key: string) => withDb((db) => done(db.transaction("meta").objectStore("meta").get(key)) as Promise<T | undefined>);
 export const setMeta = (key: string, value: unknown) => change(["meta"], (s) => (value === undefined ? s("meta").delete(key) : s("meta").put(value, key)));
 export const getCursor = (type: number) => getMeta<number>(cursorKey(type));
 

@@ -79,7 +79,7 @@ const WAITING = "fit.wartet";
 const ROOTS = TABS.map(([to]) => to);
 
 export function App() {
-  const place = useRoute(ROOTS), path = place.under, [data, setData] = useState<Data | null>(null), [dbError, setDbError] = useState(false);
+  const place = useRoute(ROOTS), path = place.under, [data, setData] = useState<Data | null>(null), [dbError, setDbError] = useState<string | null>(null);
   const [profile, setProfile] = useState(loadProfile), [demo, setDemoState] = useState(() => { try { const on = localStorage.getItem(DEMO) === "1"; if (on) switchReadings(true); return on; } catch { return false; } });
   const [syncing, setSyncing] = useState<string | null>(null), [failed, setFailed] = useState<string[]>([]), [draft, setDraft] = useState<Draft | null>(null), [saveError, setSaveError] = useState(false);
   const [today, setToday] = useState(() => dayKey(Date.now() / 1000)), [day, setDay] = useState<DayKey>(today);
@@ -100,8 +100,8 @@ export function App() {
       const before = edits.current, fresh = await loadData();
       // Wurde beim Laden im Tagebuch getippt, ist der Stand hier der neuere.
       stored.current = before === edits.current ? fresh : { ...fresh, journal: stored.current.journal };
-      setData(stored.current); setDbError(false);
-    } catch { setData((d) => d ?? emptyData()); setDbError(true); }
+      setData(stored.current); setDbError(null);
+    } catch (e) { setData((d) => d ?? emptyData()); setDbError(String(e)); }
   }, []);
   useEffect(() => { void reload(); void loadDraft().then(async (d) => {
     if (!d || recorder.get()) return;
@@ -224,6 +224,14 @@ export function App() {
     cloudDue.current = Date.now() + CLOUD_EVERY;
     void syncCloud(applied).then(() => setCloudFailed(""), (e) => { write(`Online-Abgleich: ${String(e)}`); setCloudFailed(cloudText(e)); });
   }, [applied, write]);
+  // Von selbst wieder versuchen, sonst stünde die Meldung bis zum nächsten Abruf da.
+  useEffect(() => {
+    if (!dbError) return;
+    write(`Speicher nicht erreichbar: ${dbError}`);
+    const again = () => { if (document.visibilityState === "visible") void reload(); }, t = setInterval(again, 5000);
+    document.addEventListener("visibilitychange", again);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", again); };
+  }, [dbError, reload, write]);
   const readable = !!data && !dbError && !demo, nightCount = data?.nights.length ?? 0;
   // Sobald es etwas zu verlieren gibt.
   useEffect(() => { if (readable && nightCount) void keepStorage(true); }, [readable, nightCount]);
@@ -359,7 +367,7 @@ export function App() {
         {demo && name !== "mehr" && <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-raised px-4 text-sm">Beispieldaten, nicht deine Werte<button type="button" className="min-h-11 underline underline-offset-4" onClick={() => setDemo(false)}>Beenden</button></p>}
         {name !== "mehr" && (!demo || strap.phase !== "off") && <StrapStatus strap={strap} syncing={syncing} stand={dayView || name === "aktivitaeten" ? stand : null} note={note} connect={tapToConnect} now={() => { paused.current = false; resume(); }} />}
         {hint && dayView && path === "" && <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-raised px-4 py-2 text-sm"><span className="min-w-0">Wische seitlich für andere Tage, zieh die Seite herunter zum Aktualisieren. Vom linken Rand wischen geht zurück.</span><button type="button" className="min-h-11 shrink-0 underline underline-offset-4" onClick={learned}>Verstanden</button></p>}
-        {dbError && <p role="alert" className="mt-2 text-bad">{IN_APP ? "Pulswerk kann gerade nichts speichern. Prüfe, ob auf dem iPhone noch Speicher frei ist." : "Dieser Browser speichert nichts. Im privaten Modus gehen Werte beim Schließen verloren."}</p>}
+        {dbError && <p role="alert" className="mt-2 text-bad">{/quota/i.test(dbError) ? "Der Speicher ist voll. Mach auf dem Gerät Platz, dann speichert Pulswerk wieder." : IN_APP ? "Pulswerk kommt gerade nicht an deine gespeicherten Daten und versucht es weiter. Bleibt die Meldung, schließ die App ganz und öffne sie neu." : "Dieser Browser speichert nichts. Im privaten Modus gehen Werte beim Schließen verloren."}</p>}
         {saveError && <p role="alert" className="mt-2 text-bad">Die Aktivität ließ sich nicht speichern. Sie liegt noch als Entwurf vor, versuche es gleich noch einmal.</p>}
         {failed.length > 0 && !syncing && dayView && <p className="mt-2 text-sm text-soft">Nicht abrufbar: {failed.join(", ")}. Beim nächsten Abruf versucht Pulswerk es wieder.</p>}
         {IN_APP && !app.asked && !app.notify && stand && !demo && name === "" && <NoticeOffer app={app} setApp={changeApp} />}
