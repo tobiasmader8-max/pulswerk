@@ -72,11 +72,11 @@ export function Value({ text }: { text: string }) {
 }
 
 export function DayNav({ day, first, onChange, pick }: { day: DayKey; first: DayKey; onChange: (d: DayKey) => void; /** Öffnet die Auswahl eines Tages. */ pick: () => void }) {
-  const arrow = "grid h-11 w-9 shrink-0 place-items-center disabled:opacity-30";
+  const arrow = "grid h-11 w-9 max-[350px]:w-8 shrink-0 place-items-center disabled:opacity-30";
   return (
-    <div className="glass day-nav flex items-center rounded-full">
+    <div className="glass bubble day-nav flex h-11 items-center rounded-full">
       <button type="button" className={arrow} aria-label="Ein Tag zurück" disabled={day <= first} onClick={() => onChange(shiftDay(day, -1))}><ChevronLeft className="size-5" strokeWidth={3} /></button>
-      <button type="button" className="grid min-h-11 min-w-0 place-items-center" aria-haspopup="dialog" onClick={pick}><span className="min-w-[76px] rounded-xl bg-raised px-2 py-1.5 text-center text-sm caps" aria-live="polite">{dayName(day).replace(/ (\S{3})\S{2,}$/, " $1")}</span><span className="sr-only">, Tag auswählen</span></button>
+      <button type="button" className="grid min-h-11 min-w-0 place-items-center" aria-haspopup="dialog" onClick={pick}><span className="min-w-[76px] px-1 text-center text-sm caps" aria-live="polite">{dayName(day).replace(/ (\S{3})\S{2,}$/, " $1")}</span><span className="sr-only">, Tag auswählen</span></button>
       <button type="button" className={arrow} aria-label="Ein Tag weiter" disabled={day >= dayKey(Date.now() / 1000)} onClick={() => onChange(shiftDay(day, 1))}><ChevronRight className="size-5" strokeWidth={3} /></button>
     </div>
   );
