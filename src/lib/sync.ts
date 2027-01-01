@@ -22,7 +22,7 @@ const FIRST = { workouts: 60 * DAY, minutes: 2 * DAY, nights: 30 * DAY };
 
 const when = (t: number) => new Date(t * 1000).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 /** Holt alles Neue. Scheitert eine Art, laufen die übrigen weiter, und am Ende bekommt sie einen zweiten Versuch. Liefert, was gescheitert ist. */
-export async function syncAll(history: History, data: Data, log: Log, progress: (label: string) => void): Promise<string[]> {
+export async function syncAll(history: History, data: Data, log: Log, progress: (label: string) => void, /** Sobald alles für Schlaf und Erholung gespeichert ist. */ night: () => Promise<void> = async () => {}): Promise<string[]> {
   const now = Math.floor(Date.now() / 1000), failed: string[] = [];
   const later: (() => Promise<void>)[] = [];
   const part = async (label: string, cursor: number, first: number, job: (since: number) => Promise<number>) => {
@@ -40,6 +40,10 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
     const e = await run();
     // Nur wenn die Übertragung gestört war. Was der Strap lesbar geschickt hat, wird beim zweiten Mal nicht anders.
     if (e instanceof HistoryError || e instanceof TimeoutError) later.push(async () => { if (await run()) failed.push(label); }); else if (e) failed.push(label);
+  };
+  const retry = async () => {
+    if (later.length) log("Zweiter Versuch für das, was fehlte");
+    for (const run of later.splice(0)) await run();
   };
   const last = (list: { time: number }[], step: number) => list.reduce((m, r) => Math.max(m, r.time), 0) + step;
 
@@ -77,6 +81,15 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
     if (list.length) await saveMinutes(data.minutes, [T.MINUTES, last(list, 60)]);
     return list.length;
   });
+  await part("Temperatur", TEMPERATURE_CURSOR, FIRST.nights, async (since) => {
+    const list = await history.series(T.TEMPERATURE, since, parseTemperature);
+    for (const m of list) data.minutes.putTemperature(m.time, m.value);
+    if (list.length) await saveMinutes(data.minutes, [TEMPERATURE_CURSOR, last(list, 60)]);
+    return list.length;
+  });
+  // Alles für Schlaf und Erholung ist da. Es soll nicht auf den Rest warten, und was davon fehlte, kommt zuerst noch einmal dran.
+  await retry();
+  await night();
   await part("Aktivitäten", WORKOUT_CURSOR, FIRST.workouts, async (since) => {
     const known = (await getCursor(T.WORKOUT)) ?? 0, have = new Set([...(await getWorkoutIds()), ...(await getDeleted())]);
     // Einmal alles neu durchsehen, weil frühere Fassungen Zonen und VO₂max des Straps nicht gelesen haben.
@@ -140,19 +153,17 @@ export async function syncAll(history: History, data: Data, log: Log, progress: 
     if (found.length) await saveSamples(found, [T.EFFECT, cursor]);
     return found.length;
   });
-  await part("Temperatur", TEMPERATURE_CURSOR, FIRST.nights, async (since) => {
-    const list = await history.series(T.TEMPERATURE, since, parseTemperature);
-    for (const m of list) data.minutes.putTemperature(m.time, m.value);
-    if (list.length) await saveMinutes(data.minutes, [TEMPERATURE_CURSOR, last(list, 60)]);
-    return list.length;
-  });
   await part("Stress", T.STRESS, FIRST.nights, async (since) => {
     const list = await history.series(T.STRESS, since, parseStress);
     for (const m of list) data.minutes.putStress(m.time, m.value);
     if (list.length) await saveMinutes(data.minutes, [T.STRESS, last(list, 60)]);
     return list.length;
   });
-  if (later.length) log("Zweiter Versuch für das, was fehlte");
-  for (const run of later) await run();
+  await retry();
   return failed;
 }
+
+/** So oft fragt Pulswerk nach einer fehlenden Nacht, im Abstand einer Minute. Wer den Strap nicht getragen hat, soll nicht ewig warten. */
+export const NIGHT_TRIES = 45, NIGHT_WAIT = 60_000;
+/** Der Strap schreibt die Nacht erst eine Weile nach dem Aufstehen fertig. Vormittags lohnt es sich darum, nach ihr zu fragen, bis HRV und Puls dabei sind. */
+export const nightDue = (sleep: { hrv: number | null; rhr: number | null } | null | undefined, hour: number, tries: number) => hour >= 4 && hour < 14 && tries < NIGHT_TRIES && !(sleep && sleep.hrv !== null && sleep.rhr !== null);

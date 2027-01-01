@@ -23,7 +23,7 @@ import { latestWeight } from "./lib/weight";
 import { addFit, FitError, matchFit, readFit, workoutFromFit, type FitRide } from "./lib/fit";
 import { followRecording } from "./lib/live";
 import { send } from "./lib/bridge";
-import { syncAll } from "./lib/sync";
+import { NIGHT_WAIT, nightDue, syncAll } from "./lib/sync";
 import { feel } from "./lib/haptics";
 import { loadApp, loadSeen, notices, saveApp, saveSeen } from "./lib/notices";
 import { BLUEFY, hasBluetooth, IN_APP } from "./platform";
@@ -126,7 +126,7 @@ export function App() {
   const sync = useCallback(async (history: History, log: (l: string) => void) => {
     if (busy.current) return;
     busy.current = true;
-    try { setFailed(await exclusive(() => syncAll(history, stored.current, log, setSyncing))); const t = Date.now() / 1000; setStand(t); saveStand(t); } finally { busy.current = false; setSyncing(null); await reload(); await announce().catch((e) => log(`Mitteilungen nicht geplant: ${String(e)}`)); }
+    try { setFailed(await exclusive(() => syncAll(history, stored.current, log, setSyncing, reload))); const t = Date.now() / 1000; setStand(t); saveStand(t); } finally { busy.current = false; setSyncing(null); await reload(); await announce().catch((e) => log(`Mitteilungen nicht geplant: ${String(e)}`)); }
   }, [reload, announce]);
   const strap = useStrap(sync, (v) => recorder.pulse(v), () => recorder.get() !== null);
 
@@ -225,6 +225,18 @@ export function App() {
     cloudDue.current = Date.now() + CLOUD_EVERY;
     void syncCloud(applied).then(() => setCloudFailed(""), (e) => { write(`Online-Abgleich: ${String(e)}`); setCloudFailed(cloudText(e)); });
   }, [applied, write]);
+  const asks = useRef({ day: today, n: 0 }), [noNight, setNoNight] = useState(""), lateNight = noNight !== today && phase === "on" && !!data && !dbError && !demo && !rec && !syncing && nightDue(days.get(today)?.sleep, new Date().getHours(), 0);
+  // Der Strap ist morgens oft noch nicht fertig. Die Seite fragt von selbst nach, statt auf das nächste Öffnen zu warten.
+  useEffect(() => {
+    if (!lateNight) return;
+    const t = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      if (asks.current.day !== today) asks.current = { day: today, n: 0 };
+      const h = history();
+      if (h && nightDue(null, new Date().getHours(), asks.current.n)) { asks.current.n++; void sync(h, write).catch(() => {}); } else setNoNight(today);
+    }, NIGHT_WAIT);
+    return () => clearInterval(t);
+  }, [lateNight, today, history, sync, write]);
   // Von selbst wieder versuchen, sonst stünde die Meldung bis zum nächsten Abruf da.
   useEffect(() => {
     if (!dbError) return;
@@ -368,7 +380,7 @@ export function App() {
       <div ref={sign} className="pull" aria-hidden><RefreshCw className="size-5" /></div>
       <main ref={page} className="mx-auto flow-root max-w-lg px-4 pb-[calc(10rem+env(safe-area-inset-bottom))]">
         {demo && name !== "mehr" && <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-raised px-4 text-sm">Beispieldaten, nicht deine Werte<button type="button" className="min-h-11 underline underline-offset-4" onClick={() => setDemo(false)}>Beenden</button></p>}
-        {name !== "mehr" && (!demo || strap.phase !== "off") && <StrapStatus strap={strap} syncing={syncing} stand={dayView || name === "aktivitaeten" ? stand : null} note={note} connect={tapToConnect} now={() => { paused.current = false; resume(); }} />}
+        {name !== "mehr" && (!demo || strap.phase !== "off") && <StrapStatus strap={strap} syncing={syncing} late={lateNight} stand={dayView || name === "aktivitaeten" ? stand : null} note={note} connect={tapToConnect} now={() => { paused.current = false; resume(); }} />}
         {hint && dayView && path === "" && <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-raised px-4 py-2 text-sm"><span className="min-w-0">Wische seitlich für andere Tage, zieh die Seite herunter zum Aktualisieren. Vom linken Rand wischen geht zurück.</span><button type="button" className="min-h-11 shrink-0 underline underline-offset-4" onClick={learned}>Verstanden</button></p>}
         {dbError && <p role="alert" className="mt-2 text-bad">{/quota/i.test(dbError) ? "Der Speicher ist voll. Mach auf dem Gerät Platz, dann speichert Pulswerk wieder." : IN_APP ? "Pulswerk kommt gerade nicht an deine gespeicherten Daten und versucht es weiter. Bleibt die Meldung, schließ die App ganz und öffne sie neu." : "Dieser Browser speichert nichts. Im privaten Modus gehen Werte beim Schließen verloren."}</p>}
         {saveError && <p role="alert" className="mt-2 text-bad">Die Aktivität ließ sich nicht speichern. Sie liegt noch als Entwurf vor, versuche es gleich noch einmal.</p>}

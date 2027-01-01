@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { loadData } from "../lib/db";
 import { buildDays } from "../lib/metrics";
 import { dayKey, dayStart, DEFAULT_PROFILE } from "../lib/model";
-import { syncAll } from "../lib/sync";
+import { NIGHT_TRIES, nightDue, syncAll } from "../lib/sync";
 import { fromHex } from "../strap/bytes";
 import { History, HistoryType, parseSleep } from "../strap/history";
 import { Session } from "../strap/session";
@@ -55,3 +55,13 @@ it("holt am Ende nach, was beim ersten Versuch gestört war", async () => {
   expect(await syncAll(history, await loadData(), (l) => log.push(l), () => {})).toEqual([]);
   expect(log.filter((l) => /^Schlaf|^Zweiter/.test(l))).toEqual([expect.stringContaining("Schlaf nicht abrufbar"), "Zweiter Versuch für das, was fehlte", expect.stringMatching(/^Schlaf: \d neu$/)]);
 }, 30_000);
+it("zeigt die Nacht, bevor Aktivitäten und Stress geholt sind", async () => {
+  const { history } = await start(), order: string[] = [];
+  await syncAll(history, await loadData(), () => {}, (l) => order.push(l), async () => { order.push("zeigen"); });
+  expect(order.slice(0, order.indexOf("zeigen"))).toEqual(["Schlaf", "HRV", "Atmung", "Sauerstoff", "Ruhepuls", "Nachtwerte des Straps", "Puls und Schritte", "Temperatur"]);
+  expect(order.slice(order.indexOf("zeigen") + 1)).toEqual(["Aktivitäten", "VO₂max", "Stress"]);
+}, 30_000);
+it("fragt vormittags nach, bis HRV und Puls der Nacht da sind, aber nicht endlos", () => {
+  const whole = { hrv: 60, rhr: 50 };
+  expect([nightDue(null, 7, 0), nightDue({ ...whole, hrv: null }, 7, 0), nightDue(whole, 7, 0), nightDue(null, 2, 0), nightDue(null, 15, 0), nightDue(null, 7, NIGHT_TRIES)]).toEqual([true, true, false, false, false, false]);
+});

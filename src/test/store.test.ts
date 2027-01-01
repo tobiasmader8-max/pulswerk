@@ -52,7 +52,7 @@ describe("Abruf und Speicher", () => {
     expect(await getCursor(HistoryType.MINUTES)).toBe(from + 1500 * 60);
 
     await syncAll(history, data, (l) => log.push(l), () => {});
-    expect(log.slice(-11)).toEqual(["Schlaf: 0 neu", "HRV: 0 neu", "Atmung: 0 neu", "Sauerstoff: 0 neu", "Ruhepuls: 0 neu", "Nachtwerte des Straps: 0 neu", "Puls und Schritte: 0 neu", "Aktivitäten: 0 neu", "VO₂max: 0 neu", "Temperatur: 0 neu", "Stress: 0 neu"]);
+    expect(log.slice(-11)).toEqual(["Schlaf: 0 neu", "HRV: 0 neu", "Atmung: 0 neu", "Sauerstoff: 0 neu", "Ruhepuls: 0 neu", "Nachtwerte des Straps: 0 neu", "Puls und Schritte: 0 neu", "Temperatur: 0 neu", "Aktivitäten: 0 neu", "VO₂max: 0 neu", "Stress: 0 neu"]);
 
     await saveJournal("2026-12-01", ["alkohol"]);
     await saveWeight("2026-12-01", 80.5);

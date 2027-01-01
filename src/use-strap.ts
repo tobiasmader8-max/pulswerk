@@ -164,8 +164,9 @@ export function useStrap(onReady: (history: History, log: (line: string) => void
       await radio.firmware().then((v) => write(`Firmware ${v}`), () => write("Firmware nicht lesbar"));
       await step("battery", () => readBattery(session), (v) => `${v} %`).catch(() => {});
       if (!resting.current) await startPulse(open);
-      if (!open.lost) await loadNight();
+      // Erst der Abruf für die Seiten. Die Probe für die Strap-Seite fragt dasselbe noch einmal und hielte ihn sonst auf.
       if (!open.lost) await ready.current(open.history, write);
+      if (!open.lost) await loadNight();
     } catch (e) {
       write(`Abbruch: ${errorDetail(e)}`);
       link?.close();
