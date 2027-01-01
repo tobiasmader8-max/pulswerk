@@ -19,11 +19,18 @@ describe("Erholung", () => {
     expect(recovery(stat(20), usual.slice(0, 6), slept)).toMatchObject({ score: null, nights: 6 });
     expect(recovery(stat(14), usual, slept).score).not.toBeNull();
   });
-  it("bewertet eine übliche Nacht mit rund 50 und eine schlechte klar niedriger", () => {
+  it("bewertet eine übliche Nacht mit gut 60 und eine schlechte klar niedriger", () => {
     const normal = recovery(stat(14), usual, slept).score!, bad = recovery(stat(14, { hrv: 32, rhr: 61 }), usual, slept).score!;
-    expect(normal).toBeGreaterThan(45);
-    expect(normal).toBeLessThan(60);
+    expect(normal).toBeGreaterThan(57);
+    expect(normal).toBeLessThan(70);
     expect(bad).toBeLessThan(25);
+  });
+  it("lässt den Wert nach lauter guten Wochen nicht wegen einer etwas schwächeren Nacht abstürzen", () => {
+    const good = Array.from({ length: 33 }, (_, i) => stat(i, { hrv: 98 + ((i * 5) % 11) - 5, rhr: 48 + (i % 3) - 1 })), of = (o: Partial<NightStats>) => recovery(stat(33, o), good, slept).score!;
+    expect(of({ hrv: 103, rhr: 47 })).toBeGreaterThan(68);
+    expect(of({ hrv: 90, rhr: 49 })).toBeGreaterThan(45);
+    expect(of({ hrv: 90, rhr: 49 })).toBeLessThan(62);
+    expect(of({ hrv: 70, rhr: 54 })).toBeLessThan(34);
   });
   it("wiegt HRV, Ruhepuls und Schlaf wie 58 zu 24 zu 18", () => {
     const w = Object.fromEntries(recovery(stat(14), usual, slept).contributors.map((c) => [c.factor, c.weight]));

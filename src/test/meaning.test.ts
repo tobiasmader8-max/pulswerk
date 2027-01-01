@@ -22,7 +22,7 @@ it("sagt zu jedem Wert jedes Tages etwas Ganzes, ohne den Zeitraum davor zu wied
 it("nennt Folge und Grund, wenn ein Wert schlecht ist", () => {
   const bad = { ...last, sleep: { ...sleep, hrv: 30 }, recovery: { score: 40, nights: 30, contributors: [{ factor: "hrv" as const, score: 25, weight: 50, value: 30, usual: 55 }, { factor: "sleep" as const, score: 60, weight: 50, value: 80, usual: 80 }] } };
   const text = say("hrv", bad, { [shiftDay(today, -1)]: ["!", "alkohol"] });
-  expect(text).toContain("deutlich niedriger als sonst"); expect(text).toContain("kostet dich etwa 12 Punkte Erholung"); expect(text).toContain("der Alkohol am Vortag");
+  expect(text).toContain("deutlich niedriger als sonst"); expect(text).toContain("kostet dich etwa 18 Punkte Erholung"); expect(text).toContain("der Alkohol am Vortag");
   expect(say("spo2", { ...last, sleep: { ...sleep, spo2: 90 } })).toContain("locker sitzender Strap");
 });
 it("sagt, wie viele Nächte noch fehlen", () => {
