@@ -1,3 +1,4 @@
+import { local } from "./zone";
 import type { Day } from "./metrics";
 import type { Data } from "./model";
 
@@ -13,7 +14,7 @@ export function stepDay(day: Day, { minutes, nights }: Data): StepDay {
   let moving = 0, brisk = 0, from = 0, run = 0, still: StepDay["still"] = null;
   for (let t = day.start; t < day.end; t += 60) {
     const s = minutes.steps(t);
-    hours[new Date(t * 1000).getHours()] += s;
+    hours[local(t).getHours()] += s;
     if (s >= MOVING) moving++;
     if (s >= BRISK) brisk++;
     // Ein paar Schritte in der Wohnung unterbrechen das Sitzen noch nicht.

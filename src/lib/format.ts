@@ -1,3 +1,4 @@
+import { local } from "./zone";
 import type { DayKey } from "./model";
 import { dayKey, shiftDay } from "./model";
 
@@ -6,7 +7,7 @@ const dates = (o: Intl.DateTimeFormatOptions) => { const f = new Intl.DateTimeFo
 const full = dates({ weekday: "short", day: "numeric", month: "long" }), weekday = dates({ weekday: "short" }), short = dates({ day: "numeric", month: "numeric" }), numbers: Intl.NumberFormat[] = [];
 const two = (n: number) => String(n).padStart(2, "0");
 
-export const clock = (t: number) => { const d = new Date(t * 1000); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
+export const clock = (t: number) => { const d = local(t); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
 /** Eine Dauer mit ihrer Einheit: „22 min“ oder „7:36 h“. */
 export const span = (min: number) => (min > 0 && min < 0.5 ? "< 1 min" : Math.round(min) < 60 ? `${Math.round(min)} min` : `${hours(min)} h`);
 /** 7:36, ohne Einheit. Nur für Achsen und Text, der sie selbst nennt. */

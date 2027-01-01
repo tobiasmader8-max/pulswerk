@@ -1,3 +1,5 @@
+import { signsOf } from "./signs";
+import { local } from "./zone";
 import { clock, dayName, num } from "./format";
 import { bandOf, strainTarget, type Day, type Vital, type WorkoutStats } from "./metrics";
 import { dayKey, dayStart, type DayKey, type Workout } from "./model";
@@ -7,7 +9,7 @@ import { dayKey, dayStart, type DayKey, type Workout } from "./model";
  * leichte Einheiten brauchen keine Pause, harte ein bis zwei Tage, wer oft trainiert weniger. Die Pause gilt nur für die nächste sehr harte Einheit, das Belastungsziel bestimmt sie nicht. Kein medizinischer Rat.
  */
 const CURVE: [strain: number, hours: number][] = [[7, 0], [8, 10], [10, 18], [12, 26], [14, 36], [16, 46], [18, 56], [21, 72]];
-/** Mindestens so viele Stunden nach 45 Minuten. Griffkraft, Sehnen und Muskeln erholen sich langsamer, als der Puls vermuten lässt. */
+/** Mindestens so viele Stunden nach 45 Minuten. Griffkraft, Sehnen und Muskeln erholen sich langsamer, als der Puls vermuten lässt. Darum kürzen weder gute Erholung noch häufiges Training diese Pause. */
 const LEAST: Record<string, number> = { climb: 18, strength: 24 };
 const LONGEST = 60, WINDOW = 5 * 86400;
 
@@ -30,16 +32,18 @@ export function habitOf(days: Map<DayKey, Day>) {
   const last = [...days.values()].slice(-28);
   return last.length < 14 ? 1 : Math.min(1, Math.max(0.55, 1.1 - (0.1 * 7 * last.filter((d) => d.workouts.some((w) => w.stats.active >= 1200)).length) / last.length));
 }
+/** So viel länger oder kürzer wird die Pause durch die Erholung am Morgen danach. Gleitend, damit ein einzelner Punkt nie Stunden ausmacht. */
+const MORNING: [score: number, times: number][] = [[15, 1.25], [50, 0.9], [85, 0.6]];
 /** Stunden Pause nach dieser Einheit allein. `score` ist die Erholung an einem Morgen danach, `habit` der Anteil aus `habitOf`. */
 export function restHours(w: Workout, s: WorkoutStats, score: number | null = null, habit = 1) {
-  const hours = Math.max(byPulse(s), along(HARD, s.zones[4] + s.zones[5]), (LEAST[w.sport] ?? 0) * Math.min(1, s.active / 2700)) * habit * (score === null ? 1 : { gut: 0.6, mittel: 0.9, niedrig: 1.25 }[bandOf(score)]);
+  const hours = Math.max(Math.max(byPulse(s), along(HARD, s.zones[4] + s.zones[5])) * habit * (score === null ? 1 : along(MORNING, score)), (LEAST[w.sport] ?? 0) * Math.min(1, s.active / 2700));
   return hours < 6 ? 0 : hours;
 }
 
 export type Rest = { /** Stunden ab dem Ende der Einheit, 0 heißt: keine Pause nötig. */ hours: number; ready: number; end: number };
 /** Nachts trainiert niemand: Was zwischen 22 und 7 Uhr fertig würde, gilt ab 7 Uhr. Sonst auf die volle Stunde. */
 function awake(t: number) {
-  const full = Math.ceil(t / 3600) * 3600, h = new Date(full * 1000).getHours(), key = dayKey(full);
+  const full = Math.ceil(t / 3600) * 3600, h = local(full).getHours(), key = dayKey(full);
   return h >= 7 && h < 22 ? full : dayStart(key, h >= 22 ? 1 : 0) + 7 * 3600;
 }
 /** Pause nach allen Einheiten der letzten Tage. Ist die Pause davor noch nicht vorbei, zählt ein Viertel des Rests dazu. */
@@ -71,19 +75,34 @@ export function readyText(ready: number, now: number) {
 }
 
 /** Ab 21 Uhr und in der Nacht plant niemand mehr ein Training für heute. */
-export const dayOver = (now: number) => { const h = new Date(now * 1000).getHours(); return h >= 21 || h < 4; };
-export type Advice = { target: readonly [number, number] | null; /** Solange sie läuft: „morgen ab 7:00 Uhr“. */ wait: string | null; title: string; text: string };
+export const dayOver = (now: number) => { const h = local(now).getHours(); return h >= 21 || h < 4; };
+/** Was Vorrang vor dem Erholungswert hat: krank laut Tagebuch, oder mehrere Werte weichen die zweite Nacht ab. */
+export type Limit = "krank" | "zeichen" | null;
+export const limitOf = (day: Day, days: Map<DayKey, Day>): Limit => (day.ill ? "krank" : signsOf(day, days).length ? "zeichen" : null);
+/** Höchste Unter- und Obergrenze des Ziels. Krank bleibt Platz für einen ruhigen Alltag, bei Warnzeichen für eine lockere Einheit. */
+const CAP = { krank: [0, 4], zeichen: [4, 8] } as const;
+/** Das Belastungsziel eines Tages, überall dasselbe. */
+export function targetOf(day: Day, days: Map<DayKey, Day>, limit = limitOf(day, days)): readonly [number, number] | null {
+  const score = day.recovery?.score ?? null;
+  if (limit === "krank") return CAP.krank;
+  const t = score === null ? null : strainTarget(score, day.key, days);
+  return t && limit ? [Math.min(t[0], CAP.zeichen[0]), Math.min(t[1], CAP.zeichen[1])] : t;
+}
+const BETTER = "Sport passt erst wieder, wenn es dir besser geht.", SIGNS = "Mehrere Werte weichen die zweite Nacht ab.";
+export type Advice = { limit: Limit; target: readonly [number, number] | null; /** Solange sie läuft: „morgen ab 7:00 Uhr“. */ wait: string | null; title: string; text: string };
 /** Was heute passt. Das Ziel folgt der Erholung, eine laufende Pause rät nur von sehr harten Einheiten ab. So raten alle Seiten dasselbe. */
 export function adviceFor(day: Day, days: Map<DayKey, Day>, now: number): Advice {
-  const rest = restAfter(days), open = rest && rest.ready > now ? rest.ready : null, wait = open === null ? null : readyText(open, now);
-  const score = day.recovery?.score ?? null, v = day.strain ?? 0, target = score === null ? null : strainTarget(score, day.key, days);
-  const say = (title: string, text: string): Advice => ({ target, wait, title, text });
+  const limit = limitOf(day, days), rest = limit === "krank" ? null : restAfter(days), open = rest && rest.ready > now ? rest.ready : null, wait = open === null ? null : readyText(open, now);
+  const score = day.recovery?.score ?? null, v = day.strain ?? 0, target = targetOf(day, days, limit);
+  const say = (title: string, text: string): Advice => ({ limit, target, wait, title, text });
   if (dayOver(now)) {
-    const next = wait ? `Sehr hart wieder ${wait}.` : "Was als Nächstes passt, zeigt deine Erholung am Morgen.";
-    return new Date(now * 1000).getHours() < 4 ? say("Zeit zu schlafen", next) : say("Genug für heute", `${v > 0 ? `Deine Belastung liegt bei ${num(v, 1)}. ` : ""}${target && v < target[0] ? "Nachholen musst du nichts. " : ""}${next}`);
+    const next = limit === "krank" ? BETTER : wait ? `Sehr hart wieder ${wait}.` : "Was als Nächstes passt, zeigt deine Erholung am Morgen.";
+    return local(now).getHours() < 4 ? say("Zeit zu schlafen", next) : say("Genug für heute", `${v > 0 ? `Deine Belastung liegt bei ${num(v, 1)}. ` : ""}${target && v < target[0] ? "Nachholen musst du nichts. " : ""}${next}`);
   }
   if (!target) return say("Noch kein Ziel", "Ein Ziel erscheint, sobald es einen Erholungswert gibt.");
   const [lo, hi] = target;
+  if (limit === "krank") return say("Heute Pause", v > hi ? `Du bist laut Tagebuch krank und liegst schon bei ${num(v, 1)}. Ruh dich jetzt aus. ${BETTER}` : `Du bist laut Tagebuch krank. ${BETTER} Ein ruhiger Alltag bis etwa ${hi} ist in Ordnung.`);
+  if (limit && v <= hi) return say("Heute höchstens locker", `${SIGNS} Bleib unter ${hi} und verschieb harte Einheiten, bis die Werte wieder wie sonst sind.`);
   if (v > hi) return say("Über dem Ziel", `Du liegst mit ${num(v, 1)} über deinem Ziel von ${lo} bis ${hi}. Lass es ruhiger angehen.`);
   if (v >= lo) return say("Im Zielbereich", `Mit ${num(v, 1)} bist du in deinem Ziel von ${lo} bis ${hi}.`);
   if (wait) return say("Unter dem Ziel", `Bis zu deinem Ziel von ${lo} bis ${hi} fehlen noch ${num(lo - v, 1)}. Deine letzte Einheit wirkt noch nach, trainiere darum eher gleichmäßig. Sehr hart wieder ${wait}.`);
@@ -93,6 +112,7 @@ export function adviceFor(day: Day, days: Map<DayKey, Day>, now: number): Advice
 /** Der eine Satz für heute, ganz oben auf der Übersicht: was passt und warum. Folgt demselben Ziel wie `adviceFor`. */
 export function counsel(day: Day, days: Map<DayKey, Day>, now: number, vitals: Vital[]): { title: string; text: string } | null {
   const a = adviceFor(day, days, now), score = day.recovery?.score ?? null;
+  if (a.limit) return { title: a.title, text: a.text };
   if (!a.target || score === null) return null;
   if (dayOver(now) || (day.strain ?? 0) >= a.target[0]) return { title: a.title, text: a.text };
   const band = bandOf(score), odd = vitals.filter((v) => v.state === "auffällig").map((v) => NAMES[v.id]), names = odd.length > 1 ? `${odd.slice(0, -1).join(", ")} und ${odd.at(-1)}` : odd[0];
@@ -101,8 +121,10 @@ export function counsel(day: Day, days: Map<DayKey, Day>, now: number, vitals: V
 }
 const NAMES: Record<Vital["id"], string> = { hrv: "HRV", rhr: "Ruhepuls", breath: "Atemfrequenz", temperature: "Hauttemperatur", spo2: "Blutsauerstoff" };
 /** Überschrift und Zeile zur nächsten sehr harten Einheit. Bei roter Erholung geht der heutige Körper vor, egal wie lange das letzte Training her ist. */
-export function restLines(rest: Rest, score: number | null, now: number): { title: string; text: string; go: boolean } {
+export function restLines(rest: Rest, score: number | null, now: number, limit: Limit = null): { title: string; text: string; go: boolean } {
   const open = rest.ready > now, band = score === null ? null : bandOf(score);
+  if (limit === "krank") return { title: "Heute Pause", text: `Du bist laut Tagebuch krank. ${BETTER}`, go: false };
+  if (limit) return { title: "Heute höchstens locker", text: `${SIGNS}${open ? ` Sehr hart frühestens ${readyText(rest.ready, now)}.` : ""}`, go: false };
   if (band === "niedrig") return { title: "Heute nur leicht", text: `Deine Erholung ist mit ${score} % im roten Bereich.${open ? ` Sehr hart frühestens ${readyText(rest.ready, now)}.` : ""}`, go: false };
   if (open) return { title: `Sehr harte Einheit in ${waitText(rest.ready, now)}`, text: `Geschätzt ${readyText(rest.ready, now)}, normales Training passt`, go: false };
   return { title: "Sehr harte Einheit wieder möglich", text: band === "mittel" ? `Zu deiner Erholung von ${score} % passt heute eher ein mittleres Training` : "Geschätzt aus deinen letzten Trainings", go: true };

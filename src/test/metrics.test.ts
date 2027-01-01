@@ -52,16 +52,16 @@ describe("Schlafwert und Muskelarbeit", () => {
     expect(sleepScore(good)).toBe(100);
     // Mehr als das Ziel bringt nichts dazu.
     expect(sleepScore({ ...good, asleep: 600, deep: 140, rem: 200, dip: 45, efficiency: 100, rhythm: 100 })).toBe(100);
-    expect(sleepScore({ ...good, asleep: 420 })).toBe(91);
-    expect(sleepScore({ ...good, deep: 34 })).toBe(83);
+    expect(sleepScore({ ...good, asleep: 420 })).toBe(89);
+    expect(sleepScore({ ...good, deep: 34 })).toBe(91);
     expect(sleepScore({ ...good, dip: 16 })).toBe(88);
-    expect(sleepScore({ ...good, rem: 60 })).toBe(94);
+    expect(sleepScore({ ...good, rem: 60 })).toBe(97);
     expect(sleepScore({ ...good, rhythm: 50 })).toBe(75);
     // Die ganze Skala: Zwei Stunden Schlaf mit wenig Tiefschlaf ergeben fast nichts.
     expect(sleepScore({ ...good, asleep: 120, deep: 25, rem: 15, rhythm: 60 })).toBeLessThan(5);
     for (let a = 0; a < 480; a++) { const step = sleepScore({ ...good, asleep: a + 1 }) - sleepScore({ ...good, asleep: a }); expect(step).toBeGreaterThanOrEqual(0); expect(step).toBeLessThanOrEqual(1); }
     // Fehlt eine Messung, gilt eine übliche Nacht, keine perfekte.
-    expect(sleepScore({ ...good, dip: null, rem: null, rhythm: null })).toBe(89);
+    expect(sleepScore({ ...good, dip: null, rem: null, rhythm: null })).toBe(90);
   });
   it("misst den Pulsabfall ohne Aktivitäten und Wachphasen", () => {
     const start = T0, n: Night = { ...night(start, 480), stages: [{ kind: "leicht", start, end: start + 7 * 3600 }, { kind: "wach", start: start + 7 * 3600, end: start + 8 * 3600 }] }, m = new Minutes();
@@ -129,7 +129,7 @@ describe("Werte vom Strap", () => {
     for (let i = 0; i < 480; i++) d.minutes.put(nights[11].start + i * 60, 44, 0, true);
     const days = [...buildDays(d, DEFAULT_PROFILE, T0 + 11 * 86400 + 60000).values()];
     expect(days.map((x) => x.sleep!.rhr)).toEqual([50, 51, 50, 51, 50, null, 50, 51, 50, 51, 50, 51]);
-    expect(days.at(-1)).toMatchObject({ strapScore: 77, sleepScore: 86 });
+    expect(days.at(-1)).toMatchObject({ strapScore: 77, sleepScore: 87 });
     expect(days.map((x) => x.recovery!.score !== null)).toEqual([...Array(8).fill(false), true, true, true, true]);
     // Ohne Werte vom Strap zählt die eigene Messung, Nächte ohne Messung bleiben leer.
     const own = [...buildDays({ ...d, samples: [] }, DEFAULT_PROFILE, T0 + 11 * 86400 + 60000).values()];
@@ -140,7 +140,7 @@ describe("Werte vom Strap", () => {
     const day = buildDays(d, DEFAULT_PROFILE, T0 + 60000).get(dayKey(n.end))!;
     expect(day.covered).toBe(104);
     // Der Bedarf ist gedeckt, wenig Tiefschlaf und REM und 100 Minuten wach kosten trotzdem.
-    expect(day.sleepScore).toBe(77);
+    expect(day.sleepScore).toBe(82);
   });
   it("zählt nur die Phasen dieser Nacht und lässt Nächte auf dem Tisch weg", () => {
     const n: Night = { ...night(T0, 480), stages: [{ kind: "leicht", start: T0, end: T0 + 300 * 60 }, { kind: "wach", start: T0 + 300 * 60, end: T0 + 480 * 60 }] }, m = new Minutes();

@@ -1,8 +1,8 @@
 import { Activity, BedDouble, Check, ChevronDown, ChevronRight, Droplets, Footprints, HeartPulse, Lightbulb, Maximize2, Pencil, Plus, Sun, Sunrise, Sunset, Thermometer, Timer, Wind, type LucideIcon } from "lucide-react";
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { clock, fine, hours, num, shortDay, span } from "../lib/format";
-import { bandOf, goalsOf, NIGHTS_NEEDED, planProgress, strainTarget, stressBand, stressOf, sleepPlan, vitals, weekOf, type Day } from "../lib/metrics";
-import { adviceFor, counsel, dayOver } from "../lib/rest";
+import { bandOf, goalsOf, NIGHTS_NEEDED, planProgress, stressBand, stressOf, sleepPlan, vitals, weekOf, type Day } from "../lib/metrics";
+import { adviceFor, counsel, dayOver, targetOf } from "../lib/rest";
 import { isQuiet, type Reminder } from "../lib/care";
 import { signsOf, signText } from "../lib/signs";
 import { isSunday, reviewOf } from "../lib/review";
@@ -76,9 +76,9 @@ export function Home({ day, days, data, profile, today, demo, hidden, recording,
   const [seen, setSeen] = useState(loadRead), [wide, setWide] = useState(false), head = useRef<HTMLHeadingElement>(null), ticks = useRef<HTMLDivElement>(null);
   const big = Math.min(102, Math.floor((innerWidth - 56) / 3));
   const show = (id: string) => !hidden.includes(id);
-  const r = day.recovery?.score ?? null, advice = useMemo(() => (today ? adviceFor(day, days, Date.now() / 1000) : null), [today, day, days]), target = advice?.target ?? null;
+  const advice = useMemo(() => (today ? adviceFor(day, days, Date.now() / 1000) : null), [today, day, days]), target = advice?.target ?? null;
   const week = Array.from({ length: 7 }, (_, i) => shiftDay(day.key, -i));
-  const three = scores(day, advice ? target : r === null ? null : strainTarget(r, day.key, days)), read = seen[day.key] ?? [], cards = !show("hinweise") ? [] : [...(today ? reminders.filter((c) => !isQuiet(seen, week, c.title)) : []), ...insights(day, days, today)].filter((c) => !read.includes(c.title));
+  const three = scores(day, advice ? target : targetOf(day, days)), read = seen[day.key] ?? [], cards = !show("hinweise") ? [] : [...(today ? reminders.filter((c) => !isQuiet(seen, week, c.title)) : []), ...insights(day, days, today)].filter((c) => !read.includes(c.title));
   const tick = (id: string) => { const next = { ...seen, [day.key]: [...read, id] }; setSeen(next); saveRead(next); };
   const checks = vitalsOf(day, days), word = today && show("rat") && !read.includes(ADVICE) ? counsel(day, days, Date.now() / 1000, checks) : null, week7 = show("rueckblick") && !read.includes(REVIEW) && isSunday(day.key) ? reviewOf(days, day.key, Date.now() / 1000) : null, known = checks.filter((v) => v.state), fine = known.filter((v) => v.state !== "auffällig").length;
   /** Alles zum Abhaken liegt in einem Stapel, der Rat für heute vorn. */

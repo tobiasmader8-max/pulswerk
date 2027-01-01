@@ -1,3 +1,4 @@
+import { local } from "./zone";
 import { journalOf } from "./meals";
 import { clock, dayName, fine, hours, num } from "./format";
 import { effects, influences } from "./habits";
@@ -35,7 +36,7 @@ export function briefing(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
   const day = days.get(today), steps: Step[] = [], questions: string[] = [], advice = day && adviceFor(day, days, now), score = day?.recovery?.score ?? null;
   if (advice) steps.push({ id: "training", title: advice.title, text: advice.text, to: "belastung" });
   const night = sleepPlan(days, p, data.journal, today);
-  const at = new Date(now * 1000), clockNow = at.getHours() * 60 + at.getMinutes(), late = night !== null && dayOver(now) && (clockNow - night.bed + 1440) % 1440 < 720;
+  const at = local(now), clockNow = at.getHours() * 60 + at.getMinutes(), late = night !== null && dayOver(now) && (clockNow - night.bed + 1440) % 1440 < 720;
   if (night && late) steps.push({ id: "schlaf", title: "Jetzt ins Bett", text: `Deine empfohlene Bettzeit war ${minutes(night.bed)} Uhr. Bis ${minutes(night.wake)} Uhr sind es noch ${hours((night.wake - clockNow + 1440) % 1440)} Stunden.`, to: "schlafplaner" });
   else if (night) steps.push({ id: "schlaf", title: `Um ${minutes(night.bed)} Uhr ins Bett`, text: `So kommst du bis ${minutes(night.wake)} Uhr auf etwa ${hours(night.asleep)} Stunden Schlaf. Dein Bedarf heute Nacht liegt bei ${hours(night.need.total)}.`, to: "schlafplaner" });
   // Nur was sich klar vom üblichen Auf und Ab abhebt, taugt als Rat.
@@ -44,7 +45,7 @@ export function briefing(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
 
   const shifts = shiftsOf(days, today);
   if (score !== null) questions.push(bandOf(score) === "gut" ? `Warum ist meine Erholung heute mit ${score} % so gut?` : `Was drückt meine Erholung heute auf ${score} %?`);
-  questions.push(dayOver(now) ? "Welches Training passt morgen?" : advice?.wait ? "Welches gleichmäßige Training passt heute?" : "Welches Training passt heute zu mir?");
+  questions.push(dayOver(now) ? "Welches Training passt morgen?" : advice?.limit === "krank" ? "Wann kann ich wieder trainieren?" : advice?.limit ? "Warum weichen heute mehrere Werte ab?" : advice?.wait ? "Welches gleichmäßige Training passt heute?" : "Welches Training passt heute zu mir?");
   const size = (s: Shift) => Math.abs(s.now - s.usual) / s.least, moved = shifts.filter((s) => size(s) >= 1).sort((a, b) => size(b) - size(a))[0];
   if (moved) questions.push(moved.ask[moved.now > moved.usual ? 0 : 1]);
   const last = [...days.values()].flatMap((d) => d.workouts).filter((w) => w.workout.end > dayStart(shiftDay(today, -3))).reduce<Day["workouts"][number] | null>((a, b) => (a && a.workout.end > b.workout.end ? a : b), null);

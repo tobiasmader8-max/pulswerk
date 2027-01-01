@@ -1,6 +1,7 @@
+import { local } from "./zone";
 import { journalOf } from "./meals";
 import { answerOf, behavior, idsOf, yesOf } from "./behaviors";
-import { clock, num, span } from "./format";
+import { hours, num, span } from "./format";
 import { median, stressOf, type Day } from "./metrics";
 import { shiftDay, type Data, type DayKey, type Journal } from "./model";
 import { sportOf } from "./sports";
@@ -89,7 +90,7 @@ export function effects(days: Map<DayKey, Day>, journal: Journal, until: DayKey)
   return compare([...ids].map((id) => ({ id, name: behavior(id).name, a: pairs.filter((p) => answerOf(p.tags, id) === true), b: pairs.filter((p) => answerOf(p.tags, id) === false), applied: yesOf(journal[shiftDay(until, -1)] ?? []).includes(id) })), days).sort(order);
 }
 
-const minutesOf = (t: number) => { const d = new Date(t * 1000); return (d.getHours() * 60 + d.getMinutes() + 720) % 1440; }; // ab Mittag, damit Mitternacht nicht trennt
+const minutesOf = (t: number) => { const d = local(t); return (d.getHours() * 60 + d.getMinutes() + 720) % 1440; }; // ab Mittag, damit Mitternacht nicht trennt
 type Whole = { day: Day; next: Day };
 /** Was der Strap selbst gemessen hat, verglichen mit der Erholung am Morgen danach. Von mehreren Grenzen gilt die erste, für die es auf beiden Seiten genug Tage gibt. */
 export function influences(days: Map<DayKey, Day>, data: Data, until: DayKey): Effect[] {
@@ -127,7 +128,7 @@ function findInfluences(days: Map<DayKey, Day>, data: Data, until: DayKey): Effe
     split("spaet", "Training in den drei Stunden vor dem Schlaf", (p) => (p.next.sleep ? p.day.workouts.some(({ workout: w }) => p.next.sleep!.night.start - w.end < 3 * 3600 && w.end <= p.next.sleep!.night.start + 600) : null)),
     split("ruhetag", "Tag ohne Aktivität", (p) => !p.day.workouts.length),
     ...["strength", "climb", "run", "bike", "spin"].map((s) => split(`sport-${s}`, sportOf(s).name, (p) => p.day.workouts.some((w) => w.workout.sport === s))).filter((g) => g.a.length >= HABIT_DAYS && g.b.length >= HABIT_DAYS),
-    split("bett", `Nach ${clock(new Date(2026, 0, 1, Math.floor(bed / 60), Math.round(bed % 60)).getTime() / 1000)} Uhr eingeschlafen`, (p) => (p.next.sleep ? minutesOf(p.next.sleep.night.start) > late : null)),
+    split("bett", `Nach ${hours(Math.round(bed)).padStart(5, "0")} Uhr eingeschlafen`, (p) => (p.next.sleep ? minutesOf(p.next.sleep.night.start) > late : null)),
     limit("kurz", (v) => `Weniger als ${span(v)} geschlafen`, [420, 390, 450, 360, 480], (p) => p.next.sleep?.asleep ?? null, true),
   ];
   return compare(list, days).sort(order);

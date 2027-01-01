@@ -65,6 +65,9 @@ export function answerOf(tags: string[] | undefined, id: string): boolean | null
   if (tags.includes(id)) return true;
   return tags.includes(`!${id}`) || (FIRST.includes(id) && !tags.some((t) => t[0] === "!")) ? false : null;
 }
+const ILL = ["krank", "fieber", "erkaeltung"];
+/** Ob die Person krank ist. Die Antwort von heute gilt, ohne sie die von gestern. */
+export const isIll = (today: string[] | undefined, before: string[] | undefined) => ILL.some((id) => answerOf(today, id) ?? answerOf(before, id) ?? false);
 /** Null nimmt die Antwort zurück. */
 export function withAnswer(tags: string[] | undefined, id: string, value: boolean | null): string[] {
   const old = !tags ? ["!"] : tags.some((t) => t[0] === "!") ? tags : ["!", ...tags, ...FIRST.filter((f) => !tags.includes(f)).map((f) => `!${f}`)];
@@ -73,6 +76,11 @@ export function withAnswer(tags: string[] | undefined, id: string, value: boolea
 /** Minuten Schlaf am Tag stehen als eigene Angabe im Eintrag. So reisen sie mit Abgleich und Sicherung, ohne dass jemand sie als Frage sieht. */
 const NAP = "schlafdauer:";
 export const NAPS = [10, 20, 30, 45, 60, 90, 120];
+/** Was aus einem Eintrag in die Tageswerte eingeht: Krankheit und Schlaf am Tag. Null, wenn nichts davon beantwortet ist. */
+export function countingOf(tags: string[] | undefined): string[] | null {
+  const out = [...ILL.flatMap((id) => { const a = answerOf(tags, id); return a === null ? [] : [a ? id : `!${id}`]; }), ...(napOf(tags) ? tags!.filter((t) => t.startsWith(NAP)) : [])];
+  return out.length ? ["!", ...out] : null;
+}
 export const napOf = (tags: string[] | undefined) => { const n = Number(tags?.find((t) => t.startsWith(NAP))?.slice(NAP.length)); return n > 0 && n <= 240 ? n : 0; };
 /** Null Minuten nimmt die Angabe zurück. */
 export function withNap(tags: string[] | undefined, minutes: number): string[] {

@@ -1,16 +1,14 @@
 import type { Night } from "../strap/history";
+import { momentOf, type Move } from "./zone";
 
-/** Lokaler Kalendertag als "2026-12-29". */
+/** Kalendertag nach der Uhr, die damals galt, als "2026-12-29". */
 export type DayKey = string;
-export const dayKey = (epoch: number): DayKey => {
-  const d = new Date(epoch * 1000);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
-export const dayStart = (key: DayKey, offset = 0) => {
-  const [y, m, d] = key.split("-").map(Number);
-  return new Date(y, m - 1, d + offset).getTime() / 1000;
-};
-export const shiftDay = (key: DayKey, days: number) => dayKey(dayStart(key, days) + 43200);
+export { dayKey } from "./zone";
+/** Reine Kalenderrechnung, unabhängig von Uhrzeit und Zone. */
+export const shiftDay = (key: DayKey, days: number): DayKey => { const [y, m, d] = key.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10); };
+export const dayStart = (key: DayKey, offset = 0) => momentOf(offset ? shiftDay(key, offset) : key);
+/** 0 ist Montag. */
+export const weekdayOf = (key: DayKey) => (new Date(`${key}T12:00:00Z`).getUTCDay() + 6) % 7;
 
 /** `dayRhr` gilt je Tag, die drei `strap…` sind Nachtwerte, die der Strap selbst berechnet. */
 /** `spo2` stammt aus früheren Fassungen und zählt nicht mehr, es gilt `oxygen`. */
@@ -108,5 +106,5 @@ export const emptyData = (): Data => ({ minutes: new Minutes(), nights: [], samp
 
 /** Wochenziele: Schritte und Schlafminuten je Tag, Minuten in Zone 2 und 3 und Krafteinheiten je Woche. */
 export type Plan = { steps: number; /** null heißt wie das Schlafziel. */ sleep: number | null; zone: number; strength: number };
-export type Profile = { age: number | null; weight: number | null; sex: "w" | "m" | null; maxHr: number | null; /** Aus Zepp oder einem Test übernommen, geht vor. */ vo2max?: number | null; sleepGoal: number; /** Das Schlafziel gilt immer, auch wenn genug eigene Nächte für den Bedarf da sind. */ sleepFixed?: boolean; plan: Plan; /** Höchstpuls und Zonen, wie sie vor `until` galten, die ältesten zuerst. */ past?: { until: DayKey; maxHr: number; zones: number[] }[]; /** Untergrenzen der Zonen 1 bis 5, null heißt aus dem Höchstpuls berechnet. */ zones: number[] | null; /** Gewünschte Aufstehzeit in Minuten ab Mitternacht, null heißt die übliche. */ wake: number | null; /** Was das Tagebuch fragt. */ habits?: string[] };
+export type Profile = { age: number | null; weight: number | null; sex: "w" | "m" | null; maxHr: number | null; /** Aus Zepp oder einem Test übernommen, geht vor. */ vo2max?: number | null; sleepGoal: number; /** Das Schlafziel gilt immer, auch wenn genug eigene Nächte für den Bedarf da sind. */ sleepFixed?: boolean; plan: Plan; /** Höchstpuls und Zonen, wie sie vor `until` galten, die ältesten zuerst. */ past?: { until: DayKey; maxHr: number; zones: number[] }[]; /** Untergrenzen der Zonen 1 bis 5, null heißt aus dem Höchstpuls berechnet. */ zones: number[] | null; /** Gewünschte Aufstehzeit in Minuten ab Mitternacht, null heißt die übliche. */ wake: number | null; /** Was das Tagebuch fragt. */ habits?: string[]; /** Welche Zeitzone ab wann galt. */ trips?: Move[] };
 export const DEFAULT_PROFILE: Profile = { age: null, weight: null, sex: null, maxHr: null, sleepGoal: 480, zones: null, wake: null, plan: { steps: 8000, sleep: null, zone: 120, strength: 2 } };

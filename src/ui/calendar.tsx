@@ -1,14 +1,14 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { bandOf, type Day } from "../lib/metrics";
-import { dayStart, shiftDay, type DayKey } from "../lib/model";
+import { shiftDay, weekdayOf, type DayKey } from "../lib/model";
 import { BAND_COLOR, primary } from "./parts";
 
-const long = (key: DayKey, o: Intl.DateTimeFormatOptions) => new Date(dayStart(key) * 1000).toLocaleDateString("de-DE", o);
+const long = (key: DayKey, o: Intl.DateTimeFormatOptions) => new Date(`${key}T12:00:00Z`).toLocaleDateString("de-DE", { ...o, timeZone: "UTC" });
 /** Sprung zu einem Tag. Der Punkt unter der Zahl zeigt die Erholung in ihrer Farbe. */
 export function Calendar({ day, first, today, days, pick }: { day: DayKey; first: DayKey; today: DayKey; days: Map<DayKey, Day>; pick: (d: DayKey) => void }) {
   const [month, setMonth] = useState(`${day.slice(0, 7)}-01`), before = shiftDay(month, -1), after = shiftDay(month, 32).slice(0, 7) + "-01";
-  const blank = (new Date(dayStart(month) * 1000).getDay() + 6) % 7, count = Number(shiftDay(after, -1).slice(8)), arrow = "grid size-11 place-items-center disabled:opacity-30";
+  const blank = weekdayOf(month), count = Number(shiftDay(after, -1).slice(8)), arrow = "grid size-11 place-items-center disabled:opacity-30";
   return (
     <>
       <div className="flex items-center justify-between">

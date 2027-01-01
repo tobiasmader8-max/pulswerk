@@ -1,3 +1,4 @@
+import { local } from "./zone";
 import { IN_APP } from "../platform";
 import { hours, num, span } from "./format";
 import { ownNeed, tonight, weekOf, type Day } from "./metrics";
@@ -35,7 +36,7 @@ export const saveApp = (s: AppSettings) => write(PLACE, s);
 export const loadSeen = (): Seen | null => read(SEEN);
 export const saveSeen = (s: Seen) => write(SEEN, s);
 
-const hour = (t: number) => new Date(t * 1000).getHours();
+const hour = (t: number) => local(t).getHours();
 /** Nicht nachts stören: frühestens um 9, spätestens um 21 Uhr desselben Tages. */
 const daytime = (t: number) => { const start = dayStart(dayKey(t)); return hour(t) < 8 ? start + 9 * 3600 : hour(t) >= 22 ? start + 21 * 3600 : t; };
 const time = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;

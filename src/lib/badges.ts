@@ -1,3 +1,4 @@
+import { local } from "./zone";
 import type { Item } from "./activities";
 import type { Day } from "./metrics";
 import { shiftDay, type DayKey, type Journal } from "./model";
@@ -42,7 +43,7 @@ export function goalsOf(items: Item[], days: Iterable<Day>, journal: Journal): G
   const values: Record<GoalKind, number> = {
     aktivitaeten: items.length, strecke: sum((i) => i.workout.distance) / 1000, aufstieg: sum(climbOf), zeit: sum((i) => i.stats.active) / 3600,
     schritte: count((d) => (d.steps ?? 0) >= STEP_DAY), bedarf: count((d) => (d.covered ?? 0) >= 100), serie: streakOf(items.map((i) => i.day)), naechte: count((d) => !!d.sleep),
-    sportarten: new Set(items.map((i) => i.workout.sport).filter((s) => s !== "other")).size, frueh: items.filter((i) => { const h = new Date(i.workout.start * 1000).getHours(); return h >= 4 && h < 8; }).length,
+    sportarten: new Set(items.map((i) => i.workout.sport).filter((s) => s !== "other")).size, frueh: items.filter((i) => { const h = local(i.workout.start).getHours(); return h >= 4 && h < 8; }).length,
     tagebuch: Object.keys(journal).length, ziel: count((d) => (d.recovery?.score ?? 0) >= 80),
   };
   return (Object.keys(LEVELS) as GoalKind[]).map((kind) => { const value = Math.floor(values[kind]), levels = LEVELS[kind], reached = levels.filter((l) => value >= l).length; return { kind, value, level: levels[reached - 1] ?? null, next: levels[reached] ?? null, reached, steps: levels.length }; });

@@ -1,3 +1,4 @@
+import { local } from "./zone";
 import { describe, type Source } from "./coach";
 import { answerOf, behavior, idsOf } from "./behaviors";
 import { focusOf } from "./focus";
@@ -78,10 +79,10 @@ export function portrait(days: Map<DayKey, Day>, today: DayKey): string {
   if (!measured.length) return "";
   for (const d of measured) months.set(d.key.slice(0, 7), [...(months.get(d.key.slice(0, 7)) ?? []), d]);
   const recent = all.filter((d) => d.key > shiftDay(today, -90)), sports = new Map<string, { n: number; min: number; days: number[]; hours: number[] }>();
-  for (const { workout: w, stats: s } of recent.flatMap((d) => d.workouts)) { const x = sports.get(nameOf(w)) ?? { n: 0, min: 0, days: Array<number>(7).fill(0), hours: [] }, at = new Date(w.start * 1000); x.n++; x.min += s.active / 60; x.days[at.getDay()]++; x.hours.push(at.getHours()); sports.set(nameOf(w), x); }
+  for (const { workout: w, stats: s } of recent.flatMap((d) => d.workouts)) { const x = sports.get(nameOf(w)) ?? { n: 0, min: 0, days: Array<number>(7).fill(0), hours: [] }, at = local(w.start); x.n++; x.min += s.active / 60; x.days[at.getDay()]++; x.hours.push(at.getHours()); sports.set(nameOf(w), x); }
   const middle = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)], nights = recent.flatMap((d) => d.sleep ?? []), time = (m: number) => `${Math.floor((((m % 1440) + 1440) % 1440) / 60)}:${String(Math.round(m) % 60).padStart(2, "0")}`;
   // Vom Mittag aus gezählt, damit Zeiten um Mitternacht nebeneinander liegen.
-  const minute = (t: number) => { const d = new Date(t * 1000); return (d.getHours() * 60 + d.getMinutes() + 720) % 1440; }, usual = (pick: (n: (typeof nights)[number]) => number) => time(middle(nights.map((n) => minute(pick(n)))) + 720);
+  const minute = (t: number) => { const d = local(t); return (d.getHours() * 60 + d.getMinutes() + 720) % 1440; }, usual = (pick: (n: (typeof nights)[number]) => number) => time(middle(nights.map((n) => minute(pick(n)))) + 720);
   return [`Daten seit ${measured[0].key}, ${measured.length} Tage.`,
     ...(months.size > 1 ? [`Schnitt je Monat (Erholung %, HRV ms, Ruhepuls, Schlaf h:min, Belastung, Schritte): ${[...months].slice(-6).map(([m, g]) => `${m}: ${v(mean(g.map((d) => d.recovery?.score)))}, ${v(mean(g.map((d) => d.sleep?.hrv)))}, ${v(mean(g.map((d) => d.sleep?.rhr)))}, ${hm(mean(g.map((d) => d.sleep?.asleep)))}, ${v(mean(g.map((d) => d.strain)), 1)}, ${v(mean(g.map((d) => d.steps)))}`).join("; ")}.`] : []),
     ...(sports.size ? [`Sport der letzten 90 Tage: ${[...sports].sort((a, b) => b[1].n - a[1].n).slice(0, 6).map(([n, x]) => { const top = x.days.map((c, i) => [c, i]).filter(([c]) => x.n >= 4 && c >= x.n * 0.3).map(([, i]) => WEEKDAY[i]); return `${n} ${x.n} Mal, im Schnitt ${num(x.min / x.n)} min${top.length ? `, oft ${top.join(" und ")}` : ""}, meist gegen ${middle(x.hours)} Uhr`; }).join("; ")}.`] : []),

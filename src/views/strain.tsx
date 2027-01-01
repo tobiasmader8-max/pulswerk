@@ -1,11 +1,11 @@
 import type { Card as Reading } from "../lib/coach";
 import { useMemo, useState } from "react";
 import { exact, num, timer } from "../lib/format";
-import { profileAt, pulseCurve, restingOf, strainTarget, zoneBounds, zoneOf, zoneRange, type Day } from "../lib/metrics";
+import { profileAt, pulseCurve, restingOf, zoneBounds, zoneOf, zoneRange, type Day } from "../lib/metrics";
 import type { Data, DayKey, Profile } from "../lib/model";
 import { pulseScale, SignalChart, zoneSteps, type Signal } from "../ui/charts";
 import { progressOf } from "../lib/progress";
-import { adviceFor } from "../lib/rest";
+import { adviceFor, targetOf } from "../lib/rest";
 import { ColumnChart } from "../ui/columns";
 import { Card, Empty, Events, Section, Value } from "../ui/parts";
 import { CoachCard, Hero, Lane, Lanes, Line, Lines, RangeKey, Sheet, Track, typical } from "../ui/sheet";
@@ -52,7 +52,7 @@ const total = (d: Day) => d.zones.slice(1).reduce((n, z) => n + z, 0);
 export function StrainView({ day, days, data, profile: now, go, today, ask }: { /** Öffnet das Gespräch zu dieser Seite. */ ask: (card: Reading) => void; day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; go: (to: string) => void; today: boolean }) {
   // Alte Tage zeigen die Zonen, mit denen sie gerechnet sind.
   const profile = profileAt(now, day.key);
-  const [chosen, setChosen] = useState<number | null>(null), score = day.recovery?.score ?? null, advice = useMemo(() => (today ? adviceFor(day, days, Date.now() / 1000) : null), [today, day, days]), target = advice ? advice.target : score === null ? null : strainTarget(score, day.key, days), v = day.strain;
+  const [chosen, setChosen] = useState<number | null>(null), advice = useMemo(() => (today ? adviceFor(day, days, Date.now() / 1000) : null), [today, day, days]), target = advice ? advice.target : targetOf(day, days), v = day.strain;
   const past = before(days, day.key, 30).filter((d) => d.strain !== null), row = { day, past }, bounds = zoneBounds(profile), range = chosen === null ? null : zoneRange(chosen, profile);
   const hr = useMemo(() => finePulse(data.minutes.pulse(day.start, day.end - 60), day), [data, day]), blue = "var(--color-strain)", usual = average(past.map((d) => d.strain));
   const peak = (d: Day) => Math.max(0, ...data.minutes.pulse(d.start, d.end - 60).map((p) => p[1]), ...d.workouts.map((w) => w.stats.peak ?? 0)) || null;
@@ -60,7 +60,7 @@ export function StrainView({ day, days, data, profile: now, go, today, ask }: { 
     <>
       <Hero title={today ? "Belastung heute" : "Belastung an diesem Tag"} name="Belastung" value={v === null ? null : num(v, 1)} share={v === null ? null : v / 21} color={blue} target={target ? [target[0] / 21, target[1] / 21] : undefined} usual={usual === null ? null : num(usual, 1)} />
       <KeyRows ids={["zonen13", "zonen45", "kraft", "steps"]} day={day} days={days} past={past} today={today} go={go} />
-      {advice ? <CoachCard title={advice.title} text={advice.text} ask={ask} /> : target && v !== null && <CoachCard title={v < target[0] ? "Unter dem Ziel" : v <= target[1] ? "Im Zielbereich" : "Über dem Ziel"} text={`Zu deiner Erholung an diesem Tag passte eine Belastung von ${target[0]} bis ${target[1]}.`} ask={ask} />}
+      {advice ? <CoachCard title={advice.title} text={advice.text} ask={ask} /> : target && v !== null && <CoachCard title={v < target[0] ? "Unter dem Ziel" : v <= target[1] ? "Im Zielbereich" : "Über dem Ziel"} text={`An diesem Tag passte eine Belastung von ${target[0]} bis ${target[1]}.`} ask={ask} />}
       <Section title={today ? "Heutige Aktivitäten" : "Aktivitäten"}>{day.workouts.length ? <Events day={day} go={go} sleep={false} /> : <Empty>An diesem Tag gibt es keine Aufzeichnung.</Empty>}</Section>
       <WeekTrends group="belastung" day={day} days={days} go={go} />
       <ProgressCard day={day} days={days} />

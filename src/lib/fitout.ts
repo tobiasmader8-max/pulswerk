@@ -1,3 +1,4 @@
+import { local } from "./zone";
 import { climb, GAP, meters } from "./geo";
 import type { WorkoutStats } from "./metrics";
 import type { Workout } from "./model";
@@ -84,6 +85,6 @@ export function writeFit(w: Workout, s: WorkoutStats): Uint8Array<ArrayBuffer> {
 }
 /** „2026-12-31-0951-krafttraining.fit“. */
 export function fitName(name: string, start: number) {
-  const d = new Date(start * 1000), two = (x: number) => String(x).padStart(2, "0"), plain = name.toLowerCase().replace(/[äöüß]/g, (c) => ({ ä: "ae", ö: "oe", ü: "ue", ß: "ss" })[c]!).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const d = local(start), two = (x: number) => String(x).padStart(2, "0"), plain = name.toLowerCase().replace(/[äöüß]/g, (c) => ({ ä: "ae", ö: "oe", ü: "ue", ß: "ss" })[c]!).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}-${plain || "aktivitaet"}.fit`;
 }

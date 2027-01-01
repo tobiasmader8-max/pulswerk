@@ -1,3 +1,4 @@
+import { local } from "./zone";
 import { useSyncExternalStore } from "react";
 import { complete, loadCoachKey, reasonOf } from "./coach";
 import { fallText } from "./cooldown";
@@ -46,7 +47,7 @@ export const workoutOf = ({ workout: w, stats: s }: Item) => [w.sport, w.end, w.
 export const fits = (s: Stored | undefined, of: string) => !!s && (s.of === of || (!of.includes("|") && Math.abs(Number(s.of) - Number(of)) < 1200));
 
 /** Die Nacht ist vorbei und nicht nur unterbrochen. */
-export const nightOver = (day: Day, now = Date.now() / 1000) => !!day.sleep && now - day.sleep.night.end > 1200 && new Date(now * 1000).getHours() >= 4;
+export const nightOver = (day: Day, now = Date.now() / 1000) => !!day.sleep && now - day.sleep.night.end > 1200 && local(now).getHours() >= 4;
 /** Zehn Minuten nach dem Ende hat sich der Puls meist erholt, das gehört in den Einblick. */
 export const SETTLE = 600;
 /** Lohnt einen Einblick von selbst: lang genug und mit Puls. */

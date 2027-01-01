@@ -1,3 +1,4 @@
+import { local, momentOf } from "../lib/zone";
 import { Activity, ChevronLeft, ChevronRight, FileUp, FileX, HeartPulse, Hourglass, MapPin, Pencil, Pin, Play, Plus, Share, Sparkle, Trash2, Zap } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { climb, legs, splits } from "../lib/geo";
@@ -8,7 +9,7 @@ import { fitName, writeFit } from "../lib/fitout";
 import { handOver } from "../lib/export";
 import { fallText, type Cooldown } from "../lib/cooldown";
 import { profileAt, pulseCurve, weekOf, zoneBounds, zoneOf, zoneRange, type Day, type WorkoutStats } from "../lib/metrics";
-import { dayKey, dayStart, shiftDay, type DayKey, type Minutes, type Profile, type Workout } from "../lib/model";
+import { dayKey, shiftDay, type DayKey, type Minutes, type Profile, type Workout } from "../lib/model";
 import { feel } from "../lib/haptics";
 import { nameOf, SPORTS, sportOf } from "../lib/sports";
 import { BarChart, LineChart, fitScale, SignalChart, zoneSteps, type Signal } from "../ui/charts";
@@ -17,14 +18,14 @@ import { Drawer } from "../ui/drawer";
 import { TrackMap } from "../ui/map";
 import { RangeKey, Track, typical } from "../ui/sheet";
 import { average } from "../ui/trend";
-import { restAfter, restLines } from "../lib/rest";
+import { limitOf, restAfter, restLines } from "../lib/rest";
 import { standText } from "../ui/status";
 import { FitImport } from "./fit";
 import { Zones } from "./strain";
 
 const SPANS: [Filter["span"], string][] = [[7, "7 Tage"], [30, "30 Tage"], [90, "3 Monate"], [null, "Alles"]];
 const weekName = (week: DayKey, today: DayKey) => { const now = weekOf(today)[0]; return week === now ? "Diese Woche" : week === shiftDay(now, -7) ? "Letzte Woche" : `${dateShort(week)} bis ${dateShort(shiftDay(week, 6))}`; };
-const monthName = (key: string) => new Date(dayStart(`${key}-01`) * 1000).toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+const monthName = (key: string) => new Date(`${key}-01T12:00:00Z`).toLocaleDateString("de-DE", { month: "long", year: "numeric", timeZone: "UTC" });
 const chip = (on: boolean) => `inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium whitespace-nowrap ${on ? "bg-ink text-ground" : "bg-panel text-ink"}`;
 
 const SHORT = "pulswerk.kurze";
@@ -40,7 +41,7 @@ function RestBanner({ days, today, stand }: { days: Map<DayKey, Day>; today: Day
   }, []);
   if (!rest) return null;
   // Fehlt der letzte Abruf, kann ein Training des Straps noch nicht mitgezählt sein.
-  const { title, text, go } = restLines(rest, days.get(today)?.recovery?.score ?? null, now), old = stand !== null && now - stand > 12 * 3600;
+  const { title, text, go } = restLines(rest, days.get(today)?.recovery?.score ?? null, now, days.has(today) ? limitOf(days.get(today)!, days) : null), old = stand !== null && now - stand > 12 * 3600;
   return (
     <section className="mt-4 flex items-center gap-3 rounded-2xl bg-panel px-4 py-3" aria-label="Nächste harte Einheit">
       {go ? <Zap className="size-5 shrink-0 text-gut" aria-hidden /> : <Hourglass className="size-5 shrink-0 text-warm" aria-hidden />}
@@ -348,8 +349,8 @@ export function AddPast({ recent, save }: { recent: string[]; save: (w: Workout)
 }
 
 function PastForm({ first, sport: last = "run", submit }: { first?: Workout; sport?: string; submit: (w: Pick<Workout, "sport" | "start" | "end">) => Promise<void> }) {
-  const [sport, setSport] = useState(first?.sport ?? last), [from, setFrom] = useState(() => { const d = new Date(first ? first.start * 1000 : Date.now() - 3600_000); return `${dayKey(d.getTime() / 1000)}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; }), [min, setMin] = useState(first ? String(Math.round((first.end - first.start) / 60)) : "45");
-  const start = new Date(from).getTime() / 1000, length = Number(min.trim().replace(",", ".")), end = start + Math.round(length * 60), error = !Number.isFinite(start) ? "Gib Tag und Uhrzeit an." : !(length >= 1 && length <= 1440) ? "Die Dauer muss zwischen 1 und 1440 Minuten liegen." : end > Date.now() / 1000 ? "Die Aktivität liegt noch in der Zukunft." : "", [shown, setShown] = useState(false), [failed, setFailed] = useState(false);
+  const [sport, setSport] = useState(first?.sport ?? last), [from, setFrom] = useState(() => { const t = first ? first.start : Date.now() / 1000 - 3600, d = local(t); return `${dayKey(t)}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; }), [min, setMin] = useState(first ? String(Math.round((first.end - first.start) / 60)) : "45");
+  const start = /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(from) ? momentOf(from.slice(0, 10), Number(from.slice(11, 13)) * 60 + Number(from.slice(14, 16))) : NaN, length = Number(min.trim().replace(",", ".")), end = start + Math.round(length * 60), error = !Number.isFinite(start) ? "Gib Tag und Uhrzeit an." : !(length >= 1 && length <= 1440) ? "Die Dauer muss zwischen 1 und 1440 Minuten liegen." : end > Date.now() / 1000 ? "Die Aktivität liegt noch in der Zukunft." : "", [shown, setShown] = useState(false), [failed, setFailed] = useState(false);
   const input = "mt-1.5 block min-h-12 w-full min-w-0 appearance-none rounded-xl border border-field bg-ground px-3";
   return (
     <form className="mt-6 space-y-4" onSubmit={(e) => { e.preventDefault(); setFailed(false); if (error) setShown(true); else submit({ sport, start, end }).catch(() => setFailed(true)); }}>

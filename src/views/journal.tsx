@@ -6,7 +6,7 @@ import { effects, HABIT_DAYS, type Effect } from "../lib/habits";
 import { feel } from "../lib/haptics";
 import { fill, journalOf, says } from "../lib/meals";
 import type { Day } from "../lib/metrics";
-import { dayStart, shiftDay, type Data, type DayKey, type Journal } from "../lib/model";
+import { shiftDay, type Data, type DayKey, type Journal } from "../lib/model";
 import { Drawer } from "../ui/drawer";
 import { button, secondary, Confirm, DayMark, focusTitle, quiet } from "../ui/parts";
 import { Shifts } from "./habits";
@@ -18,7 +18,7 @@ type Props = { from: DayKey; today: DayKey; days: Map<DayKey, Day>; data: Data; 
 
 export function JournalView({ from: first, today, days, data, tracked = FIRST, demo, choosing, close, choose, save, go }: Props) {
   const [day, setDay] = useState(() => journalDay(first, today, data.journal, new Date().getHours())), [failed, setFailed] = useState(false), [saved, setSaved] = useState(false);
-  const tags = data.journal[day], name = dayName(day), near = name === "Heute" || name === "Gestern", end = day > shiftDay(today, -7) ? today : shiftDay(day, 3), date = new Date(dayStart(day) * 1000).toLocaleDateString("de-DE", { day: "numeric", month: "long" });
+  const tags = data.journal[day], name = dayName(day), near = name === "Heute" || name === "Gestern", end = day > shiftDay(today, -7) ? today : shiftDay(day, 3), date = new Date(`${day}T12:00:00Z`).toLocaleDateString("de-DE", { day: "numeric", month: "long", timeZone: "UTC" });
   // Was Tagwaage weiß, steht schon da. Eine eigene Antwort geht vor.
   const auto = data.meals?.[day], all = fill(tags, auto), from = (id: string) => says(auto, id) && answerOf(tags, id) === null;
   // Was an diesem Tag beantwortet wurde, bleibt sichtbar, auch wenn es nicht mehr gefragt wird.

@@ -1,3 +1,4 @@
+import { weekdayOf } from "../lib/model";
 import { useMemo } from "react";
 import { clock, dayName, num, span } from "../lib/format";
 import { influences } from "../lib/habits";
@@ -13,7 +14,7 @@ import { EffectRow } from "./habits";
 import { before } from "./home";
 
 const BLUE = "var(--color-strain)", WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
-const weekday = (d: Day) => (new Date(d.start * 1000).getDay() + 6) % 7;
+const weekday = (d: Day) => weekdayOf(d.key);
 const top = (values: number[], least: number) => Math.max(least, Math.ceil(Math.max(0, ...values) / 1000) * 1000);
 
 export function StepsView({ day, days, data, profile, today }: { day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: boolean }) {

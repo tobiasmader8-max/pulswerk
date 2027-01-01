@@ -13,6 +13,7 @@ import { buildDays, keepPast, restingOf, zoneBounds, type Day } from "./lib/metr
 import { dayKey, DEFAULT_PROFILE, emptyData, type Data, type DayKey, type Journal } from "./lib/model";
 import { calm, go, goBack, replace, SHEET, useRoute, withoutMotion } from "./lib/nav";
 import { exclusive, loadCloud, syncCloud, type Applied } from "./lib/cloud";
+import { movesNow } from "./lib/zone";
 import { loadProfile, saveProfile } from "./lib/profile";
 import { cloudText } from "./views/cloud";
 import { activeSeconds, clearDraft, loadDraft, recorder, toWorkout, useRecording, type Draft, type Recording } from "./lib/recorder";
@@ -40,7 +41,7 @@ import { useNativeBar } from "./ui/native-bar";
 import { NoticeOffer } from "./views/app-settings";
 import { AgeView } from "./views/age";
 import { AgeTrend } from "./views/agetrend";
-import { FIRST, napOf } from "./lib/behaviors";
+import { countingOf, FIRST, napOf } from "./lib/behaviors";
 import { fetchMeals, journalOf, loadMeals, loosen, tagsOf, type Meals } from "./lib/meals";
 import { CoachView, KnowledgeView } from "./views/coach";
 import { OutlookView } from "./views/outlook";
@@ -126,6 +127,9 @@ export function App() {
   const sync = useCallback(async (history: History, log: (l: string) => void) => {
     if (busy.current) return;
     busy.current = true;
+    // Auf Reisen gilt die neue Zone erst ab jetzt, alle Tage davor behalten ihre.
+    const trips = movesNow(known.current.trips, Date.now() / 1000, loadStand());
+    if (trips !== known.current.trips) { const p = { ...known.current, trips }; known.current = p; setProfile(p); saveProfile(p); setToday(dayKey(Date.now() / 1000)); }
     try { setFailed(await exclusive(() => syncAll(history, stored.current, log, setSyncing, reload))); const t = Date.now() / 1000; setStand(t); saveStand(t); } finally { busy.current = false; setSyncing(null); await reload(); await announce().catch((e) => log(`Mitteilungen nicht geplant: ${String(e)}`)); }
   }, [reload, announce]);
   const strap = useStrap(sync, (v) => recorder.pulse(v), () => recorder.get() !== null);
@@ -190,13 +194,13 @@ export function App() {
   const invented = useMemo(() => (demo ? demoData() : null), [demo]), real = data?.workouts;
   const workouts = useMemo(() => (invented ? [...(real ?? []), ...invented.workouts].sort((a, b) => b.start - a.start) : real ?? []), [invented, real]);
   const source = invented ?? data, minutes = source?.minutes, nights = source?.nights, samples = source?.samples;
-  // Ohne Tagebuch, damit ein Tipp darin nicht alle Tage neu rechnet. Nur Schlaf am Tag geht in die Rechnung ein.
-  const napText = JSON.stringify(Object.entries({ ...(invented ?? data)?.journal, ...(invented ? notes : {}) }).filter(([, tags]) => napOf(tags ?? undefined)));
+  // Ohne Tagebuch, damit ein Tipp darin nicht alle Tage neu rechnet. Nur Schlaf am Tag und Krankheit gehen in die Rechnung ein.
+  const napText = JSON.stringify(Object.entries({ ...(invented ?? data)?.journal, ...(invented ? notes : {}) }).flatMap(([k, tags]) => { const c = countingOf(tags ?? undefined); return c ? [[k, c]] : []; }));
   const loadedOnce = !!data, measured = useMemo(() => (loadedOnce && minutes && nights && samples ? { minutes, nights, samples, workouts, journal: Object.fromEntries(JSON.parse(napText)) as Journal, weights: {} } : null), [loadedOnce, minutes, nights, samples, workouts, napText]);
   // `today` gehört dazu: Um Mitternacht beginnt ein neuer Tag.
   // Nur was in die Auswertung eingeht: Neue Wochenziele oder Tagebuchfragen rechnen nichts neu.
-  const { age, weight, sex, maxHr, zones, sleepGoal, sleepFixed, past } = profile;
-  const body = useMemo(() => ({ ...DEFAULT_PROFILE, age, weight, sex, maxHr, zones, sleepGoal, sleepFixed, past }), [age, weight, sex, maxHr, zones, sleepGoal, sleepFixed, past]);
+  const { age, weight, sex, maxHr, zones, sleepGoal, sleepFixed, past, trips } = profile;
+  const body = useMemo(() => ({ ...DEFAULT_PROFILE, age, weight, sex, maxHr, zones, sleepGoal, sleepFixed, past, trips }), [age, weight, sex, maxHr, zones, sleepGoal, sleepFixed, past, trips]);
   const days = useMemo(() => (measured && today ? buildDays(measured, body) : new Map<DayKey, Day>()), [measured, body, today]);
   const tracked = profile.habits, eaten = useMemo(() => (demo || !meals ? undefined : tagsOf(meals, days, tracked ?? FIRST)), [demo, meals, days, tracked]);
   const shown = useMemo<Data | null>(() => {

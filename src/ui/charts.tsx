@@ -1,3 +1,4 @@
+import { local } from "../lib/zone";
 import { useCallback, useEffect, useId, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { clock } from "../lib/format";
 
@@ -237,7 +238,7 @@ export function SignalChart({ from, to, points, scale, color, label, idle, forma
               <rect x={x(asleep[0])} width={x(asleep[1]) - x(asleep[0])} y={top} height={h} fill={color} opacity={0.07} /><line x1={x(asleep[0])} x2={x(asleep[1])} y1={top} y2={top} stroke={color} strokeWidth={2} />
               <path transform={`translate(${(x(asleep[0]) + x(asleep[1])) / 2 - 9} 6)`} d="M18 11.2A8.5 8.5 0 1 1 7.6 1a7 7 0 0 0 10.4 10.2z" fill="#fff" />
               <text x={left} y={height - 5} className="fill-soft text-sm tabular-nums">{clock(from)}</text>
-              {Array.from({ length: Math.ceil((to - from) / 3600) }, (_, i) => (Math.ceil(from / 3600) + i) * 3600).filter((t) => t < to && new Date(t * 1000).getHours() % 3 === 0 && x(t) > left + 60 && x(t) < width - 62).map((t) => <g key={t}><line x1={x(t)} x2={x(t)} y1={top} y2={top + h} stroke="var(--color-line)" /><text x={x(t)} y={height - 5} textAnchor="middle" className="fill-soft text-sm tabular-nums">{clock(t)}</text></g>)}
+              {Array.from({ length: Math.ceil((to - from) / 3600) }, (_, i) => (Math.ceil(from / 3600) + i) * 3600).filter((t) => t < to && local(t).getHours() % 3 === 0 && x(t) > left + 60 && x(t) < width - 62).map((t) => <g key={t}><line x1={x(t)} x2={x(t)} y1={top} y2={top + h} stroke="var(--color-line)" /><text x={x(t)} y={height - 5} textAnchor="middle" className="fill-soft text-sm tabular-nums">{clock(t)}</text></g>)}
             </>}
             {ticks.map((t) => <text key={t} x={26} y={y(t) + 5} textAnchor="end" className="figure fill-soft text-sm">{t.toLocaleString("de-DE", asleep && { minimumFractionDigits: 1 })}</text>)}
             {spans.map((s) => <rect key={s.start} x={x(s.start)} width={Math.max(1.5, x(s.end) - x(s.start))} y={top} height={h} fill={s.color} opacity={0.16} />)}
