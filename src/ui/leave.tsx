@@ -1,8 +1,8 @@
 import { ChevronLeft, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 
-/** So weit muss der Finger in eine Richtung, damit der Knopf kommt oder geht. Ein Zittern soll nichts auslösen. */
-const UP = 12, DOWN = 6;
+/** So weit muss die Seite in eine Richtung, damit der Knopf kommt oder geht. Hinauf etwa ein Zentimeter am iPhone: Ein Zucken des Fingers soll ihn nicht holen, ein gewolltes Hinaufwischen schon. */
+const UP = 60, DOWN = 6;
 
 /** Der Zurück-Knopf. Er steht außerhalb der Kopfzeile, damit er auch mitten auf der Seite wieder auftauchen kann. */
 export function Leave({ label, close, onClick }: { label: string; /** Ein X statt des Pfeils. */ close: boolean; onClick: () => void }) {
