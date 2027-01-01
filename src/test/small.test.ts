@@ -32,7 +32,7 @@ it("zählt Eingeklapptes voll zu Belastung, Verbrauch und Tagwaage", () => {
   expect(small.load).toBeGreaterThan(0);
   expect([small.load, small.kcal, small.zones]).toEqual([kept.load, kept.kcal, kept.zones]);
   expect(trainingsOf(small.days.values(), { since: 0, walks: true })).toEqual(trainingsOf(kept.days.values(), { since: 0, walks: true }));
-  expect(smallOf(small.days).map((g) => g.length)).toEqual([1]);
+  expect(smallOf(small.days)).toHaveLength(1);
 });
 it("verbindet Stücke derselben Sportart mit kurzer Pause", () => {
   const [w, ...rest] = join([piece(20, 10), piece(0, 8), piece(12, 5)]);
