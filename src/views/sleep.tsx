@@ -1,3 +1,4 @@
+import type { Card } from "../lib/coach";
 import { useState } from "react";
 import { clock, num, span } from "../lib/format";
 import { sleepPlan, type Day } from "../lib/metrics";
@@ -35,7 +36,7 @@ function latency(d: Day) {
   return first?.kind === "wach" ? (first.end - first.start) / 60 : null;
 }
 
-export function SleepView({ day, days, data, today, profile, go, ask }: { /** Öffnet das Gespräch zu dieser Seite. */ ask: () => void; profile: Profile; go: (to: string) => void; day: Day; days: Map<DayKey, Day>; data: Data; today: boolean }) {
+export function SleepView({ day, days, data, today, profile, go, ask }: { /** Öffnet das Gespräch zu dieser Seite. */ ask: (card: Card) => void; profile: Profile; go: (to: string) => void; day: Day; days: Map<DayKey, Day>; data: Data; today: boolean }) {
   const [chosen, setChosen] = useState<StageKind | null>(null), s = day.sleep, title = today ? "Schlaf letzte Nacht" : "Schlaf in dieser Nacht";
   const trend = <WeekTrends group="schlaf" day={day} days={days} go={go} />;
   // Minutenwerte hält der Strap nur etwa 43 Stunden.

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { loadKey, parseKey } from "./key";
 import { itemsOf, NO_FILTER, recentSports } from "./lib/activities";
-import { forgetChats, loadCoachKey } from "./lib/coach";
+import { forgetChats, loadCoachKey, type Card } from "./lib/coach";
 import { deleteWorkout, getMeta, loadData, saveJournal, saveWeight, saveWorkout, setMeta } from "./lib/db";
 import { demoData } from "./lib/demo";
 import { clock, dateShort, dayName, timer } from "./lib/format";
@@ -41,7 +41,7 @@ import { NoticeOffer } from "./views/app-settings";
 import { AgeView } from "./views/age";
 import { AgeTrend } from "./views/agetrend";
 import { FIRST, napOf } from "./lib/behaviors";
-import { fetchMeals, journalOf, loadMeals, tagsOf, type Meals } from "./lib/meals";
+import { fetchMeals, journalOf, loadMeals, loosen, tagsOf, type Meals } from "./lib/meals";
 import { CoachView, KnowledgeView } from "./views/coach";
 import { OutlookView } from "./views/outlook";
 import { COMPOSER, CoachSheet } from "./views/chat";
@@ -88,7 +88,7 @@ export function App() {
   const setRide = useCallback((r: FitRide | null) => { setRideState(r); void setMeta(WAITING, r ?? undefined).catch(() => {}); }, []);
   useEffect(() => { void getMeta<FitRide>(WAITING).then((r) => { if (r) setRideState((now) => now ?? r); }).catch(() => {}); }, []);
   const [app, setAppState] = useState(loadApp), changeApp = (a: typeof app) => { saveApp(a); setAppState(a); };
-  const [stand, setStand] = useState(loadStand), [note, setNote] = useState(""), [asking, setAsking] = useState<string | null>(null), [picking, setPicking] = useState<string | null>(null), [managing, setManaging] = useState<string | null>(null), [choosing, setChoosing] = useState(false), [notes, setNotes] = useState<Record<DayKey, string[] | null>>({});
+  const [stand, setStand] = useState(loadStand), [note, setNote] = useState(""), [asking, setAsking] = useState<string | null>(null), [card, setCard] = useState<Card | null>(null), [picking, setPicking] = useState<string | null>(null), [managing, setManaging] = useState<string | null>(null), [choosing, setChoosing] = useState(false), [notes, setNotes] = useState<Record<DayKey, string[] | null>>({});
   const [hint, setHint] = useState(() => { try { return matchMedia("(pointer: coarse)").matches && !localStorage.getItem(HINT); } catch { return false; } });
   const learned = () => { setHint(false); try { localStorage.setItem(HINT, "1"); } catch { /* erscheint dann noch einmal */ } };
   useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(""), 6000); return () => clearTimeout(t); }, [note]);
@@ -303,6 +303,13 @@ export function App() {
     try { await saveJournal(key, tags); } catch (e) { await reload(); throw e; }
   };
 
+  // Einmalig: Fest eingetragene Antworten aus Tagwaage werden wieder beweglich.
+  useEffect(() => {
+    const mark = "pulswerk.tagebuch.lose";
+    if (demo || !eaten || !data || localStorage.getItem(mark)) return;
+    void Promise.all(Object.entries(loosen(data.journal, eaten)).map(([day, tags]) => writeJournal(day, () => tags))).then(() => { try { localStorage.setItem(mark, "1"); } catch { /* beim nächsten Mal wieder */ } }, () => {});
+  }, [demo, eaten, data]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /** Mit dem jüngsten Gewicht rechnen auch die Kalorien. */
   const writeWeight = async (key: DayKey, kg: number | null) => {
     const latest = latestWeight(await saveWeight(key, kg))?.kg;
@@ -315,6 +322,8 @@ export function App() {
   const pressed = (to: string) => { feel("auswahl"); if (path === to && !to) setDay(today); if (path === to) scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); };
   const recording = !!rec && place.path === "aufnahme", ready = !rec && name === "bereit" && SPORTS.some((x) => x.id === id), full = recording || ready;
   /** Der Coach spricht über die offene Seite. Ohne eigene Werte dort öffnet sich seine eigene. */
+  /** Öffnet den Coach, mit einer Einordnung von der Seite gleich mit der Bitte, sie auszuführen. */
+  const explain = (c: Card) => { setCard(c); setAsking(path); };
   const talk = () => { if (!empty && !!current && !!shown && name !== "coach") setAsking(path);
     else if (empty) { setNote("Der Coach braucht zuerst Werte von deinem Strap"); if (path !== "") go(""); }
     else if (name !== "coach" || id) go(id === "einrichten" && loadCoachKey() === "" ? path : "coach");
@@ -396,9 +405,9 @@ export function App() {
         {dayView && (
           <>
             {name === "" && <Home reminders={reminders} day={current} days={days} data={shown!} profile={profile} today={current.key === today} demo={demo} hidden={app.hidden} recording={!!rec} go={go} board={<Board day={current} days={days} data={shown!} profile={profile} today={current.key === today} chosen={app.board} change={(board) => changeApp({ ...app, board })} go={go} />} />}
-            {name === "schlaf" && <SleepView ask={() => setAsking(path)} profile={profile} day={current} days={days} data={shown!} today={current.key === today} go={go} />}
-            {name === "erholung" && <RecoveryView ask={() => setAsking(path)} day={current} days={days} data={shown!} today={current.key === today} go={go} />}
-            {name === "belastung" && <StrainView ask={() => setAsking(path)} day={current} days={days} data={shown!} profile={profile} go={go} today={current.key === today} />}
+            {name === "schlaf" && <SleepView ask={explain} profile={profile} day={current} days={days} data={shown!} today={current.key === today} go={go} />}
+            {name === "erholung" && <RecoveryView ask={explain} day={current} days={days} data={shown!} today={current.key === today} go={go} />}
+            {name === "belastung" && <StrainView ask={explain} day={current} days={days} data={shown!} profile={profile} go={go} today={current.key === today} />}
             {name === "alter" && (id === "trend" && profile.age !== null ? <AgeTrend day={current} days={days} profile={profile} /> : <AgeView day={current} days={days} profile={profile} weights={shown!.weights} today={today} go={go} />)}
             {name === "gesundheit" && <Health day={current} days={days} go={go} />}
             {name === "stress" && <StressView day={current} days={days} data={shown!} today={current.key === today} />}
@@ -407,7 +416,7 @@ export function App() {
           </>
         )}
         {name === "gewicht" && shown && <WeightView weights={shown.weights} today={today} known={profile.weight} demo={demo} save={writeWeight} />}
-        {name === "profil" && shown && <ProfileView days={days} profile={profile} weights={shown.weights} today={today} demo={demo} go={go} openDay={(d) => { setDay(d); go("belastung"); }} />}
+        {name === "profil" && shown && <ProfileView days={days} profile={profile} weights={shown.weights} journal={shown.journal} today={today} demo={demo} go={go} setProfile={changeProfile} openDay={(d, page = "belastung") => { setDay(d); go(page); }} />}
         {name === "tagebuch" && !empty && current && <JournalView from={current.key} today={today} days={days} data={shown!} tracked={profile.habits} demo={demo} choosing={choosing} close={() => setChoosing(false)} choose={(habits) => changeProfile({ ...profile, habits })} save={writeJournal} go={go} />}
         {name === "einfluss" && !empty && shown && <InfluenceView days={days} data={shown} until={today} go={go} />}
         {name === "plan" && !empty && current && <PlanView day={current.key} days={days} profile={profile} setProfile={changeProfile} />}
@@ -426,7 +435,7 @@ export function App() {
       </main>
       {fitDrawer}
       {place.path === SHEET && !rec && <Drawer title="Was machst du?" close={back("")}><Start recent={recentSports(days, 4)} begin={(sport) => replace(`bereit/${sport}`)} /></Drawer>}
-      {asking === path && current && shown && <CoachSheet path={path} day={current} days={days} data={shown} profile={profile} today={today} demo={demo} go={go} close={() => setAsking(null)} />}
+      {asking === path && current && shown && <CoachSheet path={path} day={current} days={days} data={shown} profile={profile} today={today} demo={demo} go={go} card={card} close={() => { setAsking(null); setCard(null); }} />}
       {picking === path && dayView && <Drawer title="Tag wählen" close={() => setPicking(null)}><Calendar day={current.key} first={list[0]} today={today} days={days} pick={(d) => { setDay(d); setPicking(null); }} /></Drawer>}
       <div className="bar pointer-events-none fixed inset-x-0 bottom-0 z-10 bg-linear-to-t from-ground via-ground/85 to-transparent px-3 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="pointer-events-auto mx-auto max-w-lg">

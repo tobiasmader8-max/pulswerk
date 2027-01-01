@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, BookmarkCheck, Brain, Check, ChevronRight, Copy, Plus, Sparkles, Square, SquarePen } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { blocksOf, briefing } from "../lib/briefing";
-import { ask, askAgain, BAD_KEY, draftOf, dropChats, keepDraft, loadCoachKey, newChat, openSaved, stopCoach, switchChat, useCoach, type Source } from "../lib/coach";
+import { ask, askAgain, BAD_KEY, cardQuestion, chatNow, draftOf, dropChats, keepDraft, loadCoachKey, newChat, openSaved, stopCoach, switchChat, useCoach, type Card, type Source } from "../lib/coach";
 import { agoOf, titleOf, useChatLog } from "../lib/chatlog";
 import { clock } from "../lib/format";
 import { feel } from "../lib/haptics";
@@ -91,7 +91,7 @@ function Chats({ demo, now, pick, fresh, knows }: { demo: boolean; /** Das offen
 }
 
 /** Der Coach zu der Seite, die gerade offen ist. Er wartet auf eine Frage, die erste Anregung ist immer seine Meinung zu dieser Seite. */
-export function CoachSheet({ path, day, days, data, profile, today, demo, go, close }: { path: string; day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: DayKey; demo: boolean; go: (to: string) => void; close: () => void }) {
+export function CoachSheet({ path, day, days, data, profile, today, demo, card, go, close }: { /** Diese Einordnung führt er gleich beim Öffnen aus. */ card: Card | null; path: string; day: Day; days: Map<DayKey, Day>; data: Data; profile: Profile; today: DayKey; demo: boolean; go: (to: string) => void; close: () => void }) {
   const { busy, turns, about, id: open } = useCoach(), on = loadCoachKey() !== "", list = useRef<HTMLDivElement>(null), follow = useRef(true), focus = useMemo(() => focusOf(path, day, days, data, profile, today), [path, day, days, data, profile, today]);
   const opinion = opinionOf(path, focus.title, day.key, today), page = path.split("/").at(-1);
   // Zwei allgemeine dazu. Auf der Erholungsseite stünde die erste sonst fast doppelt da.
@@ -99,7 +99,13 @@ export function CoachSheet({ path, day, days, data, profile, today, demo, go, cl
   // Die Seite steht hinten, damit der lange vordere Teil bei jeder Frage gleich bleibt und Groq ihn nur einmal zählt.
   const source = sourceOf({ days, data, profile, today, demo }, `Gerade offen ist die Seite „${focus.title}“. Sie ist nur gemeint, wenn eine Frage offen lässt, worum es geht.\n${focus.facts}`);
   const id = `${demo ? "beispiel " : ""}${focus.id}`;
-  useLayoutEffect(() => { if (on) switchChat(id); }, [on, id]);
+  useLayoutEffect(() => {
+    if (!on) return;
+    switchChat(id);
+    // Steht die Antwort darauf schon da, reicht sie.
+    const { busy: taken, turns: old } = chatNow(), q = card && cardQuestion(card), at = old.findLastIndex((t) => t.text === q);
+    if (q && !taken && (at < 0 || old[at + 1]?.failed)) void ask(q, source, false, card);
+  }, [on, id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Die letzte Frage rückt nach oben und bleibt dort, während die Antwort darunter wächst. Wer selbst scrollt, behält seine Stelle.
   const length = turns.at(-1)?.text.length ?? 0;
   useEffect(() => { follow.current = true; }, [turns.length]);
@@ -125,7 +131,7 @@ export function CoachSheet({ path, day, days, data, profile, today, demo, go, cl
         {on && turns.length > 0 && !busy && <button type="button" className={round} aria-label="Neu beginnen" onClick={fresh}><SquarePen className="size-5" aria-hidden /></button>}</>}
       foot={on && <div className="relative space-y-2">
         {below && turns.length > 0 && !shown && <button type="button" className={`${round} absolute! -top-13 left-1/2 -translate-x-1/2`} aria-label="Zum Ende" onClick={() => { free(); end.current?.scrollIntoView({ block: "end", behavior: calm() ? "auto" : "smooth" }); }}><ArrowDown className="size-5" aria-hidden /></button>}
-        {shown && <ul className="max-h-[max(3.5rem,calc(var(--seen,100dvh)-13rem))] space-y-2 overflow-y-auto" aria-label="Vorschläge">{ideas.map((q, i) => <li key={q}><button type="button" className="chat-glass flex min-h-12 w-full items-center gap-3 rounded-[1.375rem] px-4 py-2.5 text-left active:opacity-80" onClick={() => send(q)}>{!i && <Sparkles className="size-5 shrink-0" aria-hidden />}<span className={`min-w-0 flex-1 ${i ? "" : "font-medium"}`}>{q}</span></button></li>)}</ul>}
+        <ul className="ideas max-h-[max(3.5rem,calc(var(--seen,100dvh)-13rem))] space-y-2 overflow-y-auto" data-away={!shown || undefined} inert={!shown} aria-label="Vorschläge">{ideas.map((q, i) => <li key={q}><button type="button" className="chat-glass flex min-h-12 w-full items-center gap-3 rounded-[1.375rem] px-4 py-2.5 text-left active:opacity-80" onClick={() => send(q)}>{!i && <Sparkles className="size-5 shrink-0" aria-hidden />}<span className={`min-w-0 flex-1 ${i ? "" : "font-medium"}`}>{q}</span></button></li>)}</ul>
         <Composer key={about} about={about} busy={busy} send={send} typing={(some) => { setTyped(some); if (some) setOpened(null); }}>
           <button type="button" className="grid size-11 shrink-0 place-items-center" aria-label="Vorschläge" aria-expanded={shown} onClick={() => setOpened(!shown)}><Plus className={`size-6 transition-transform ${shown ? "rotate-45" : ""}`} aria-hidden /></button>
         </Composer></div>}>

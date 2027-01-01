@@ -12,7 +12,7 @@ import { vo2Of } from "./vo2max";
  */
 export const AGE_NIGHTS = 21;
 const average = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
-const LONG = 180, SHORT = 30, LEAST = 7;
+const LONG = 180, SHORT = 30, LEAST = 7, FORTNIGHT = 14;
 
 export type AgeId = "sleep" | "rhythm" | "steps" | "easy" | "hard" | "strength" | "rhr" | "vo2max";
 type Curve = [number, number][];
@@ -71,7 +71,9 @@ export function yearsOf(id: AgeId, v: number, p: Profile) {
 /** Was hinter der VO₂max des letzten halben Jahres steht. */
 export const vo2Known = (days: Map<DayKey, Day>, day: DayKey, p: Profile) => vo2Of([...days.values()].filter((d) => d.key <= day && d.key >= shiftDay(day, 1 - LONG)), p);
 
-function measure(list: Day[], p: Profile): Partial<Record<AgeId, number>> {
+/** Wie viele Nächte oder Tage schon da sind und wie viele es braucht. */
+export type Count = { have: number; need: number };
+function measure(list: Day[], p: Profile): { out: Partial<Record<AgeId, number>>; counts: Partial<Record<AgeId, Count>> } {
   const out: Partial<Record<AgeId, number>> = {}, nights = list.flatMap((d) => d.sleep ?? []);
   if (nights.length >= LEAST) {
     out.sleep = average(nights.map((n) => n.asleep));
@@ -86,23 +88,24 @@ function measure(list: Day[], p: Profile): Partial<Record<AgeId, number>> {
     out.easy = week((d) => d.zones[1] + d.zones[2] + d.zones[3]);
     out.hard = week((d) => d.zones[4] + d.zones[5]);
   }
-  if (list.length >= 14) out.strength = (list.reduce((n, d) => n + d.workouts.reduce((m, w) => m + (w.workout.sport === "strength" ? w.stats.active / 60 : 0), 0), 0) / list.length) * 7;
+  if (list.length >= FORTNIGHT) out.strength = (list.reduce((n, d) => n + d.workouts.reduce((m, w) => m + (w.workout.sport === "strength" ? w.stats.active / 60 : 0), 0), 0) / list.length) * 7;
   const rhr = nights.flatMap((n) => n.rhr ?? []);
   if (rhr.length >= LEAST) out.rhr = median(rhr);
   if (p.sex && p.age) out.vo2max = vo2Of(list, p)[0]?.value;
-  return out;
+  const of = (have: number, need = LEAST): Count => ({ have, need }), active = of(worn.length);
+  return { out, counts: { sleep: of(nights.length), rhythm: of(even.length), steps: active, easy: active, hard: active, strength: of(list.length, FORTNIGHT), rhr: of(rhr.length) } };
 }
 
-export type AgeFactor = { id: AgeId; long: number | null; short: number | null; years: number | null; recent: number | null };
+export type AgeFactor = { id: AgeId; /** Nur für Werte, die sich nach einer Zahl von Tagen einstellen. */ count: Count | null; long: number | null; short: number | null; years: number | null; recent: number | null };
 export type BodyAge = { nights: number; age: number | null; delta: number | null; /** −1 bis 3, bei 1 altert man im Takt der Zeit. */ pace: number | null; factors: AgeFactor[] };
 
 export function bodyAge(days: Map<DayKey, Day>, day: DayKey, p: Profile): BodyAge {
   const since = (n: number) => { const from = shiftDay(day, 1 - n); return [...days.values()].filter((d) => d.key >= from && d.key <= day); };
-  const list = since(LONG), recent = since(SHORT), a = measure(list, p), b = measure(recent, p);
+  const list = since(LONG), recent = since(SHORT), { out: a, counts } = measure(list, p), b = measure(recent, p).out;
   const nights = since(31).filter((d) => d.sleep).length, all = list.filter((d) => d.sleep).length;
   const factors = (["sleep", "rhythm", "steps", "easy", "hard", "strength", "rhr", "vo2max"] as const).map((id): AgeFactor => {
     const long = a[id] ?? null, short = b[id] ?? null;
-    return { id, long, short, years: long === null ? null : yearsOf(id, long, p), recent: short === null ? null : yearsOf(id, short, p) };
+    return { id, count: counts[id] ?? null, long, short, years: long === null ? null : yearsOf(id, long, p), recent: short === null ? null : yearsOf(id, short, p) };
   });
   const ready = p.age !== null && nights >= AGE_NIGHTS;
   const delta = ready ? factors.reduce((n, f) => n + (f.years ?? 0), 0) : null;

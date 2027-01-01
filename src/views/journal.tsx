@@ -4,7 +4,7 @@ import { answerOf, behavior, BEHAVIORS, FIRST, GROUPS, idsOf, MAX_NAME, napOf, N
 import { dayName, shortDay, span } from "../lib/format";
 import { effects, HABIT_DAYS, type Effect } from "../lib/habits";
 import { feel } from "../lib/haptics";
-import { fill, journalOf } from "../lib/meals";
+import { fill, journalOf, says } from "../lib/meals";
 import type { Day } from "../lib/metrics";
 import { dayStart, shiftDay, type Data, type DayKey, type Journal } from "../lib/model";
 import { Drawer } from "../ui/drawer";
@@ -20,12 +20,12 @@ export function JournalView({ from: first, today, days, data, tracked = FIRST, d
   const [day, setDay] = useState(() => journalDay(first, today, data.journal, new Date().getHours())), [failed, setFailed] = useState(false), [saved, setSaved] = useState(false);
   const tags = data.journal[day], name = dayName(day), near = name === "Heute" || name === "Gestern", end = day > shiftDay(today, -7) ? today : shiftDay(day, 3), date = new Date(dayStart(day) * 1000).toLocaleDateString("de-DE", { day: "numeric", month: "long" });
   // Was Tagwaage weiß, steht schon da. Eine eigene Antwort geht vor.
-  const auto = data.meals?.[day], all = fill(tags, auto), from = (id: string) => !!auto?.length && answerOf(all, id) !== null && answerOf(auto, id) === answerOf(all, id);
+  const auto = data.meals?.[day], all = fill(tags, auto), from = (id: string) => says(auto, id) && answerOf(tags, id) === null;
   // Was an diesem Tag beantwortet wurde, bleibt sichtbar, auch wenn es nicht mehr gefragt wird.
   const asked = [...new Set([...tracked, ...idsOf(tags ?? []).filter((id) => !from(id) && !(id === "mittagsschlaf" && napOf(tags)))])].map(behavior), open = asked.filter((b) => answerOf(all, b.id) === null), extra = (auto ?? []).filter((t) => t[0] !== "!" && !asked.some((b) => b.id === t)).map(behavior);
   const put = (change: Parameters<JournalChange>[1]) => save(day, change).then(() => { setFailed(false); return true; }, () => { setFailed(true); return false; });
-  // Damit bleibt der Tag auch ohne Kopplung ausgefüllt. Ein Nein nur zu Fragen, die gestellt sind.
-  const finish = async () => { if (await put((old) => fill(old, auto?.filter((t) => t[0] !== "!" || tracked.includes(t.slice(1)))) ?? ["!"])) { feel("erfolg"); setSaved(true); } };
+  // Gespeichert wird nur Eigenes. Was aus Tagwaage kommt, folgt so weiter jeder Änderung dort.
+  const finish = async () => { if (await put((old) => old ?? ["!"])) { feel("erfolg"); setSaved(true); } };
   const row = (b: Behavior) => {
     const now = answerOf(all, b.id), set = (v: boolean) => { feel("auswahl"); void put((old) => withAnswer(old, b.id, answerOf(old, b.id) === v ? null : v)); }, box = "grid size-11 shrink-0 place-items-center rounded-xl";
     return (

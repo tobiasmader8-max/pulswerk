@@ -35,6 +35,8 @@ function trackOf({ workout: w }: Item) {
   return t;
 }
 
+/** Höhenmeter einer Aktivität, aus der Datei des Radcomputers oder aus dem GPS. */
+export const climbOf = (i: Item) => (i.workout.fit ? i.workout.fit.ascent : sportOf(i.workout.sport).gps ? trackOf(i).up : null);
 const SPORTS_FIRST = ["run", "bike", "hike", "walk"];
 /** Bestwerte je Sportart. Wer nichts misst, bekommt kein leeres Abzeichen. */
 export function recordsOf(items: Item[]): SportRecords[] {
@@ -50,7 +52,7 @@ export function recordsOf(items: Item[]): SportRecords[] {
     // Ohne Strecke auf der Karte zählt der Schnitt. Mindestens ein Kilometer war so schnell.
     if (sport.speed) add("tempo", (i) => { const w = i.workout, mean = w.distance && w.distance >= 1000 && i.stats.moving > 0 ? (i.stats.moving / w.distance) * 1000 : null, all = [sport.gps ? trackOf(i).fast : null, mean !== null && sport.maxSpeed && mean < 1000 / sport.maxSpeed ? null : mean].filter((v) => v !== null); return all.length ? Math.min(...all) : null; }, true);
     add("strecke", (i) => i.workout.distance);
-    if (sport.gps) add("aufstieg", (i) => (i.workout.fit ? i.workout.fit.ascent : trackOf(i).up));
+    if (sport.gps) add("aufstieg", climbOf);
     add("dauer", (i) => i.stats.active);
     if (best.length < 4) add("belastung", (i) => i.stats.strain);
     return { sport: id, count: list.length, meters: list.reduce((n, i) => n + (i.workout.distance ?? 0), 0), best };

@@ -21,6 +21,10 @@ describe("Körperalter", () => {
     expect(bodyAge(days(60, () => good), END, DEFAULT_PROFILE).age).toBeNull();
     expect(bodyAge(days(AGE_NIGHTS, () => good), END, profile)).toMatchObject({ age: expect.any(Number), pace: null });
   });
+  it("zählt, was für einen Wert noch fehlt", () => {
+    const of = (id: string) => bodyAge(days(3, () => good), END, profile).factors.find((f) => f.id === id)!;
+    expect([of("sleep").count, of("easy").count, of("strength").count, of("vo2max").count]).toEqual([{ have: 3, need: 7 }, { have: 3, need: 7 }, { have: 3, need: 14 }, null]);
+  });
   it("macht gute Gewohnheiten jünger und schlechte älter", () => {
     expect(bodyAge(days(180, () => good), END, profile).delta).toBeLessThan(-3);
     expect(bodyAge(days(180, () => bad), END, profile).delta).toBeGreaterThan(2.5);

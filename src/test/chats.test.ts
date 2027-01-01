@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agoOf, chatLog, readLog, titleOf } from "../lib/chatlog";
-import { ask, askAgain, BAD_KEY, chatNow, draftOf, dropChats, forgetChats, keepDraft, newChat, openSaved, splitAnswer, switchChat } from "../lib/coach";
+import { ask, askAgain, BAD_KEY, cardQuestion, chatNow, draftOf, dropChats, forgetChats, keepDraft, newChat, openSaved, splitAnswer, switchChat } from "../lib/coach";
 import { opinionOf } from "../lib/focus";
 import { MARKS } from "../views/marks";
 import { fill } from "../lib/meals";
@@ -100,5 +100,21 @@ it("übernimmt Antworten aus Tagwaage, ohne eigene zu überschreiben", () => {
 it("schlägt nur vor, was die Person den Coach fragen würde", () => {
   const next = (q: string) => splitAnswer(`Gut.\nWeiter: ${q}`).next;
   for (const q of ["Brauchst du Tipps?", "Wie fühlst du dich?", "Möchtest du mehr wissen?", "Was hast du heute vor?", "Hast du Schmerzen?", "Hast du gut geschlafen?", "Wie war dein Training?", "Soll ich dir helfen?", "Wie lange möchtest du trainieren?"]) expect(next(q), q).toEqual([]);
-  for (const q of ["Hast du Tipps?", "Hast du einen Tipp?", "Hast du noch Ideen?", "Was empfiehlst du?", "Was meinst du damit?", "Wie schlafe ich besser?", "Ja, heute Abend", "Soll ich heute trainieren?", "Gib mir Tipps dazu", "Woran erkennst du das?"]) expect(next(q), q).toEqual([q]);
+  for (const q of ["Hast du Tipps?", "Hast du einen Tipp?", "Hast du noch Ideen?", "Was empfiehlst du?", "Was meinst du damit?", "Wie schlafe ich besser?", "Erklär mir meine HRV", "Soll ich heute trainieren?", "Gib mir Tipps dazu", "Woran erkennst du das?"]) expect(next(q), q).toEqual([q]);
+});
+
+it("lässt Antworten nur zu, wenn er etwas gefragt hat, und Nichtssagendes nie", () => {
+  const next = (text: string, q: string) => splitAnswer(`${text}\nWeiter: ${q}`).next;
+  for (const q of ["Ja, bitte Tipps", "Nein, danke", "Mehr Details", "Danke", "Mehr Details bitte"]) expect([next("Dein Tag war ruhig.", q), next("Willst du Tipps?", q)], q).toEqual([[] , []]);
+  expect(next("Dein Tag war ruhig.", "Ja, heute Abend | Ich fühle mich gut | Warum war mein Puls hoch?")).toEqual(["Warum war mein Puls hoch?"]);
+  expect(next("Dein Tag war ruhig.\n\n**Trainierst du heute noch?**", "Ja, heute Abend | Nein, ich habe Ruhetag")).toEqual(["Ja, heute Abend", "Nein, ich habe Ruhetag"]);
+});
+it("führt eine Einordnung aus und stellt sie nach einem Fehler genauso wieder", async () => {
+  const sent: string[] = [], card = { title: "Heute Ruhe", text: "Deine HRV liegt tief." };
+  vi.stubGlobal("fetch", vi.fn(async (_: string, o: RequestInit) => { sent.push((JSON.parse(String(o.body)) as { messages: { content: string }[] }).messages.at(-1)!.content); return new Response("{}", { status: 500 }); }));
+  forgetChats(); switchChat("erholung"); await ask(cardQuestion(card), { facts: () => "" }, false, card);
+  expect(chatNow().turns[0]).toMatchObject({ text: "Erklär mir das genauer: Heute Ruhe", card });
+  askAgain({ facts: () => "" }); await vi.waitFor(() => expect(sent.length).toBe(2));
+  for (const s of sent) expect(s).toContain("Deine HRV liegt tief.");
+  vi.unstubAllGlobals(); forgetChats();
 });

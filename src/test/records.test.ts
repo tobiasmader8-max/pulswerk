@@ -3,6 +3,7 @@ import type { Item } from "../lib/activities";
 import type { Day } from "../lib/metrics";
 import type { TrackPoint } from "../lib/model";
 import { fastestKm, recordsOf, topStrain } from "../lib/records";
+import { goalsOf, streakOf, topsOf } from "../lib/badges";
 
 /** Nach Norden, je Abschnitt eine Geschwindigkeit in m/s, ein Punkt alle 5 Sekunden. */
 const run = (parts: [seconds: number, speed: number][], start = 0): TrackPoint[] => {
@@ -34,5 +35,24 @@ describe("Abzeichen", () => {
     const of = (...v: (number | null)[]) => topStrain(v.map((strain, i) => ({ key: `2026-12-0${i + 1}`, strain }) as unknown as Day));
     expect(of(18.2, null, 18.7, 17.96, 12)).toEqual({ value: 18.7, day: "2026-12-03", level: 18, times: 3, of: 4 });
     expect(of(null)).toBeNull();
+  });
+});
+
+describe("Beste Tage und Meilensteine", () => {
+  const day = (key: string, over: object = {}) => ({ key, steps: 4000, kcal: 2500, sleepScore: 80, covered: 90, recovery: { score: 60 }, sleep: { hrv: 60, rhr: 50 }, ...over }) as unknown as Day;
+  it("nimmt den besten Tag, beim Ruhepuls den tiefsten, und lässt Fehlendes weg", () => {
+    const tops = topsOf([day("2026-12-01", { steps: 12000 }), day("2026-12-02", { sleep: { hrv: 70, rhr: 45 } }), day("2026-12-03", { recovery: null, kcal: null, sleep: null, steps: null })]);
+    expect(Object.fromEntries(tops.map((t) => [t.kind, [t.value, t.day]]))).toEqual({ erholung: [60, "2026-12-02"], schlafwert: [80, "2026-12-03"], hrv: [70, "2026-12-02"], ruhepuls: [45, "2026-12-02"], schritte: [12000, "2026-12-01"], kalorien: [2500, "2026-12-02"] });
+    expect(topsOf([])).toEqual([]);
+  });
+  it("zählt Stufen und sagt die nächste", () => {
+    const items = [item("run", { distance: 30000 }), item("run", { distance: 25500 })], of = (kind: string) => goalsOf(items, [day("2026-12-01", { steps: 10000 })], {}).find((g) => g.kind === kind);
+    expect(of("strecke")).toMatchObject({ value: 55, level: 50, next: 100, reached: 2 });
+    expect(of("schritte")).toMatchObject({ value: 1, reached: 1 });
+    expect(of("tagebuch")).toMatchObject({ value: 0, level: null, next: 1, reached: 0 });
+  });
+  it("findet die längste Reihe über den Monatswechsel", () => {
+    expect(streakOf(["2026-11-29", "2026-11-30", "2026-12-01", "2026-12-03", "2026-12-01"])).toBe(3);
+    expect(streakOf([])).toBe(0);
   });
 });

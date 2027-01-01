@@ -52,6 +52,19 @@ export function tagsOf(meals: Meals, days: Map<DayKey, Day>, tracked: string[]):
   }));
 }
 
+/** Ob Tagwaage zu dieser Frage wirklich etwas sagt. Die Regel für alte Einträge, nach der Fehlendes Nein heißt, gilt hier nicht. */
+export const says = (auto: string[] | undefined, id: string) => !!auto && (auto.includes(id) || auto.includes(`!${id}`));
+/**
+ * Früher schrieb „Speichern“ die Antworten aus Tagwaage fest in das eigene Tagebuch, spätere Änderungen dort kamen nicht mehr an.
+ * Löst sie wieder heraus: alles, was Tagwaage genauso beantwortet, und immer Defizit und Überschuss, denn die sind gemessen. Liefert nur geänderte Tage.
+ */
+export function loosen(journal: Journal, meals: Journal): Journal {
+  return Object.fromEntries(Object.entries(meals).flatMap(([day, auto]) => {
+    const own = journal[day], left = own?.some((t) => t[0] === "!") ? own.filter((t) => t === "!" || !(auto.includes(t) || /^!?(defizit|ueberschuss)$/.test(t))) : own;
+    return own && left!.length < own.length ? [[day, left!.includes("!") ? left! : ["!", ...left!]]] : [];
+  }));
+}
+
 /** Eigene Antworten gehen vor, Tagwaage füllt nur die Lücken. */
 export const fill = (own: string[] | undefined, auto: string[] = []) => auto.reduce((tags, t) => { const id = t.replace(/^!/, ""); return answerOf(tags, id) === null ? withAnswer(tags, id, t === id) : tags; }, own);
 /** Das Tagebuch, mit dem gerechnet wird. */

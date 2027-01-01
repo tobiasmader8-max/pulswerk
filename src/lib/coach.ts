@@ -119,15 +119,26 @@ Du baust dir Wissen über die Person auf und nutzt es, ohne es aufzuzählen.
 /** Nur im Gespräch: Vorschläge zum Antippen. Die JSON-Antworten kämen damit durcheinander. */
 const NEXT = `
 
-Schreib als allerletzte Zeile immer "Weiter:" und dahinter drei kurze Nachrichten, getrennt durch " | ", je höchstens sechs Wörter. Die Person tippt eine davon an und schickt sie dir. Es spricht also immer die Person, "ich" ist die Person und "du" bist du, der Coach.
-- Richtig sind Fragen und Bitten an dich, die zu deiner Antwort passen: "Wie schlafe ich heute besser?", "Gib mir Tipps dazu", "Vergleich das mit letzter Woche".
-- Hast du am Ende etwas gefragt, sind es mögliche Antworten der Person darauf: "Ja, heute Abend", "Nein, ich habe Ruhetag".
+Schreib als allerletzte Zeile immer "Weiter:" und dahinter drei kurze Nachrichten, getrennt durch " | ", je drei bis acht Wörter. Die Person tippt eine davon an und schickt sie dir. Es spricht also immer die Person, "ich" ist die Person und "du" bist du, der Coach.
+- Nimm die nächste Frage, die sich aus genau dieser Antwort ergibt, und nenn darin die Sache beim Namen, also einen Wert, einen Tag, eine Aktivität oder eine Gewohnheit: "Warum war meine HRV gestern tiefer?", "Wie lange soll ich heute laufen?", "Vergleich meinen Schlaf mit letzter Woche".
+- Jede der drei fragt etwas anderes, etwa nach der Ursache, nach dem nächsten Schritt und nach einem Vergleich. Nichts, was du gerade beantwortet hast.
+- Nur wenn dein letzter Satz eine Frage ist, sind es mögliche Antworten der Person darauf: "Ja, heute Abend", "Nein, ich habe Ruhetag". Sonst nie mit "Ja" oder "Nein" beginnen.
+- Falsch ist Nichtssagendes: "Mehr Details", "Ja, bitte Tipps", "Nein, danke", "Okay".
 - Falsch ist alles, was du die Person fragen würdest: "Brauchst du Tipps?", "Wie fühlst du dich?", "Möchtest du mehr wissen?".`;
 /** Vertauscht die KI doch einmal die Rollen, fällt der Vorschlag weg. */
 const ASKS = "brauchst|möchtest|magst|willst|bist|fühlst|planst|trainierst|schläfst|gehst|trinkst|isst|nimmst|warst|hattest|machst|spürst|interessiert";
 const swapped = (q: string) => new RegExp(`(^|\\s)(dich|dir|dein|deine[mnrs]?)(?![\\p{L}])|^(${ASKS}) (du|es)(?!\\p{L})|^(was|wie|wann|wo|warum|womit|wozu|welche[mnrs]?|wie viel|wie lange|wie oft)( \\S+)? (${ASKS}|hast) du(?!\\p{L})|^hast du (?!(ein|eine|einen|noch|mehr|andere|weitere|konkrete)?\\s?(ein|eine|einen)?\\s?(tipp|idee|vorschl|plan|beispiel|übung))`, "iu").test(q);
 
-export type Turn = { who: "du" | "coach"; text: string; /** Gefragt war seine Meinung zur offenen Seite. */ opinion?: boolean; /** Wann die Antwort fertig war. */ at?: number; /** Sekunden bis zum ersten Wort. */ thought?: number; /** Was er dafür nachgesehen hat, in Worten. */ looked?: string[]; /** Was er sich dabei gemerkt hat. */ learned?: string[]; /** Was sich als Nächstes antippen lässt. */ next?: string[]; note?: string; /** Vom kleineren Modell, weil das Limit des großen erreicht war. */ spare?: boolean; /** Es kam keine vollständige Antwort, die Frage lässt sich wiederholen. */ failed?: boolean };
+/** Sagt nichts oder beendet nur das Gespräch. */
+const EMPTY = /^((nein,? )?danke( dir)?|nein,? (danke|nicht nötig)|ok(ay)?|alles klar|verstanden|passt|super|mehr|weiter|(ja,? )?(bitte )?(gern|gerne|mehr (details?|infos?|informationen|dazu)|(erzähl|sag|zeig)( mir)? mehr( dazu)?|(mehr )?(details|tipps|infos)( bitte)?))[.!]?$/iu;
+/** Fragen und Bitten an den Coach. Alles andere ist eine Antwort und passt nur, wenn er etwas gefragt hat. */
+const REQUEST = /\?$|^(zeig|gib|erklär|vergleich|mach|plan|erstell|nenn|sag|schau|such|rechne|hilf|merk|beschreib|fass|schlag|stell|prüf|bewerte|analysier|erinner|ordne|lass)e?( |$)/iu;
+/** Ob die Antwort mit einer Frage an die Person endet. */
+const asks = (text: string) => /\?[\s*"“”)]*$/.test(text.trimEnd());
+
+/** Eine Einordnung, wie sie auf der Seite steht. */
+export type Card = { title: string; text: string };
+export type Turn = { who: "du" | "coach"; text: string; /** Gefragt war seine Meinung zur offenen Seite. */ opinion?: boolean; /** Auszuführen war diese Einordnung. */ card?: Card; /** Wann die Antwort fertig war. */ at?: number; /** Sekunden bis zum ersten Wort. */ thought?: number; /** Was er dafür nachgesehen hat, in Worten. */ looked?: string[]; /** Was er sich dabei gemerkt hat. */ learned?: string[]; /** Was sich als Nächstes antippen lässt. */ next?: string[]; note?: string; /** Vom kleineren Modell, weil das Limit des großen erreicht war. */ spare?: boolean; /** Es kam keine vollständige Antwort, die Frage lässt sich wiederholen. */ failed?: boolean };
 type Chat = { turns: Turn[]; busy: boolean; /** Kennung der Seite, um die es geht. */ about: string | null; /** Kennung im Verlauf, leer vor der ersten Antwort. */ id: string };
 let chat: Chat = { turns: [], busy: false, about: null, id: "" }, history: Message[] = [], prompt = "", stop: (() => void) | null = null, round = 0, edits = 0, /** Wann die Messwerte im Gespräch zuletzt frisch waren. */ built = 0;
 const listeners = new Set<() => void>();
@@ -257,11 +268,17 @@ export function splitAnswer(raw: string): { text: string; next: string[]; learn:
     if (m) found[m[1]].push(...pointsIn(m[2])); else if (!(i === lines.length - 1 && last && HIDDEN.some((w) => `${w}:`.startsWith(last)))) keep.push(line);
   });
   const real = (x: string) => !/^(nichts|keine?s?|entfällt|-+)[.!]?$/i.test(x);
-  return { text: keep.length === lines.length ? raw : keep.join("\n").trimEnd(), next: found.Weiter.filter((x) => x.length <= 60 && !swapped(x)).slice(0, 3), learn: found.Merken.filter(real).slice(0, 4), drop: found.Vergessen.filter((x) => /^[a-z0-9]{4,12}$/.test(x)) };
+  const text = keep.length === lines.length ? raw : keep.join("\n").trimEnd(), open = asks(text);
+  return { text, next: found.Weiter.filter((x, i, all) => x.length <= 60 && !swapped(x) && !EMPTY.test(x) && (open || REQUEST.test(x)) && all.indexOf(x) === i).slice(0, 3), learn: found.Merken.filter(real).slice(0, 4), drop: found.Vergessen.filter((x) => /^[a-z0-9]{4,12}$/.test(x)) };
 }
 
 /** Hängt an der Frage nach der Meinung zur offenen Seite. */
 const OPINION = `Es geht um die Seite, die gerade offen ist. Sag deine ehrliche Meinung dazu. Zeile 1 sagt, was an genau diesen Werten auffällt. Dann "## Warum" mit ein bis zwei Punkten, was nach den Daten wahrscheinlich dahintersteckt, und "## Heute" mit ein bis zwei Punkten, was daraus folgt. Ist der Tag nach den Messwerten vorbei, heißt dieser Abschnitt "## Morgen". Zähl nicht auf, was ohnehin auf der Seite steht. Schließ mit einer kurzen Frage als eigener Zeile, wenn dir eine Angabe fehlt, die nur die Person kennt. Die drei Vorschläge sollen auch Antworten auf deine Frage sein können.`;
+
+/** Hängt an der Bitte, eine Einordnung von der Seite auszuführen. */
+const detail = ({ title, text }: Card) => `Auf der offenen Seite steht diese Einordnung: „${title}. ${text}“ Führ sie genauer aus, ohne sie zu wiederholen. Zeile 1 sagt, was sie für die Person konkret heißt. Dann "## Warum" mit zwei bis vier Punkten: welche Werte dahinterstehen, wie weit sie vom Üblichen der Person abweichen und was sie wahrscheinlich dorthin gebracht hat. Dann "## So gehst du vor" mit zwei bis drei Punkten samt Dauer, Pulszone oder Uhrzeit. Ist der Tag nach den Messwerten vorbei, geht es dort um die Nacht und morgen. Schließ nur mit einer Frage, wenn dir eine Angabe fehlt, die nur die Person kennt. Hier sind bis zu 170 Wörter in Ordnung.`;
+/** So steht die Bitte im Gespräch. */
+export const cardQuestion = (c: Card) => `Erklär mir das genauer: ${c.title}`;
 
 /** Der feste Teil gilt eine Viertelstunde, damit Antworten kurz nacheinander auf demselben Stand beruhen und spätere die Uhrzeit und neue Werte kennen. */
 const FRESH = 900_000;
@@ -270,18 +287,18 @@ function lookName(args: unknown) {
   const a = (args ?? {}) as Record<string, unknown>, day = (x: unknown) => (typeof x === "string" && /^\d{4}-\d\d-\d\d$/.test(x) ? dateShort(x) : null), from = day(a.von), to = day(a.bis);
   return `${LOOK_NAMES[String(a.was)] ?? "Tageswerte"}${from && to && from !== to ? `, ${from} bis ${to}` : from ?? to ? `, ${from && !to && a.was !== "tag" ? "ab " : ""}${from ?? to}` : ""}`;
 }
-export async function ask(question: string, source: Source, /** Die Frage nach seiner Meinung zur offenen Seite bekommt eine gegliederte Antwort. */ opinion = false) {
+export async function ask(question: string, source: Source, /** Die Frage nach seiner Meinung zur offenen Seite und die Bitte, eine Einordnung auszuführen, bekommen eine gegliederte Antwort. */ opinion = false, card?: Card) {
   if (chat.busy) return;
   const id = ++round, before = chat.turns, control = new AbortController(), { signal } = control;
   const begun = Date.now(), views: string[] = [];
   let text = "", learned: string[] = [], thought: number | undefined, model = freest();
-  const show = (busy: boolean, note?: string, failed = false) => { if (id === round) { const { text: said, next } = splitAnswer(text); set({ turns: [...before, { who: "du", text: question, ...(opinion && { opinion }) }, { who: "coach", text: said, next, note, failed, ...(learned.length && { learned }), ...(views.length && { looked: views }), ...(thought !== undefined && { thought }), ...(!busy && { at: Date.now() / 1000 }), ...(!busy && !failed && model === SPARE && { spare: true }) }], busy }); if (!busy) { record(); set({}); } } };
+  const show = (busy: boolean, note?: string, failed = false) => { if (id === round) { const { text: said, next } = splitAnswer(text); set({ turns: [...before, { who: "du", text: question, ...(opinion && { opinion }), ...(card && { card }) }, { who: "coach", text: said, next, note, failed, ...(learned.length && { learned }), ...(views.length && { looked: views }), ...(thought !== undefined && { thought }), ...(!busy && { at: Date.now() / 1000 }), ...(!busy && !failed && model === SPARE && { spare: true }) }], busy }); if (!busy) { record(); set({}); } } };
   show(true);
   stop = () => control.abort();
   try {
     const { look, tool } = source;
     if (!prompt || Date.now() - built > FRESH || edits !== knowledgeEdits()) { prompt = system(source.facts()) + SHAPE + TALK + (look ? LOOK : "") + (source.learn ? REMEMBER : "") + NEXT; built = Date.now(); edits = knowledgeEdits(); }
-    const asked: Message[] = [...history, { role: "user", content: question }], stamp = `(Gesendet um ${clock(Date.now() / 1000)} Uhr. ${opinion ? OPINION : REPLY})`;
+    const asked: Message[] = [...history, { role: "user", content: question }], stamp = `(Gesendet um ${clock(Date.now() / 1000)} Uhr. ${card ? detail(card) : opinion ? OPINION : REPLY})`;
     let earlier = asked.slice(-MEMORY - 1, -1), looked: Message[] = [], able = !!look, looks = 0;
     const messages = (): Message[] => {
       // Ohne die Funktion steht das Nachgeschaute als Text bei der Frage.
@@ -348,5 +365,5 @@ export function askAgain(source: Source) {
   if (chat.busy) return;
   if (!answer?.failed) return;
   set({ turns: chat.turns.slice(0, -2), busy: false });
-  void ask(question.text, source, question.opinion);
+  void ask(question.text, source, question.opinion, question.card);
 }

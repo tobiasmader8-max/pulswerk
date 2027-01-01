@@ -78,7 +78,7 @@ describe("Wissen über die Person", () => {
     const source = { facts: knownText, learn: true };
     replies = [() => says("Gute Besserung fürs Knie.\nMerken: Hat Knieschmerzen links | Klettert dienstags\nWeiter: Danke | Was hilft?")];
     await ask("Mein Knie tut weh", source);
-    expect(last()).toMatchObject({ text: "Gute Besserung fürs Knie.", next: ["Danke", "Was hilft?"], learned: ["Hat Knieschmerzen links", "Klettert dienstags"] });
+    expect(last()).toMatchObject({ text: "Gute Besserung fürs Knie.", next: ["Was hilft?"], learned: ["Hat Knieschmerzen links", "Klettert dienstags"] });
     switchChat("anders"); replies = [() => says(`Schön.\nVergessen: ${knowledge().facts[0].id}`)];
     await ask("Knie ist wieder gut", source);
     expect(sent[1].messages[0].content).toContain("Klettert dienstags (seit ");

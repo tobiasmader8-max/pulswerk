@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { answerOf } from "../lib/behaviors";
 import { addressOf, BRIDGE, connect, cut, loadLink, seal } from "../lib/bridge";
 import { effects } from "../lib/habits";
-import { fetchMeals, fill, journalOf, loadMeals, readMeals, tagsOf } from "../lib/meals";
+import { fetchMeals, fill, journalOf, loadMeals, loosen, readMeals, says, tagsOf } from "../lib/meals";
 import type { Day } from "../lib/metrics";
 
 const box = new Map<string, Uint8Array>(), kept = new Map<string, string>();
@@ -42,6 +42,18 @@ describe("Essen aus Tagwaage", () => {
     const old = fill(["stress"], ["alkohol", "!fleisch"]);
     expect(["stress", "alkohol", "lesen", "fleisch"].map((id) => answerOf(old, id))).toEqual([true, false, false, false]);
     expect(fill(undefined, undefined)).toBeUndefined();
+  });
+  it("nennt nur, was Tagwaage wirklich beantwortet", () => {
+    // Ohne ein einziges „!“ gälten sonst die ersten acht Fragen als Nein aus Tagwaage.
+    expect(["koffein", "gedehnt", "alkohol"].map((id) => says(["koffein"], id))).toEqual([true, false, false]);
+    expect(says(undefined, "koffein")).toBe(false);
+  });
+  it("löst fest eingetragene Antworten aus Tagwaage, eigene bleiben", () => {
+    const meals = { "2026-12-29": ["fleisch", "!alkohol", "ueberschuss", "!defizit"], "2026-12-30": ["fleisch"] };
+    const loose = loosen({ "2026-12-29": ["!", "fleisch", "alkohol", "gedehnt", "defizit", "!ueberschuss"], "2026-12-30": ["!", "stress", "!ueberschuss"], "2026-12-28": ["!", "fleisch"] }, meals);
+    expect(loose).toEqual({ "2026-12-29": ["!", "alkohol", "gedehnt"], "2026-12-30": ["!", "stress"] });
+    const all = fill(loose["2026-12-29"], meals["2026-12-29"]);
+    expect(["alkohol", "fleisch", "ueberschuss", "defizit"].map((id) => answerOf(all, id))).toEqual([true, true, true, false]);
   });
   it("zählt bei den Vergleichen mit", () => {
     const list = effects(new Map(), journalOf({ journal: {}, meals: { "2026-12-28": ["fleisch"] } }), "2026-12-30");

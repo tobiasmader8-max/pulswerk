@@ -23,12 +23,6 @@ export function Shifts({ e }: { e: Effect }) {
     <li key={k} className="rounded-xl bg-raised px-2.5 py-2 max-[350px]:px-1.5"><span className="block truncate text-sm text-soft caps max-[350px]:tracking-normal">{name}</span><span className="figure text-base" style={{ color: !sure || v === null ? "var(--color-soft)" : k === "strain" ? "color-mix(in oklab, var(--color-strain) 65%, white)" : v > 0 ? "var(--color-gut)" : "var(--color-warm)" }}>{v === null ? "–" : sign(v, (x) => num(x, k === "strain" ? 1 : 0))}</span>{v !== null && !sure && <span className="sr-only">nicht eindeutig</span>}</li>
   ); })}</ul>;
 }
-/** Kurzfassung bei der Erholung, nur mit eindeutigen Unterschieden. */
-export function InfluenceCard({ days, data, until, go }: { days: Map<DayKey, Day>; data: Data; until: DayKey; go: (to: string) => void }) {
-  const list = useMemo(() => allEffects(days, data, until).filter((e) => e.clear), [days, data, until]);
-  return <Card className="mt-3" title="Was deine Erholung bewegt" onClick={() => go("einfluss")}>{list.length ? <><ul className="space-y-5">{list.slice(0, 3).map((e) => <EffectRow key={e.id} e={e} more={false} />)}</ul><p className="mt-4 text-sm text-soft">Unterschied am Morgen danach, verglichen mit Tagen ohne.</p></> : <p className="text-soft">Noch kein eindeutiger Zusammenhang. Sieh dir an, was Pulswerk schon vergleicht.</p>}</Card>;
-}
-
 /** Was gestern zutraf und in welche Richtung es wirkt. Farbe und Zahl gibt es nur, wo der Einfluss bei dieser Person eindeutig ist. */
 export function YesterdayCard({ days, data, until, go }: { days: Map<DayKey, Day>; data: Data; until: DayKey; go: (to: string) => void }) {
   const list = useMemo(() => allEffects(days, data, until).filter((e) => e.applied).slice(0, 6), [days, data, until]);

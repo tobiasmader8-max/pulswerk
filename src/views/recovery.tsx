@@ -1,5 +1,6 @@
+import type { Card } from "../lib/coach";
 import { verdict } from "../lib/verdict";
-import { InfluenceCard, YesterdayCard } from "./habits";
+import { YesterdayCard } from "./habits";
 import { useMemo, useState } from "react";
 import { clock, num, span } from "../lib/format";
 import { bandOf, NIGHTS_NEEDED, type Day } from "../lib/metrics";
@@ -28,7 +29,7 @@ function signal(id: SignalId, data: Data, from: number, to: number): Signal {
   return data.samples.filter((s) => s.kind === ((id === "spo2" ? "oxygen" : id) satisfies SampleKind) && s.time >= from && s.time <= to && s.value >= low && s.value <= high).map((s): Signal[number] => [s.time, s.value]).sort((a, b) => a[0] - b[0]);
 }
 
-export function RecoveryView({ day, days, data, today, go, ask }: { /** Öffnet das Gespräch zu dieser Seite. */ ask: () => void; day: Day; days: Map<DayKey, Day>; data: Data; today: boolean; go: (to: string) => void }) {
+export function RecoveryView({ day, days, data, today, go, ask }: { /** Öffnet das Gespräch zu dieser Seite. */ ask: (card: Card) => void; day: Day; days: Map<DayKey, Day>; data: Data; today: boolean; go: (to: string) => void }) {
   const [chosen, setChosen] = useState<SignalId>("hrv"), r = day.recovery, s = day.sleep, score = r?.score ?? null, band = score === null ? null : bandOf(score), advice = useMemo(() => (today ? adviceFor(day, days, Date.now() / 1000) : null), [today, day, days]);
   const past = before(days, day.key, 30).filter((d) => d.sleep), row = { day, past }, usual = average(past.map((d) => d.recovery?.score)), vitals = vitalsOf(day, days), vital = (id: SignalId) => vitals.find((v) => v.id === id)!;
   const color = (id: SignalId) => (vital(id).state ? vitalLook(vital(id))[1] : "var(--color-sleep)");
@@ -65,7 +66,6 @@ export function RecoveryView({ day, days, data, today, go, ask }: { /** Öffnet 
       {r && score === null && <div className="mt-3"><Empty>{r.nights < NIGHTS_NEEDED ? `Die Erholung vergleicht dich mit dir selbst. Dafür braucht Pulswerk ${NIGHTS_NEEDED} Nächte mit HRV und Puls, bisher sind es ${r.nights}.` : "In dieser Nacht fehlten HRV oder Puls. Saß der Strap fest genug?"}</Empty></div>}
 
       <div className="mt-8" />
-      <InfluenceCard days={days} data={data} until={day.key} go={go} />
       <WeekTrends group="erholung" day={day} days={days} go={go} />
     </>
   );

@@ -404,7 +404,7 @@ export function MarkView({ id, day, days, journal, today, go, open }: { id: Mark
         <ul className="mt-3">{counts.map((c) => <li key={c.l} className="flex min-h-10 items-center gap-3 text-base"><span className="size-3 rounded-xs" style={{ background: levels[c.l][1] }} aria-hidden /><b className="figure min-w-9">{c.n}×</b><span>{levels[c.l][0]}</span><span className="text-soft">{rangeText(m.steps!, c.l)}</span></li>)}</ul></section>}
       {range?.range && <p className="mt-6">Deine normale Spanne: {m.own!.short(range.range[0])} bis {m.own!.format(range.range[1])}. <span className="font-medium" style={{ color: vitalLook(range)[1] }}>{dayName(day.key)}: {vitalLook(range)[0]}</span></p>}
       {id === "spo2" && day.oxygen && <p className="mt-6 rounded-2xl bg-panel p-4">Zuletzt gemessen: <strong className="font-semibold">{day.oxygen.value} %</strong> um {clock(day.oxygen.time)} Uhr</p>}
-      {m.about && <p className="mt-6 text-pretty text-soft">{m.about}</p>}
+      {m.about && <aside className="mt-6 rounded-2xl border border-line bg-panel/60 p-4"><h2 className="flex items-center gap-2 text-sm caps text-soft"><Info className="size-4 shrink-0" aria-hidden />Kurz erklärt</h2><p lang="de" className="mt-2 leading-relaxed hyphens-auto text-ink/80">{m.about}</p></aside>}
     </>
   );
 }
