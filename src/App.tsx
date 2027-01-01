@@ -1,4 +1,4 @@
-import { Activity, ChevronLeft, Ellipsis, Hourglass, House, Pencil, RefreshCw, Sparkles, Square, X, type LucideIcon } from "lucide-react";
+import { Activity, Ellipsis, Hourglass, House, Pencil, RefreshCw, Sparkles, Square, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { loadKey, parseKey } from "./key";
@@ -35,6 +35,7 @@ import { button, Confirm, DayNav, primary, secondary, SportIcon } from "./ui/par
 import { loadCharge, loadStand, saveCharge, saveStand, StrapStatus } from "./ui/status";
 import { useStrap } from "./use-strap";
 import { Activities, AddPast, Back, Detail, Start } from "./views/activities";
+import { Leave } from "./ui/leave";
 import { useNativeBar } from "./ui/native-bar";
 import { NoticeOffer } from "./views/app-settings";
 import { AgeView } from "./views/age";
@@ -355,8 +356,7 @@ export function App() {
   const leave = diary ? { label: "Tagebuch schließen", to: "" } : item ? { label: "Zurück", to: "aktivitaeten" } : inside ? { label: ["schlaf", "erholung", "belastung", "gesundheit", "profil"].includes(name) ? "Zurück zur Übersicht" : "Zurück", to: parent } : null;
   return (
     <>
-      {/* Steht außerhalb der Kopfzeile, damit er beim Scrollen oben links stehen bleibt. */}
-      {leave && <div className="leave"><button type="button" className="glass" aria-label={leave.label} onClick={back(leave.to)}>{diary ? <X className="size-7" aria-hidden /> : <ChevronLeft className="size-7" aria-hidden />}</button></div>}
+      {leave && <Leave label={leave.label} close={diary} onClick={back(leave.to)} />}
       <header className="mx-auto grid max-w-lg grid-cols-[1fr_auto_1fr] items-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
         {leave ? <span /> : <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label="Mein Profil" onClick={() => go("profil")}><Avatar className="size-9" icon="size-5.5" /></button>}
         <div>{dayView ? <DayNav day={current.key} first={days.keys().next().value!} onChange={setDay} pick={() => setPicking(path)} /> : item ? <div className="flex items-center gap-2.5" aria-hidden><SportIcon sport={item.workout.sport} className="size-7 shrink-0" /><div className="min-w-0"><p className="max-w-44 truncate text-sm leading-tight caps">{nameOf(item.workout)}</p><p className="text-sm text-soft tabular-nums">{dayName(dayKey(item.workout.start))}, {clock(item.workout.start)} bis {clock(item.workout.end)}</p></div></div> : diary ? <p className="text-sm caps" aria-hidden>Tagebuch</p> : name === "profil" ? <p className="text-sm caps" aria-hidden>Mein Profil</p> : !inside && <p className="font-medium">Pulswerk</p>}</div>

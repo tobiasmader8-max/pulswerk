@@ -128,9 +128,11 @@ main { timeline-scope: --dock; }
 .dock, .dock-way { --way: calc(var(--big) - var(--small) + var(--more, 0px)); }
 .dock-way { height: var(--way); margin-bottom: calc(-1 * var(--way)); view-timeline: --dock block; view-timeline-inset: env(safe-area-inset-top) 0px; pointer-events: none; }
 .dock { position: relative; z-index: 20; }
-/* Der Zurück-Knopf bleibt beim Scrollen stehen. Ohne Höhe, damit die Kopfzeile neben ihm beginnt. Das Glas kommt erst, wenn Inhalt darunter liegt. */
+/* Der Zurück-Knopf geht beim Hinunterscrollen weg und kommt beim Hinaufscrollen wieder. Ohne Höhe, damit die Kopfzeile neben ihm beginnt. Das Glas kommt erst, wenn Inhalt darunter liegt. */
 .leave { position: sticky; top: 0; z-index: 21; max-width: 32rem; height: 0; margin-inline: auto; padding-inline: 1rem; pointer-events: none; }
-.leave button { position: relative; top: max(0.75rem, env(safe-area-inset-top)); display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin-left: -0.25rem; border-radius: 999px; pointer-events: auto; }
+.leave button { position: relative; top: max(0.75rem, env(safe-area-inset-top)); display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin-left: -0.25rem; border-radius: 999px; pointer-events: auto; transition: transform 250ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 200ms; }
+.leave[data-away] button:not(:focus-visible) { transform: translateY(calc(-3.75rem - env(safe-area-inset-top))); opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .leave button { transition: opacity 200ms; } .leave[data-away] button:not(:focus-visible) { transform: none; } }
 .leave button::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; border: 1px solid rgb(255 255 255 / 0.16); background: linear-gradient(rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.07)), rgb(38 47 52 / 0.88); box-shadow: 0 4px 16px rgb(0 0 0 / 0.25); animation: appear linear both; animation-timeline: scroll(root); animation-range: 0 4rem; }
 html.glass-ui .leave button::before { content: none; }
 /* Schwebende Glaskapsel. Der Filter sitzt auf dem Element, das eingeblendet wird, sonst setzte er währenddessen aus. */
