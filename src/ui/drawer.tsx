@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { calm } from "../lib/nav";
 import { IN_APP } from "../platform";
@@ -9,14 +9,14 @@ const PLACE = "pulswerk.tastatur";
 const lastHigh = () => { try { const n = Number(localStorage.getItem(PLACE)); return n > 120 && n < 600 ? n : 0; } catch { return 0; } };
 
 /** Ein Fenster von unten. Es schließt über das Kreuz, einen Tipp daneben oder Herunterziehen. */
-export function Drawer({ title, close, top, foot, tall = false, side, children }: { title: string; close: () => void; /** Bleibt beim Scrollen oben stehen. */ top?: ReactNode; /** Bleibt unten stehen. */ foot?: ReactNode; /** Reicht immer bis kurz unter den oberen Rand und weicht der Tastatur aus. `top` und `foot` schweben darin über dem Inhalt. */ tall?: boolean; /** Leiste, die von links über das Fenster fährt. Nur mit `tall`. */ side?: { open: boolean; close: () => void; label: string; content: ReactNode }; children: ReactNode }) {
+export function Drawer({ title, close, top, foot, tall = false, float, side, children }: { title: string; close: () => void; /** Bleibt beim Scrollen oben stehen. */ top?: ReactNode; /** Bleibt unten stehen. */ foot?: ReactNode; /** Reicht immer bis kurz unter den oberen Rand und weicht der Tastatur aus. `top` und `foot` schweben darin über dem Inhalt. */ tall?: boolean; /** Schwebt als gläserne Karte über dem unteren Rand, mit Kreuz links und Haken rechts. */ float?: { label: string; run: () => void; disabled: boolean }; /** Leiste, die von links über das Fenster fährt. Nur mit `tall`. */ side?: { open: boolean; close: () => void; label: string; content: ReactNode }; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null), scroller = useRef<HTMLDivElement>(null), heading = useRef<HTMLHeadingElement>(null), closing = useRef(false), done = useRef(close);
   useEffect(() => { done.current = close; });
   const leave = async (from = 0) => {
     const d = ref.current;
     if (!d || closing.current) return;
     closing.current = true;
-    if (!calm()) { d.dataset.closing = "true"; await d.animate([{ transform: `translateY(${from}px)` }, { transform: "translateY(100%)" }], { duration: 200, easing: "ease-in", fill: "forwards" }).finished.catch(() => {}); }
+    if (!calm()) { d.dataset.closing = "true"; await d.animate([{ transform: `translateY(${from}px)` }, { transform: `translateY(calc(100% + ${getComputedStyle(d).marginBottom}))` }], { duration: 200, easing: "ease-in", fill: "forwards" }).finished.catch(() => {}); }
     done.current();
   };
   const leaving = useRef(leave);
@@ -85,15 +85,16 @@ export function Drawer({ title, close, top, foot, tall = false, side, children }
     {side && <Side {...side} />}
   </> : <>
     <div className="shrink-0 px-4 pt-2.5">
-      <span className="mx-auto block h-1.5 w-10 rounded-full bg-field" aria-hidden />
-      <div className="mt-2 flex items-center justify-between gap-3"><h1 ref={heading} tabIndex={-1} className="text-xl font-medium">{title}</h1><button type="button" className="-mr-2 grid size-11 shrink-0 place-items-center text-soft" aria-label="Schließen" onClick={() => void leave()}><X className="size-6" aria-hidden /></button></div>
+      {!float && <span className="mx-auto block h-1.5 w-10 rounded-full bg-field" aria-hidden />}
+      {float ? <div className="mt-1.5 flex items-center justify-between gap-3"><button type="button" className="chat-glass grid size-11 shrink-0 place-items-center rounded-full" aria-label="Schließen" onClick={() => void leave()}><X className="size-6" aria-hidden /></button><h1 ref={heading} tabIndex={-1} className="font-semibold">{title}</h1><button type="button" className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-ground disabled:opacity-35" aria-label={float.label} disabled={float.disabled} onClick={() => { float.run(); void leave(); }}><Check className="size-6" aria-hidden /></button></div>
+      : <div className="mt-2 flex items-center justify-between gap-3"><h1 ref={heading} tabIndex={-1} className="text-xl font-medium">{title}</h1><button type="button" className="-mr-2 grid size-11 shrink-0 place-items-center text-soft" aria-label="Schließen" onClick={() => void leave()}><X className="size-6" aria-hidden /></button></div>}
       {top}
     </div>
-    <div ref={scroller} className={`min-h-0 scroll-py-3 overflow-y-auto overscroll-contain px-4 ${foot ? "pb-4" : "pb-[max(1.5rem,env(safe-area-inset-bottom))]"}`}>{children}</div>
+    <div ref={scroller} className={`min-h-0 scroll-py-3 overflow-y-auto overscroll-contain px-4 ${float ? "pb-5" : foot ? "pb-4" : "pb-[max(1.5rem,env(safe-area-inset-bottom))]"}`}>{children}</div>
     {foot && <div className="shrink-0 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">{foot}</div>}
   </>;
   return (
-    <dialog ref={ref} className={`drawer glass mx-auto mt-auto w-full max-w-lg flex-col rounded-t-3xl text-ink open:flex ${tall ? "tall" : "mb-0 max-h-[88dvh] bg-[#1d2529]"}`} aria-label={title} onCancel={(e) => { e.preventDefault(); if (side?.open) side.close(); else void leave(); }} onClick={(e) => { if (e.target === e.currentTarget) void leave(); }}>
+    <dialog ref={ref} className={`drawer glass mx-auto mt-auto max-w-lg flex-col text-ink open:flex ${float ? "float max-h-[88dvh]" : "w-full rounded-t-3xl"} ${float ? "" : tall ? "tall" : "mb-0 max-h-[88dvh] bg-[#1d2529]"}`} aria-label={title} onCancel={(e) => { e.preventDefault(); if (side?.open) side.close(); else void leave(); }} onClick={(e) => { if (e.target === e.currentTarget) void leave(); }}>
       {inside}
     </dialog>
   );

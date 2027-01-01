@@ -31,6 +31,8 @@ import { BLUEFY, hasBluetooth, IN_APP } from "./platform";
 import type { History } from "./strap/history";
 import { Calendar } from "./ui/calendar";
 import { Drawer } from "./ui/drawer";
+import { STATUS, statusOn, withStatus } from "./lib/status";
+import { StatusIcon, StatusSheet } from "./views/status";
 import { useGestures } from "./ui/gestures";
 import { button, Confirm, DayNav, primary, secondary, SportIcon } from "./ui/parts";
 import { loadCharge, loadStand, saveCharge, saveStand, StrapStatus } from "./ui/status";
@@ -41,7 +43,7 @@ import { useNativeBar } from "./ui/native-bar";
 import { NoticeOffer } from "./views/app-settings";
 import { AgeView } from "./views/age";
 import { AgeTrend } from "./views/agetrend";
-import { countingOf, FIRST, napOf } from "./lib/behaviors";
+import { FIRST, napOf } from "./lib/behaviors";
 import { fetchMeals, journalOf, loadMeals, loosen, tagsOf, type Meals } from "./lib/meals";
 import { CoachView, KnowledgeView } from "./views/coach";
 import { OutlookView } from "./views/outlook";
@@ -89,7 +91,7 @@ export function App() {
   const setRide = useCallback((r: FitRide | null) => { setRideState(r); void setMeta(WAITING, r ?? undefined).catch(() => {}); }, []);
   useEffect(() => { void getMeta<FitRide>(WAITING).then((r) => { if (r) setRideState((now) => now ?? r); }).catch(() => {}); }, []);
   const [app, setAppState] = useState(loadApp), changeApp = (a: typeof app) => { saveApp(a); setAppState(a); };
-  const [stand, setStand] = useState(loadStand), [note, setNote] = useState(""), [asking, setAsking] = useState<string | null>(null), [card, setCard] = useState<Card | null>(null), [picking, setPicking] = useState<string | null>(null), [managing, setManaging] = useState<string | null>(null), [choosing, setChoosing] = useState(false), [notes, setNotes] = useState<Record<DayKey, string[] | null>>({});
+  const [stand, setStand] = useState(loadStand), [note, setNote] = useState(""), [asking, setAsking] = useState<string | null>(null), [card, setCard] = useState<Card | null>(null), [picking, setPicking] = useState<string | null>(null), [checking, setChecking] = useState<string | null>(null), [managing, setManaging] = useState<string | null>(null), [choosing, setChoosing] = useState(false), [notes, setNotes] = useState<Record<DayKey, string[] | null>>({});
   const [hint, setHint] = useState(() => { try { return matchMedia("(pointer: coarse)").matches && !localStorage.getItem(HINT); } catch { return false; } });
   const learned = () => { setHint(false); try { localStorage.setItem(HINT, "1"); } catch { /* erscheint dann noch einmal */ } };
   useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(""), 6000); return () => clearTimeout(t); }, [note]);
@@ -194,13 +196,13 @@ export function App() {
   const invented = useMemo(() => (demo ? demoData() : null), [demo]), real = data?.workouts;
   const workouts = useMemo(() => (invented ? [...(real ?? []), ...invented.workouts].sort((a, b) => b.start - a.start) : real ?? []), [invented, real]);
   const source = invented ?? data, minutes = source?.minutes, nights = source?.nights, samples = source?.samples;
-  // Ohne Tagebuch, damit ein Tipp darin nicht alle Tage neu rechnet. Nur Schlaf am Tag und Krankheit gehen in die Rechnung ein.
-  const napText = JSON.stringify(Object.entries({ ...(invented ?? data)?.journal, ...(invented ? notes : {}) }).flatMap(([k, tags]) => { const c = countingOf(tags ?? undefined); return c ? [[k, c]] : []; }));
+  // Ohne Tagebuch, damit ein Tipp darin nicht alle Tage neu rechnet. Nur Schlaf am Tag geht in die Rechnung ein.
+  const napText = JSON.stringify(Object.entries({ ...(invented ?? data)?.journal, ...(invented ? notes : {}) }).filter(([, tags]) => napOf(tags ?? undefined)));
   const loadedOnce = !!data, measured = useMemo(() => (loadedOnce && minutes && nights && samples ? { minutes, nights, samples, workouts, journal: Object.fromEntries(JSON.parse(napText)) as Journal, weights: {} } : null), [loadedOnce, minutes, nights, samples, workouts, napText]);
   // `today` gehört dazu: Um Mitternacht beginnt ein neuer Tag.
   // Nur was in die Auswertung eingeht: Neue Wochenziele oder Tagebuchfragen rechnen nichts neu.
-  const { age, weight, sex, maxHr, zones, sleepGoal, sleepFixed, past, trips } = profile;
-  const body = useMemo(() => ({ ...DEFAULT_PROFILE, age, weight, sex, maxHr, zones, sleepGoal, sleepFixed, past, trips }), [age, weight, sex, maxHr, zones, sleepGoal, sleepFixed, past, trips]);
+  const { age, weight, sex, maxHr, zones, sleepGoal, sleepFixed, past, trips, status: states } = profile;
+  const body = useMemo(() => ({ ...DEFAULT_PROFILE, age, weight, sex, maxHr, zones, sleepGoal, sleepFixed, past, trips, status: states }), [age, weight, sex, maxHr, zones, sleepGoal, sleepFixed, past, trips, states]);
   const days = useMemo(() => (measured && today ? buildDays(measured, body) : new Map<DayKey, Day>()), [measured, body, today]);
   const tracked = profile.habits, eaten = useMemo(() => (demo || !meals ? undefined : tagsOf(meals, days, tracked ?? FIRST)), [demo, meals, days, tracked]);
   const shown = useMemo<Data | null>(() => {
@@ -376,6 +378,7 @@ export function App() {
   }
   const item = name === "training" ? [...days.values()].flatMap((d) => [...d.workouts, ...d.small]).find((w) => w.workout.id === id || w.workout.parts?.includes(id)) : undefined;
   const power = level ?? loadCharge(), battery = power === null ? null : `${power}%`;
+  const status = statusOn(profile.status, today);
   const trend = name === "alter" && id === "trend", inside = DETAILS.includes(name) || trend || (name === "wert" && id in MARKS);
   const diary = name === "tagebuch" && !empty;
   const leave = diary ? { label: "Tagebuch schließen", to: "" } : item ? { label: "Zurück", to: "aktivitaeten" } : inside ? { label: ["schlaf", "erholung", "belastung", "gesundheit", "profil"].includes(name) ? "Zurück zur Übersicht" : "Zurück", to: parent } : null;
@@ -385,10 +388,10 @@ export function App() {
       <header className="mx-auto grid max-w-lg grid-cols-[1fr_auto_1fr] items-center px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
         {leave ? <span /> : <button type="button" className="glass -ml-1 grid size-11 place-items-center justify-self-start rounded-full" aria-label="Mein Profil" onClick={() => go("profil")}><Avatar className="size-9" icon="size-5.5" /></button>}
         <div>{dayView ? <DayNav day={current.key} first={days.keys().next().value!} onChange={setDay} pick={() => setPicking(path)} /> : item ? <div className="flex items-center gap-2.5" aria-hidden><SportIcon sport={item.workout.sport} className="size-7 shrink-0" /><div className="min-w-0"><p className="max-w-44 truncate text-sm leading-tight caps">{nameOf(item.workout)}</p><p className="text-sm text-soft tabular-nums">{dayName(dayKey(item.workout.start))}, {clock(item.workout.start)} bis {clock(item.workout.end)}</p></div></div> : diary ? <p className="text-sm caps" aria-hidden>Tagebuch</p> : name === "profil" ? <p className="text-sm caps" aria-hidden>Mein Profil</p> : !inside && <p className="font-medium">Pulswerk</p>}</div>
-        {diary ? <button type="button" className="glass -mr-1 grid size-11 place-items-center justify-self-end rounded-full" aria-label="Auswählen, was das Tagebuch fragt" onClick={() => setChoosing(true)}><Pencil className="size-5" aria-hidden /></button> : item ? <div className="-mr-1 flex justify-self-end">{!id.startsWith("demo-") && <button type="button" className="glass grid size-11 place-items-center rounded-full" aria-label="Aktivität bearbeiten" aria-haspopup="dialog" onClick={() => setManaging(path)}><Ellipsis className="size-6" aria-hidden /></button>}</div> : <button type="button" className="glass flex min-h-11 min-w-11 items-center justify-end gap-1.5 justify-self-end rounded-full" onClick={() => go("mehr")} aria-label={`Strap ${phase === "on" ? `verbunden${battery ? `, Akku ${battery}` : ""}` : phase === "off" ? `nicht verbunden${battery ? `, Akku zuletzt ${battery}` : ""}` : "wird verbunden"}, Einstellungen öffnen`}>
-          {battery && <span className={`figure ${power! <= 15 ? "text-warm" : phase === "on" ? "text-ink" : "text-soft"}`}>{battery}</span>}
-          <span className="relative"><svg viewBox="0 0 24 28" className="h-7 w-6" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden><rect x="5" y="2" width="14" height="24" rx="6" /><rect x="9" y="9" width="6" height="10" rx="1.5" /></svg><span className={`absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-[#2b373e] ${phase === "on" ? "bg-gut" : "bg-field"}`} /></span>
-        </button>}
+        {diary ? <button type="button" className="glass -mr-1 grid size-11 place-items-center justify-self-end rounded-full" aria-label="Auswählen, was das Tagebuch fragt" onClick={() => setChoosing(true)}><Pencil className="size-5" aria-hidden /></button> : item ? <div className="-mr-1 flex justify-self-end">{!id.startsWith("demo-") && <button type="button" className="glass grid size-11 place-items-center rounded-full" aria-label="Aktivität bearbeiten" aria-haspopup="dialog" onClick={() => setManaging(path)}><Ellipsis className="size-6" aria-hidden /></button>}</div> : <div className="-mr-1 flex gap-1.5 justify-self-end">
+          <button type="button" className="glass bubble grid size-11 place-items-center rounded-full" aria-label={`Aktivitätsstatus: ${STATUS.find((x) => x.kind === (status?.kind ?? "aktiv"))!.name}, ändern`} aria-haspopup="dialog" onClick={() => setChecking(path)}><StatusIcon kind={status?.kind ?? "aktiv"} /></button>
+          <button type="button" className="glass bubble grid size-11 place-items-center rounded-full" onClick={() => go("mehr")} aria-label={`Strap ${phase === "on" ? `verbunden${battery ? `, Akku ${battery}` : ""}` : phase === "off" ? `nicht verbunden${battery ? `, Akku zuletzt ${battery}` : ""}` : "wird verbunden"}, Einstellungen öffnen`}><span className="relative"><svg viewBox="0 0 24 28" className="h-7 w-6" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden><rect x="5" y="2" width="14" height="24" rx="6" /><rect x="9" y="9" width="6" height="10" rx="1.5" /></svg><span className={`absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-[#2b373e] ${phase !== "on" ? "bg-field" : power !== null && power <= 15 ? "bg-warm" : "bg-gut"}`} /></span></button>
+        </div>}
       </header>
       <div ref={sign} className="pull" aria-hidden><RefreshCw className="size-5" /></div>
       <main ref={page} className="mx-auto flow-root max-w-lg px-4 pb-[calc(10rem+env(safe-area-inset-bottom))]">
@@ -440,6 +443,7 @@ export function App() {
       {fitDrawer}
       {place.path === SHEET && !rec && <Drawer title="Was machst du?" close={back("")}><Start recent={recentSports(days, 4)} begin={(sport) => replace(`bereit/${sport}`)} /></Drawer>}
       {asking === path && current && shown && <CoachSheet path={path} day={current} days={days} data={shown} profile={profile} today={today} demo={demo} go={go} card={card} close={() => { setAsking(null); setCard(null); }} />}
+      {checking === path && <StatusSheet now={status} today={today} save={(kind, until) => changeProfile({ ...profile, status: withStatus(profile.status, today, kind, until) })} close={() => setChecking(null)} />}
       {picking === path && dayView && <Drawer title="Tag wählen" close={() => setPicking(null)}><Calendar day={current.key} first={list[0]} today={today} days={days} pick={(d) => { setDay(d); setPicking(null); }} /></Drawer>}
       <div className="bar pointer-events-none fixed inset-x-0 bottom-0 z-10 bg-linear-to-t from-ground via-ground/85 to-transparent px-3 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="pointer-events-auto mx-auto max-w-lg">

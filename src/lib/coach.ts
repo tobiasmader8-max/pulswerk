@@ -1,3 +1,4 @@
+import { STATUS, statusOn, type StatusKind } from "./status";
 import { local } from "./zone";
 import { journalOf } from "./meals";
 import { adviceFor, dayOver } from "./rest";
@@ -38,6 +39,17 @@ function sofar(d: Day, data: Data, now: number): string {
   return `HEUTE BIS JETZT: ${v(d.steps)} Schritte, Belastung ${v(d.strain, 1)}, Verbrauch ${v(d.kcal)} kcal, Puls zuletzt ${last < d.start ? "-" : `${v(data.minutes.hr(last))} bpm um ${clock(last)} Uhr`}, Erholung ${v(d.recovery?.score)} %, geschlafen ${d.sleep ? hours(d.sleep.asleep) : "-"} h, Schlafwert ${v(d.sleepScore)} %, HRV ${v(d.sleep?.hrv)} ms, Ruhepuls ${v(d.sleep?.rhr)} bpm.${old === null ? " Vom Strap liegt für heute noch nichts vor." : old > 2700 ? ` Der Strap wurde zuletzt um ${clock(last)} Uhr abgerufen, was danach kam, fehlt noch.` : ""}`;
 }
 /** Alles, was der Coach über dich erfährt. Ohne Orte, Strecken, Geräteschlüssel und Kennungen. */
+const TELL = {
+  krank: "Rate von jedem Training ab, egal wie gut die Erholung aussieht, und plane keine Einheiten, bis sie wieder gesund ist. Danach steigt sie über mehrere Tage locker ein. Auffällige Körperwerte passen zur Krankheit.",
+  verletzt: "Schlag nur vor, was die verletzte Stelle nicht belastet und nicht wehtut. Weißt du nicht, was verletzt ist, frag danach, bevor du Übungen nennst.",
+  pausiert: "Sie nimmt bewusst eine Auszeit. Dräng nicht zum Training und schlag keine Einheiten vor, außer sie fragt danach. Wenig Belastung ist gerade gewollt.",
+};
+/** Was die Person über sich eingestellt hat, und was davor in den letzten zwei Monaten galt. */
+function statusLines(p: Profile, today: DayKey): string[] {
+  const now = statusOn(p.status, today), nameOfKind = (k: StatusKind) => STATUS.find((s) => s.kind === k)!.name.toLowerCase(), list = p.status ?? [];
+  const old = list.flatMap((s, i) => { const next = list[i + 1] ? shiftDay(list[i + 1].from, -1) : today, end = s.until && s.until < next ? s.until : next; return s.kind === "aktiv" || s === now || end < shiftDay(today, -60) ? [] : [`${nameOfKind(s.kind)} vom ${s.from} bis ${end}`]; });
+  return [now && now.kind !== "aktiv" ? `STATUS, von der Person selbst eingestellt: ${nameOfKind(now.kind)} seit ${now.from}${now.until ? `, voraussichtlich bis ${now.until}` : ""}. Das geht vor Erholungswert und Belastungsziel. ${TELL[now.kind]}` : "Status: aktiv, weder krank noch verletzt gemeldet.", ...(old.length ? [`Früherer Status: ${old.join("; ")}.`] : [])];
+}
 export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: DayKey, now = Date.now() / 1000, /** Tage in der Tabelle. */ span = DAYS): string {
   const list = [...days.values()].filter((d) => d.key > shiftDay(today, -span) && d.key <= today), current = days.get(today);
   const night = sleepPlan(days, p, data.journal, today), age = weekAge(days, today, p);
@@ -51,7 +63,7 @@ export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
     `Profil: Alter ${v(p.age)}, Geschlecht ${p.sex ?? "-"}, Gewicht ${v(p.weight)} kg, Höchstpuls ${maxHr(p)}, Untergrenzen der Pulszonen 1 bis 5: ${zoneBounds(p).join(", ")}, Schlafziel ${hours(p.sleepGoal)} h, Schlafbedarf ohne Zuschläge ${hours(current?.needs.goal ?? p.sleepGoal)} h.`,
     !advice?.target ? "Für heute gibt es keinen Erholungswert und darum kein Belastungsziel." : `Belastungsziel heute: ${advice.target.join(" bis ")}, bisher ${v(current?.strain, 1)}.${dayOver(now) ? " Das wird heute nicht mehr nachgeholt." : ""}`,
     night ? `Schlafplan heute Nacht: ins Bett um ${minuteClock(night.bed)}, aufstehen um ${minuteClock(night.wake)}. Bedarf ${hours(night.need.total)} h = Grundbedarf ${hours(night.need.goal)} + Schlafmangel ${night.need.debt} min + Belastung ${night.need.strain} min${night.need.nap ? ` - Schlaf am Tag ${night.need.nap} min` : ""}.${night.later ? ` Die Bettzeit rückt je Abend höchstens 30 min vor, ${night.later} min fehlen darum noch.` : ""}` : "Für einen Schlafplan fehlen Nächte.",
-    ...(advice?.limit === "krank" ? ["Die Person ist laut Tagebuch krank. Rate heute von jedem Training ab, egal wie gut die Erholung aussieht."] : advice?.limit ? ["Mehrere Körperwerte weichen schon die zweite Nacht ungünstig ab. Rate heute höchstens zu lockerem Training."] : []),
+    ...statusLines(p, today), ...(advice?.limit === "zeichen" ? ["Mehrere Körperwerte weichen schon die zweite Nacht ungünstig ab. Rate heute höchstens zu lockerem Training."] : []),
     ...(advice?.wait ? [`Nächste sehr harte Einheit nach Schätzung der App: ${advice.wait}. Bis dahin passt normales Training im Belastungsziel.`] : []),
     ...((w) => (w === null ? [] : [`Gewicht im Trend der letzten vier Wochen: ${v(w, 1)} kg je Woche.`]))(weightTrend(data.weights, today)),
     age.age === null ? "Körperalter: noch zu wenig Daten." : `Körperalter ${v(age.age, 1)} Jahre, Alterungsfaktor ${v(age.pace, 1)}. Einfluss in Jahren (minus ist günstig): ${age.factors.filter((f) => f.years !== null).map((f) => `${{ sleep: "Schlafdauer", rhythm: "Schlafkonstanz", steps: "Schritte", easy: "Zone 1-3", hard: "Zone 4-5", strength: "Krafttraining", rhr: "Ruhepuls", vo2max: "VO2max" }[f.id]} ${v(f.years, 1)}`).join(", ")}.`,

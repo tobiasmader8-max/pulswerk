@@ -1,4 +1,5 @@
 import type { Night } from "../strap/history";
+import type { Status } from "./status";
 import { momentOf, type Move } from "./zone";
 
 /** Kalendertag nach der Uhr, die damals galt, als "2026-12-29". */
@@ -106,5 +107,5 @@ export const emptyData = (): Data => ({ minutes: new Minutes(), nights: [], samp
 
 /** Wochenziele: Schritte und Schlafminuten je Tag, Minuten in Zone 2 und 3 und Krafteinheiten je Woche. */
 export type Plan = { steps: number; /** null heißt wie das Schlafziel. */ sleep: number | null; zone: number; strength: number };
-export type Profile = { age: number | null; weight: number | null; sex: "w" | "m" | null; maxHr: number | null; /** Aus Zepp oder einem Test übernommen, geht vor. */ vo2max?: number | null; sleepGoal: number; /** Das Schlafziel gilt immer, auch wenn genug eigene Nächte für den Bedarf da sind. */ sleepFixed?: boolean; plan: Plan; /** Höchstpuls und Zonen, wie sie vor `until` galten, die ältesten zuerst. */ past?: { until: DayKey; maxHr: number; zones: number[] }[]; /** Untergrenzen der Zonen 1 bis 5, null heißt aus dem Höchstpuls berechnet. */ zones: number[] | null; /** Gewünschte Aufstehzeit in Minuten ab Mitternacht, null heißt die übliche. */ wake: number | null; /** Was das Tagebuch fragt. */ habits?: string[]; /** Welche Zeitzone ab wann galt. */ trips?: Move[] };
+export type Profile = { age: number | null; weight: number | null; sex: "w" | "m" | null; maxHr: number | null; /** Aus Zepp oder einem Test übernommen, geht vor. */ vo2max?: number | null; sleepGoal: number; /** Das Schlafziel gilt immer, auch wenn genug eigene Nächte für den Bedarf da sind. */ sleepFixed?: boolean; plan: Plan; /** Höchstpuls und Zonen, wie sie vor `until` galten, die ältesten zuerst. */ past?: { until: DayKey; maxHr: number; zones: number[] }[]; /** Untergrenzen der Zonen 1 bis 5, null heißt aus dem Höchstpuls berechnet. */ zones: number[] | null; /** Gewünschte Aufstehzeit in Minuten ab Mitternacht, null heißt die übliche. */ wake: number | null; /** Was das Tagebuch fragt. */ habits?: string[]; /** Welche Zeitzone ab wann galt. */ trips?: Move[]; /** Krank, verletzt oder Auszeit, und seit wann. */ status?: Status[] };
 export const DEFAULT_PROFILE: Profile = { age: null, weight: null, sex: null, maxHr: null, sleepGoal: 480, zones: null, wake: null, plan: { steps: 8000, sleep: null, zone: 120, strength: 2 } };

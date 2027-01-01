@@ -1,9 +1,10 @@
+import { statusOn, type StatusKind } from "./status";
 import { local } from "./zone";
 import { rideStats, type RideStats } from "./ride";
 import type { Night } from "../strap/history";
 import { cooldown, type Cooldown } from "./cooldown";
 import { pausedSeconds } from "./geo";
-import { isIll, napOf } from "./behaviors";
+import { napOf } from "./behaviors";
 import { untouched } from "./twins";
 import { dayKey, dayStart, shiftDay, weekdayOf, type Data, type DayKey, type Journal, type Minutes, type Plan, type Profile, type Sample, type Workout } from "./model";
 
@@ -491,7 +492,7 @@ export type Day = {
   /** VO₂max, die der Strap nach einer Aktivität an diesem Tag nennt. */ vo2max: number | null;
   /** Letzte Einzelmessung des Sauerstoffs an diesem Tag, wie Zepp sie groß zeigt. */ oxygen: { time: number; value: number } | null;
   key: DayKey; start: number; end: number; /** Minuten mit gemessenem Puls. */ seen: number; sleep: NightStats | null; /** Wie gleichmäßig die Schlafzeiten sind, in Prozent. */ rhythm: number | null; /** Um so viel Prozent liegt der Puls im Schlaf unter dem üblichen am Tag. */ dip: number | null; /** Anteile der Nacht mit niedrigem, mittlerem und hohem Stress, zusammen 100. */ nightStress: Record<StressBand, number> | null; /** Punkte von 0 bis 100 für Dauer und Güte. */ sleepScore: number | null; /** Schlafbedarf in Minuten und wie viel Prozent davon erreicht sind. */ need: number; /** Der Bedarf nach Gründen. */ needs: Need; covered: number | null; /** Erholungswert des Straps zum Vergleich. */ strapScore: number | null; shortfall: number | null; recovery: Recovery | null;
-  /** Laut Tagebuch krank, heute oder noch von gestern. */ ill?: boolean;
+  /** Krank, verletzt oder Auszeit. Fehlt er, ist die Person aktiv. */ status?: StatusKind;
   load: number; strain: number | null; steps: number | null; /** Geschätzter Gesamtverbrauch, am laufenden Tag bis jetzt. */ kcal: number | null; zones: number[]; workouts: { workout: Workout; stats: WorkoutStats }[];
   /** Vom Strap erkannt, aber kurz und locker. Zählt voll zu Belastung und Verbrauch, nicht als Training. */ small: { workout: Workout; stats: WorkoutStats }[];
 };
@@ -619,7 +620,7 @@ export function buildDays(data: Data, p: Profile, now = Date.now() / 1000): Map<
       need, needs, covered: sleep && Math.round((sleep.asleep / need) * 100), strapScore: scores?.get(key) ?? null,
       shortfall: sleep && shortfall([...earlier, sleep], goal),
       recovery: sleep && recovery(sleep, earlier.filter((n) => sleep.night.end - n.night.end < 61 * 86400), { score: score!, earlier: slept.filter((n) => sleep.night.end - n.end < 61 * 86400).map((n) => n.score) }),
-      ill: isIll(data.journal[key], data.journal[before]), oxygen: latest("oxygen"), vo2max: latest("vo2max")?.value ?? null,
+      status: statusOn(p.status, key)?.kind, oxygen: latest("oxygen"), vo2max: latest("vo2max")?.value ?? null,
       load, strain: measured ? strainOf(load) : null, steps: few ? null : base.steps, kcal, seen: base.seen, zones: base.zones.map((z, k) => z + all.reduce((n, w) => n + w.stats.zones[k], 0)), workouts, small,
     });
     if (sleep) slept.push({ end: sleep.night.end, score: score! });

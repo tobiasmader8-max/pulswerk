@@ -40,7 +40,8 @@ export const useReadings = () => useSyncExternalStore((f) => { listeners.add(f);
 const save = () => { if (!demo) try { localStorage.setItem(PLACE, JSON.stringify({ stored: state.stored, read: state.read })); } catch { /* gilt nur jetzt */ } };
 
 export const nightId = (day: Day) => `nacht-${day.key}`;
-export const nightOf = (day: Day) => String(day.sleep?.night.end ?? 0);
+/** Mit dem Status ändert sich der Rat, darum entsteht der Text dann neu. */
+export const nightOf = (day: Day) => `${day.sleep?.night.end ?? 0}${day.status && day.status !== "aktiv" ? ` ${day.status}` : ""}`;
 export const workoutId = ({ workout: w }: Item) => `training-${w.id}`;
 export const workoutOf = ({ workout: w, stats: s }: Item) => [w.sport, w.end, w.sets?.length ?? 0, w.effort ?? 0, s.source ?? "ohne"].join("|");
 /** Der Strap ergänzt eine Nacht noch. Erst wenn sie deutlich länger wurde, lohnt ein neuer Text. */

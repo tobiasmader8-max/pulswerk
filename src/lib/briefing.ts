@@ -45,12 +45,13 @@ export function briefing(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
 
   const shifts = shiftsOf(days, today);
   if (score !== null) questions.push(bandOf(score) === "gut" ? `Warum ist meine Erholung heute mit ${score} % so gut?` : `Was drückt meine Erholung heute auf ${score} %?`);
-  questions.push(dayOver(now) ? "Welches Training passt morgen?" : advice?.limit === "krank" ? "Wann kann ich wieder trainieren?" : advice?.limit ? "Warum weichen heute mehrere Werte ab?" : advice?.wait ? "Welches gleichmäßige Training passt heute?" : "Welches Training passt heute zu mir?");
+  const status = day?.status, back = status === "krank" ? "Wann kann ich wieder trainieren?" : status === "verletzt" ? "Was kann ich trotz Verletzung trainieren?" : status === "pausiert" ? "Was bringt mir eine Pause vom Training?" : null;
+  questions.push(back ?? (dayOver(now) ? "Welches Training passt morgen?" : advice?.limit ? "Warum weichen heute mehrere Werte ab?" : advice?.wait ? "Welches gleichmäßige Training passt heute?" : "Welches Training passt heute zu mir?"));
   const size = (s: Shift) => Math.abs(s.now - s.usual) / s.least, moved = shifts.filter((s) => size(s) >= 1).sort((a, b) => size(b) - size(a))[0];
   if (moved) questions.push(moved.ask[moved.now > moved.usual ? 0 : 1]);
   const last = [...days.values()].flatMap((d) => d.workouts).filter((w) => w.workout.end > dayStart(shiftDay(today, -3))).reduce<Day["workouts"][number] | null>((a, b) => (a && a.workout.end > b.workout.end ? a : b), null);
   if (last) { const w = last.workout, key = [...days.values()].find((d) => d.workouts.includes(last))!.key, on = dayName(key, now); questions.push(`Was hat mir ${nameOf(w)} ${on === "Heute" || on === "Gestern" ? on.toLowerCase() : `am ${on}`} um ${clock(w.start)} Uhr gebracht?`); }
-  questions.push("Mach mir einen Trainingsplan für die nächsten 7 Tage.");
+  questions.push(back ? "Wie steige ich danach wieder ins Training ein?" : "Mach mir einen Trainingsplan für die nächsten 7 Tage.");
   return { steps, shifts, questions };
 }
 

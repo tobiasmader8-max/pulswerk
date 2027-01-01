@@ -1,6 +1,6 @@
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Lightbulb, Plus, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { answerOf, behavior, BEHAVIORS, FIRST, GROUPS, idsOf, MAX_NAME, napOf, NAPS, OWN, ownId, WHENS, withAnswer, withNap, type Behavior, type When } from "../lib/behaviors";
+import { answerOf, behavior, BEHAVIORS, FIRST, GROUPS, idsOf, MAX_NAME, napOf, NAPS, OWN, ownId, RETIRED, WHENS, withAnswer, withNap, type Behavior, type When } from "../lib/behaviors";
 import { dayName, shortDay, span } from "../lib/format";
 import { effects, HABIT_DAYS, type Effect } from "../lib/habits";
 import { feel } from "../lib/haptics";
@@ -14,15 +14,16 @@ import { Shifts } from "./habits";
 /** Vormittags geht es um den Abend davor: Ein Eintrag gilt für die Nacht danach, und die war gerade erst. */
 const journalDay = (day: DayKey, today: DayKey, journal: Journal, hour: number) => (day === today && hour < 12 && !journal[shiftDay(today, -1)] ? shiftDay(today, -1) : day);
 export type JournalChange = (day: DayKey, change: (tags: string[] | undefined) => string[] | null) => Promise<void>;
-type Props = { from: DayKey; today: DayKey; days: Map<DayKey, Day>; data: Data; /** Gewählte Fragen, sonst die ersten acht. */ tracked?: string[]; demo: boolean; /** Die Auswahl ist offen. */ choosing: boolean; close: () => void; choose: (ids: string[]) => void; save: JournalChange; go: (to: string) => void };
+type Props = { from: DayKey; today: DayKey; days: Map<DayKey, Day>; data: Data; /** Gewählte Fragen, sonst die ersten. */ tracked?: string[]; demo: boolean; /** Die Auswahl ist offen. */ choosing: boolean; close: () => void; choose: (ids: string[]) => void; save: JournalChange; go: (to: string) => void };
 
-export function JournalView({ from: first, today, days, data, tracked = FIRST, demo, choosing, close, choose, save, go }: Props) {
+export function JournalView({ from: first, today, days, data, tracked: chosen = FIRST, demo, choosing, close, choose, save, go }: Props) {
+  const tracked = chosen.filter((id) => id !== RETIRED);
   const [day, setDay] = useState(() => journalDay(first, today, data.journal, new Date().getHours())), [failed, setFailed] = useState(false), [saved, setSaved] = useState(false);
   const tags = data.journal[day], name = dayName(day), near = name === "Heute" || name === "Gestern", end = day > shiftDay(today, -7) ? today : shiftDay(day, 3), date = new Date(`${day}T12:00:00Z`).toLocaleDateString("de-DE", { day: "numeric", month: "long", timeZone: "UTC" });
   // Was Tagwaage weiß, steht schon da. Eine eigene Antwort geht vor.
   const auto = data.meals?.[day], all = fill(tags, auto), from = (id: string) => says(auto, id) && answerOf(tags, id) === null;
   // Was an diesem Tag beantwortet wurde, bleibt sichtbar, auch wenn es nicht mehr gefragt wird.
-  const asked = [...new Set([...tracked, ...idsOf(tags ?? []).filter((id) => !from(id) && !(id === "mittagsschlaf" && napOf(tags)))])].map(behavior), open = asked.filter((b) => answerOf(all, b.id) === null), extra = (auto ?? []).filter((t) => t[0] !== "!" && !asked.some((b) => b.id === t)).map(behavior);
+  const asked = [...new Set([...tracked, ...idsOf(tags ?? []).filter((id) => id !== RETIRED && !from(id) && !(id === "mittagsschlaf" && napOf(tags)))])].map(behavior), open = asked.filter((b) => answerOf(all, b.id) === null), extra = (auto ?? []).filter((t) => t[0] !== "!" && !asked.some((b) => b.id === t)).map(behavior);
   const put = (change: Parameters<JournalChange>[1]) => save(day, change).then(() => { setFailed(false); return true; }, () => { setFailed(true); return false; });
   // Gespeichert wird nur Eigenes. Was aus Tagwaage kommt, folgt so weiter jeder Änderung dort.
   const finish = async () => { if (await put((old) => old ?? ["!"])) { feel("erfolg"); setSaved(true); } };

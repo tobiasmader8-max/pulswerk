@@ -23,7 +23,8 @@ type Cause = { id: "krank" | "alkohol" | "essen" | "spaet" | "last" | "kurz" | "
 /** Was am Tag davor und in der Nacht auffiel. Es passt zeitlich, bewiesen ist damit nichts. */
 function causesOf({ day, days, journal }: Of): Cause[] {
   const out: Cause[] = [], prev = days.get(shiftDay(day.key, -1)), tags = journal[shiftDay(day.key, -1)], yes = (id: string) => answerOf(tags, id) === true, night = day.sleep?.night;
-  if (["krank", "fieber", "erkaeltung"].some(yes)) out.push({ id: "krank", text: "dein Eintrag im Tagebuch, dass du krank warst" });
+  if (day.status === "krank" || prev?.status === "krank") out.push({ id: "krank", text: "deine Krankheit" });
+  else if (["krank", "fieber", "erkaeltung"].some(yes)) out.push({ id: "krank", text: "dein Eintrag im Tagebuch, dass du krank warst" });
   if (yes("alkohol")) out.push({ id: "alkohol", text: "der Alkohol am Vortag" });
   const late = night && prev?.workouts.filter((w) => w.workout.end <= night.start && night.start - w.workout.end < 3 * 3600 && (w.stats.strain ?? 0) >= 8).at(-1);
   if (late) out.push({ id: "spaet", text: `das Training am Abend bis ${clock(late.workout.end)} Uhr` });

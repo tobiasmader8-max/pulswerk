@@ -21,7 +21,7 @@ const LIST: Record<string, Row[]> = {
     ["schmerzmittel", "Schmerzmittel", "Ein Schmerzmittel genommen?"], ["antibiotika", "Antibiotika", "Antibiotika genommen?"], ["allergiemittel", "Allergiemittel", "Ein Allergiemittel genommen?"], ["adhs", "ADHS-Medikament", "Ein ADHS-Medikament genommen?"], ["antidepressiva", "Antidepressiva", "Antidepressiva genommen?"], ["blutdruck", "Blutdruckmittel", "Ein Blutdruckmittel genommen?"], ["asthma", "Asthmaspray", "Asthmaspray benutzt?"], ["schlafmittel", "Schlafmittel", "Ein Schlafmittel genommen?", "nacht"], ["impfung", "Impfung", "Geimpft worden?"],
   ],
   "Gesundheit": [
-    ["krank", "Krank", "Krank gefühlt?", "zustand"], ["fieber", "Fieber", "Fieber gehabt?", "zustand"], ["erkaeltung", "Erkältung", "Erkältet?", "zustand"], ["kopfschmerz", "Kopfschmerzen", "Kopfschmerzen gehabt?", "zustand"], ["migraene", "Migräne", "Migräne gehabt?", "zustand"], ["allergie", "Allergie", "Allergische Beschwerden gehabt?", "zustand"], ["magen", "Magen und Darm", "Beschwerden mit Magen oder Darm gehabt?", "zustand"], ["blaehbauch", "Blähbauch", "Einen Blähbauch gehabt?", "zustand"], ["muskelkater", "Muskelkater", "Muskelkater gehabt?", "zustand"], ["verletzt", "Verletzung", "Verletzt?", "zustand"], ["ruecken", "Rückenschmerzen", "Rückenschmerzen gehabt?", "zustand"], ["gelenke", "Gelenkschmerzen", "Gelenkschmerzen gehabt?", "zustand"], ["haut", "Unreine Haut", "Unreine Haut gehabt?", "zustand"], ["periode", "Periode", "Periode gehabt?", "zustand"], ["pille", "Pille", "Die Pille genommen?"], ["schwanger", "Schwangerschaft", "Schwanger?", "zustand"],
+    ["fieber", "Fieber", "Fieber gehabt?", "zustand"], ["erkaeltung", "Erkältung", "Erkältet?", "zustand"], ["kopfschmerz", "Kopfschmerzen", "Kopfschmerzen gehabt?", "zustand"], ["migraene", "Migräne", "Migräne gehabt?", "zustand"], ["allergie", "Allergie", "Allergische Beschwerden gehabt?", "zustand"], ["magen", "Magen und Darm", "Beschwerden mit Magen oder Darm gehabt?", "zustand"], ["blaehbauch", "Blähbauch", "Einen Blähbauch gehabt?", "zustand"], ["muskelkater", "Muskelkater", "Muskelkater gehabt?", "zustand"], ["verletzt", "Verletzung", "Verletzt?", "zustand"], ["ruecken", "Rückenschmerzen", "Rückenschmerzen gehabt?", "zustand"], ["gelenke", "Gelenkschmerzen", "Gelenkschmerzen gehabt?", "zustand"], ["haut", "Unreine Haut", "Unreine Haut gehabt?", "zustand"], ["periode", "Periode", "Periode gehabt?", "zustand"], ["pille", "Pille", "Die Pille genommen?"], ["schwanger", "Schwangerschaft", "Schwanger?", "zustand"],
   ],
   "Schlaf & Abend": [
     ["bildschirm", "Bildschirm im Bett", "Im Bett auf einen Bildschirm geschaut?", "nacht"], ["lesen", "Lesen vor dem Schlafen", "Vor dem Schlafen gelesen?", "nacht"], ["mundpflaster", "Mundpflaster", "Mit Mundpflaster geschlafen?", "nacht"], ["nasenpflaster", "Nasenpflaster", "Mit Nasenpflaster geschlafen?", "nacht"], ["schlafmaske", "Schlafmaske", "Mit Schlafmaske geschlafen?", "nacht"], ["ohrstoepsel", "Ohrstöpsel", "Mit Ohrstöpseln geschlafen?", "nacht"], ["zahnschiene", "Zahnschiene", "Mit Zahnschiene geschlafen?", "nacht"], ["cpap", "CPAP-Gerät", "Mit CPAP-Gerät geschlafen?", "nacht"], ["kuehl", "Kühles Schlafzimmer", "Kühl geschlafen?", "nacht"], ["warm", "Zu warm", "War es nachts zu warm?", "nacht"], ["fenster", "Offenes Fenster", "Bei offenem Fenster geschlafen?", "nacht"], ["dunkel", "Ganz dunkel", "Ganz dunkel geschlafen?", "nacht"], ["laerm", "Lärm", "Von Lärm gestört worden?", "nacht"], ["geraeusche", "Einschlafgeräusche", "Mit Geräuschen oder Musik eingeschlafen?", "nacht"], ["blaufilter", "Blaulichtbrille", "Abends eine Blaulichtbrille getragen?", "nacht"], ["duscheabend", "Warm geduscht am Abend", "Abends warm geduscht oder gebadet?", "nacht"], ["zuzweit", "Bett geteilt", "Das Bett mit jemandem geteilt?", "nacht"], ["haustier", "Haustier im Bett", "Mit Haustier im Bett geschlafen?", "nacht"], ["kind", "Kind war wach", "Wegen eines Kindes aufgestanden?", "nacht"], ["albtraum", "Albtraum", "Schlecht geträumt?", "nacht"], ["fremdbett", "Fremdes Bett", "In einem fremden Bett geschlafen?", "nacht"], ["mittagsschlaf", "Mittagsschlaf", "Mittagsschlaf gemacht?"],
@@ -41,10 +41,14 @@ const LIST: Record<string, Row[]> = {
 };
 export const GROUPS = Object.keys(LIST);
 export const BEHAVIORS: Behavior[] = Object.entries(LIST).flatMap(([group, rows]) => rows.map(([id, name, question, when = "tag"]) => ({ id, name, question, group, when }))).sort((a, b) => a.name.localeCompare(b.name, "de"));
-const KNOWN = new Map(BEHAVIORS.map((b) => [b.id, b]));
+/** Früher gefragt, jetzt ein eigener Status. Alte Einträge behalten die Antwort, gefragt wird nicht mehr. */
+export const RETIRED = "krank";
+const KNOWN = new Map([...BEHAVIORS, { id: RETIRED, name: "Krank", question: "Krank gefühlt?", group: "Gesundheit", when: "zustand" } satisfies Behavior].map((b) => [b.id, b]));
 
-/** Das wird gefragt, solange nichts anderes gewählt ist. Vor der Auswahl gab es genau diese acht. */
-export const FIRST = ["alkohol", "koffein", "essen", "bildschirm", "stress", "krank", "gedehnt", "lesen"];
+/** Das wird gefragt, solange nichts anderes gewählt ist. */
+export const FIRST = ["alkohol", "koffein", "essen", "bildschirm", "stress", "gedehnt", "lesen"];
+/** Vor der Auswahl gab es genau diese acht. */
+const OLD = [...FIRST, RETIRED];
 
 /** Eigenes trägt seinen Namen in der Kennung. So bleibt es in alten Einträgen und in Sicherungen lesbar. */
 export const OWN = "Eigene", MAX_NAME = 40;
@@ -63,24 +67,16 @@ export const isBehavior = (id: unknown): id is string => typeof id === "string" 
 export function answerOf(tags: string[] | undefined, id: string): boolean | null {
   if (!tags) return null;
   if (tags.includes(id)) return true;
-  return tags.includes(`!${id}`) || (FIRST.includes(id) && !tags.some((t) => t[0] === "!")) ? false : null;
+  return tags.includes(`!${id}`) || (OLD.includes(id) && !tags.some((t) => t[0] === "!")) ? false : null;
 }
-const ILL = ["krank", "fieber", "erkaeltung"];
-/** Ob die Person krank ist. Die Antwort von heute gilt, ohne sie die von gestern. */
-export const isIll = (today: string[] | undefined, before: string[] | undefined) => ILL.some((id) => answerOf(today, id) ?? answerOf(before, id) ?? false);
 /** Null nimmt die Antwort zurück. */
 export function withAnswer(tags: string[] | undefined, id: string, value: boolean | null): string[] {
-  const old = !tags ? ["!"] : tags.some((t) => t[0] === "!") ? tags : ["!", ...tags, ...FIRST.filter((f) => !tags.includes(f)).map((f) => `!${f}`)];
+  const old = !tags ? ["!"] : tags.some((t) => t[0] === "!") ? tags : ["!", ...tags, ...OLD.filter((f) => !tags.includes(f)).map((f) => `!${f}`)];
   return [...old.filter((t) => t !== id && t !== `!${id}`), ...(value === null ? [] : [value ? id : `!${id}`])];
 }
 /** Minuten Schlaf am Tag stehen als eigene Angabe im Eintrag. So reisen sie mit Abgleich und Sicherung, ohne dass jemand sie als Frage sieht. */
 const NAP = "schlafdauer:";
 export const NAPS = [10, 20, 30, 45, 60, 90, 120];
-/** Was aus einem Eintrag in die Tageswerte eingeht: Krankheit und Schlaf am Tag. Null, wenn nichts davon beantwortet ist. */
-export function countingOf(tags: string[] | undefined): string[] | null {
-  const out = [...ILL.flatMap((id) => { const a = answerOf(tags, id); return a === null ? [] : [a ? id : `!${id}`]; }), ...(napOf(tags) ? tags!.filter((t) => t.startsWith(NAP)) : [])];
-  return out.length ? ["!", ...out] : null;
-}
 export const napOf = (tags: string[] | undefined) => { const n = Number(tags?.find((t) => t.startsWith(NAP))?.slice(NAP.length)); return n > 0 && n <= 240 ? n : 0; };
 /** Null Minuten nimmt die Angabe zurück. */
 export function withNap(tags: string[] | undefined, minutes: number): string[] {

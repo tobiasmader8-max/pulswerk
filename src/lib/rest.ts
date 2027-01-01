@@ -1,3 +1,4 @@
+import type { StatusKind } from "./status";
 import { signsOf } from "./signs";
 import { local } from "./zone";
 import { clock, dayName, num } from "./format";
@@ -76,32 +77,43 @@ export function readyText(ready: number, now: number) {
 
 /** Ab 21 Uhr und in der Nacht plant niemand mehr ein Training für heute. */
 export const dayOver = (now: number) => { const h = local(now).getHours(); return h >= 21 || h < 4; };
-/** Was Vorrang vor dem Erholungswert hat: krank laut Tagebuch, oder mehrere Werte weichen die zweite Nacht ab. */
-export type Limit = "krank" | "zeichen" | null;
-export const limitOf = (day: Day, days: Map<DayKey, Day>): Limit => (day.ill ? "krank" : signsOf(day, days).length ? "zeichen" : null);
-/** Höchste Unter- und Obergrenze des Ziels. Krank bleibt Platz für einen ruhigen Alltag, bei Warnzeichen für eine lockere Einheit. */
-const CAP = { krank: [0, 4], zeichen: [4, 8] } as const;
+/** Was Vorrang vor dem Erholungswert hat: der Status, den die Person gewählt hat, oder mehrere Werte weichen die zweite Nacht ab. */
+export type Limit = Exclude<StatusKind, "aktiv"> | "zeichen" | null;
+export const limitOf = (day: Day, days: Map<DayKey, Day>): Limit => (day.status && day.status !== "aktiv" ? day.status : signsOf(day, days).length ? "zeichen" : null);
+/** Höchste Unter- und Obergrenze des Ziels. Krank bleibt Platz für einen ruhigen Alltag, sonst für etwas Lockeres. */
+const CAP = { krank: [0, 4], zeichen: [4, 8], verletzt: [0, 8], pausiert: [0, 8] } as const;
 /** Das Belastungsziel eines Tages, überall dasselbe. */
 export function targetOf(day: Day, days: Map<DayKey, Day>, limit = limitOf(day, days)): readonly [number, number] | null {
   const score = day.recovery?.score ?? null;
   if (limit === "krank") return CAP.krank;
   const t = score === null ? null : strainTarget(score, day.key, days);
-  return t && limit ? [Math.min(t[0], CAP.zeichen[0]), Math.min(t[1], CAP.zeichen[1])] : t;
+  if (!limit) return t;
+  // Ein Status gilt auch ohne Erholungswert.
+  const [lo, hi] = CAP[limit];
+  return t ? [Math.min(t[0], lo), Math.min(t[1], hi)] : limit === "zeichen" ? null : [lo, hi];
 }
-const BETTER = "Sport passt erst wieder, wenn es dir besser geht.", SIGNS = "Mehrere Werte weichen die zweite Nacht ab.";
+/** Was ein Status rät, solange das Ziel nicht überschritten ist, und was danach kommt. */
+const BETTER = "Sport passt erst wieder, wenn es dir besser geht.";
+const SAY = {
+  krank: { title: "Heute Pause", why: "Du bist krank gemeldet.", next: BETTER },
+  verletzt: { title: "Verletzung schonen", why: "Du bist verletzt gemeldet.", next: "Beweg nur, was nicht wehtut, und lass die verletzte Stelle in Ruhe." },
+  pausiert: { title: "Auszeit vom Training", why: "Du machst gerade Pause.", next: "Alltag und Spaziergänge reichen völlig." },
+};
+const SIGNS = "Mehrere Werte weichen die zweite Nacht ab.";
 export type Advice = { limit: Limit; target: readonly [number, number] | null; /** Solange sie läuft: „morgen ab 7:00 Uhr“. */ wait: string | null; title: string; text: string };
 /** Was heute passt. Das Ziel folgt der Erholung, eine laufende Pause rät nur von sehr harten Einheiten ab. So raten alle Seiten dasselbe. */
 export function adviceFor(day: Day, days: Map<DayKey, Day>, now: number): Advice {
-  const limit = limitOf(day, days), rest = limit === "krank" ? null : restAfter(days), open = rest && rest.ready > now ? rest.ready : null, wait = open === null ? null : readyText(open, now);
+  const limit = limitOf(day, days), status = limit && limit !== "zeichen" ? SAY[limit] : null, rest = status ? null : restAfter(days), open = rest && rest.ready > now ? rest.ready : null, wait = open === null ? null : readyText(open, now);
   const score = day.recovery?.score ?? null, v = day.strain ?? 0, target = targetOf(day, days, limit);
   const say = (title: string, text: string): Advice => ({ limit, target, wait, title, text });
   if (dayOver(now)) {
-    const next = limit === "krank" ? BETTER : wait ? `Sehr hart wieder ${wait}.` : "Was als Nächstes passt, zeigt deine Erholung am Morgen.";
+    const next = status ? status.next : wait ? `Sehr hart wieder ${wait}.` : "Was als Nächstes passt, zeigt deine Erholung am Morgen.";
     return local(now).getHours() < 4 ? say("Zeit zu schlafen", next) : say("Genug für heute", `${v > 0 ? `Deine Belastung liegt bei ${num(v, 1)}. ` : ""}${target && v < target[0] ? "Nachholen musst du nichts. " : ""}${next}`);
   }
   if (!target) return say("Noch kein Ziel", "Ein Ziel erscheint, sobald es einen Erholungswert gibt.");
   const [lo, hi] = target;
-  if (limit === "krank") return say("Heute Pause", v > hi ? `Du bist laut Tagebuch krank und liegst schon bei ${num(v, 1)}. Ruh dich jetzt aus. ${BETTER}` : `Du bist laut Tagebuch krank. ${BETTER} Ein ruhiger Alltag bis etwa ${hi} ist in Ordnung.`);
+  if (limit === "krank") return say("Heute Pause", v > hi ? `Du bist krank gemeldet und liegst schon bei ${num(v, 1)}. Ruh dich jetzt aus. ${BETTER}` : `${SAY.krank.why} ${BETTER} Ein ruhiger Alltag bis etwa ${hi} ist in Ordnung.`);
+  if (status) return say(status.title, `${status.why} ${v > hi ? `Mit ${num(v, 1)} hast du heute schon genug.` : `${status.next} Bleib unter ${hi}.`}`);
   if (limit && v <= hi) return say("Heute höchstens locker", `${SIGNS} Bleib unter ${hi} und verschieb harte Einheiten, bis die Werte wieder wie sonst sind.`);
   if (v > hi) return say("Über dem Ziel", `Du liegst mit ${num(v, 1)} über deinem Ziel von ${lo} bis ${hi}. Lass es ruhiger angehen.`);
   if (v >= lo) return say("Im Zielbereich", `Mit ${num(v, 1)} bist du in deinem Ziel von ${lo} bis ${hi}.`);
@@ -123,7 +135,7 @@ const NAMES: Record<Vital["id"], string> = { hrv: "HRV", rhr: "Ruhepuls", breath
 /** Überschrift und Zeile zur nächsten sehr harten Einheit. Bei roter Erholung geht der heutige Körper vor, egal wie lange das letzte Training her ist. */
 export function restLines(rest: Rest, score: number | null, now: number, limit: Limit = null): { title: string; text: string; go: boolean } {
   const open = rest.ready > now, band = score === null ? null : bandOf(score);
-  if (limit === "krank") return { title: "Heute Pause", text: `Du bist laut Tagebuch krank. ${BETTER}`, go: false };
+  if (limit && limit !== "zeichen") return { title: SAY[limit].title, text: `${SAY[limit].why} ${SAY[limit].next}`, go: false };
   if (limit) return { title: "Heute höchstens locker", text: `${SIGNS}${open ? ` Sehr hart frühestens ${readyText(rest.ready, now)}.` : ""}`, go: false };
   if (band === "niedrig") return { title: "Heute nur leicht", text: `Deine Erholung ist mit ${score} % im roten Bereich.${open ? ` Sehr hart frühestens ${readyText(rest.ready, now)}.` : ""}`, go: false };
   if (open) return { title: `Sehr harte Einheit in ${waitText(rest.ready, now)}`, text: `Geschätzt ${readyText(rest.ready, now)}, normales Training passt`, go: false };
