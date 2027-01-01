@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accepts, climb, meters, project, splits, trackDistance } from "../lib/geo";
+import { accepts, climb, legs, meters, splits, trackDistance } from "../lib/geo";
 import type { TrackPoint } from "../lib/model";
 
 const at = (t: number, north: number, acc = 5, alt: number | null = null): TrackPoint => [t, 47 + north / 111_195, 11, alt, acc];
@@ -21,7 +21,7 @@ describe("GPS", () => {
     expect(trackDistance(track, pauses)).toBeCloseTo(60, 0);
     expect(trackDistance(track, [])).toBeCloseTo(560, 0);
     expect(splits(track, pauses)[0].seconds).toBe(20);
-    expect(project(track, pauses, 100, 100, 10)).toHaveLength(2);
+    expect(legs(track, pauses)).toHaveLength(2);
   });
   it("teilt genau an den Kilometern", () => {
     const track = Array.from({ length: 84 }, (_, i) => at(i * 10, i * 30)), s = splits(track, []);

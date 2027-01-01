@@ -62,8 +62,6 @@ export function splits(track: TrackPoint[], pauses: [number, number][]): Split[]
   return out;
 }
 
-export type Line = { x: number; y: number }[];
-/** Strecke als Linien in einem Feld der Größe w mal h, getrennt an Pausen und Lücken. */
 /** Die Strecke in Stücken: Pausen und Funklöcher trennen sie. */
 export function legs(track: TrackPoint[], pauses: [number, number][]): TrackPoint[][] {
   const out: TrackPoint[][] = track.length ? [[track[0]]] : [];
@@ -72,14 +70,4 @@ export function legs(track: TrackPoint[], pauses: [number, number][]): TrackPoin
     out[out.length - 1].push(track[i]);
   }
   return out.filter((l) => l.length > 1);
-}
-
-export function project(track: TrackPoint[], pauses: [number, number][], w: number, h: number, pad: number): Line[] {
-  if (track.length < 2) return [];
-  const lats = track.map((p) => p[1]), lons = track.map((p) => p[2]);
-  const [s, n, west, e] = [Math.min(...lats), Math.max(...lats), Math.min(...lons), Math.max(...lons)];
-  const k = Math.cos(((s + n) / 2) * rad), width = (e - west) * k, height = n - s;
-  const scale = Math.min((w - 2 * pad) / (width || 1e-9), (h - 2 * pad) / (height || 1e-9), 1e6);
-  const at = (p: TrackPoint) => ({ x: w / 2 + ((p[2] - (west + e) / 2) * k) * scale, y: h / 2 - (p[1] - (s + n) / 2) * scale });
-  return legs(track, pauses).map((l) => l.map(at));
 }

@@ -1,7 +1,7 @@
 import { Bike, ChevronDown, Heart, LayoutGrid, Pause, Play, Square, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { chooseBike, connectTrainer, releaseTrainer, resumeTrainer, useTrainer } from "../bike/trainer";
-import { climb, project } from "../lib/geo";
+import { climb, legs } from "../lib/geo";
 import { clock, km, num, speed, speedUnit, timer } from "../lib/format";
 import { workoutStats, zoneBounds, zoneOf } from "../lib/metrics";
 import { Minutes, type Profile } from "../lib/model";
@@ -11,8 +11,9 @@ import { sportOf } from "../lib/sports";
 import { feel } from "../lib/haptics";
 import { hasBluetooth, IN_APP } from "../platform";
 import { pagesOf, tilesOf, type Block, type TileId } from "../lib/tiles";
-import { LiveChart, Route, useSize, zoneSteps } from "../ui/charts";
+import { LiveChart, useSize, zoneSteps } from "../ui/charts";
 import { Drawer } from "../ui/drawer";
+import { LiveMap } from "../ui/map";
 import { primary, quiet, secondary, SportIcon } from "../ui/parts";
 import { ScreenToggle, TileEditor } from "./tiles";
 
@@ -39,6 +40,8 @@ export function Record({ rec, bpm, connected, connecting, profile, rest, tiles, 
   const active = activeSeconds(d, now), zone = bpm === null ? 0 : zoneOf(bpm, zoneBounds(profile)), until = d.pausedSince ?? now, tick = Math.floor(until / 3) * 3;
   // Bei langen Aktivitäten sind das viele Messungen, darum nur alle paar Sekunden.
   const stats = useMemo(() => workoutStats(toWorkout(d, Math.max(d.start + 1, tick)), NOTHING, profile, rest), [d, tick, profile, rest]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- alle drei Sekunden reicht für die Karte
+  const track = useMemo(() => legs(d.track, d.pauses), [d.id, tick, d.track.length > 1]);
   const ride = d.ride ?? [], live = t.phase === "an" && t.now && now - t.now[0] < 5 ? t.now : null, powered = t.phase === "an" || ride.length > 0;
   // Die Leistung springt mit jedem Tritt, darum der Schnitt der letzten drei Sekunden.
   const last = paused ? [] : ride.slice(-3).flatMap((x) => (now - x[0] < 5 && x[1] !== null ? x[1] : [])), watt = last.length ? last.reduce((a, b) => a + b, 0) / last.length : live?.[1] ?? null;
@@ -63,7 +66,7 @@ export function Record({ rec, bpm, connected, connecting, profile, rest, tiles, 
         <dl className="mt-3 grid grid-cols-5 gap-1 text-center">{zones.map((z, i) => <div key={i}><dt className="flex items-center justify-center gap-1 text-sm text-soft"><span className="size-2 rounded-xs" style={{ background: `var(--color-zone${i + 1})` }} aria-hidden />Z{i + 1}</dt><dd className="figure mt-0.5 text-base">{timer(Math.round(z * 60))}</dd></div>)}</dl></>
     )); },
     watt: () => <div className="flex items-end justify-between"><p className="figure text-6xl leading-none">{number(watt)}<span className="ml-2 text-base font-normal text-soft">Watt</span></p><p className="text-soft">Ø {number(stats.ride?.average)} Watt</p></div>,
-    karte: () => { const lines = project(d.track, d.pauses, 340, 200, 22); return chart("Bisherige Strecke", lines.length ? <div className="relative min-h-0 flex-1"><Route lines={lines} width={340} height={200} live /></div> : <p className="grid flex-1 place-content-center text-center text-sm text-soft">Die Strecke erscheint, sobald GPS da ist.</p>); },
+    karte: () => (track.length ? <LiveMap legs={track} /> : chart("Bisherige Strecke", <p className="grid flex-1 place-content-center text-center text-sm text-soft">Die Strecke erscheint, sobald GPS da ist.</p>)),
     strecke: () => box("Strecke", bike && !powered ? "–" : km(rec.distance), "km"),
     tempo: () => (bike ? box("Tempo", live?.[2] != null ? num(live[2] * 3.6, 1) : "–", unit) : box("Tempo", paused ? "–" : currentSpeed(d.track, now, kind), unit)),
     schnitt: () => box("Ø Tempo", speed(rec.distance, active, kind), unit),

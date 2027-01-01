@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useId, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { clock } from "../lib/format";
-import type { Line } from "../lib/geo";
 
 /** Breite des Rahmens, damit Schrift und Linien nicht verzerrt werden. */
 export function useWidth() {
@@ -180,20 +179,6 @@ export function LiveChart({ points, from, to, color, steps, label, unit, least }
         </svg>
       ))}
     </div>
-  );
-}
-
-/** Gezeichnete Strecke ohne Karte, für die laufende Aufzeichnung. */
-export function Route({ lines, width, height, live = false }: { lines: Line[]; width: number; height: number; /** Unterwegs füllt sie die Kachel aus. */ live?: boolean }) {
-  const path = lines.map((l) => l.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join("")).join("");
-  const first = lines[0]?.[0], last = lines.at(-1)?.at(-1);
-  return (
-    <svg viewBox={`0 0 ${width} ${height}`} className={live ? "absolute inset-0 size-full" : "block w-full rounded-xl bg-panel"} role="img" aria-label="Gezeichnete Strecke, Norden ist oben">
-      {lines.slice(1).map((l, i) => { const a = lines[i].at(-1)!; return <line key={i} x1={a.x} y1={a.y} x2={l[0].x} y2={l[0].y} stroke="var(--color-field)" strokeWidth={2} strokeDasharray="3 6" />; })}
-      <path d={path} fill="none" stroke="var(--color-strain)" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
-      {first && <circle cx={first.x} cy={first.y} r={6} fill="var(--color-ground)" stroke="var(--color-ink)" strokeWidth={3} />}
-      {last && <circle cx={last.x} cy={last.y} r={live ? 8 : 6} fill="var(--color-ink)" stroke="var(--color-panel)" strokeWidth={3} />}
-    </svg>
   );
 }
 
