@@ -264,10 +264,10 @@ describe("Übliches, Stress und Plan", () => {
   it("rechnet Bettzeit und Bedarf", () => {
     const nights = Array.from({ length: 10 }, (_, i) => stat(i, { night: night(T0 + i * 86400 - 3600, 480), asleep: 440 }));
     expect(sleepNeed(nights, 480)).toEqual({ goal: 480, debt: 20, strain: 0, nap: 0, total: 500 });
-    // Belastung 14 kostet 24 Minuten mehr, ruhige Tage nichts, und bei 45 ist Schluss.
-    expect([sleepNeed(nights, 480, 14).total, sleepNeed(nights, 480, 6).total, sleepNeed(nights, 480, 21).total]).toEqual([524, 500, 545]);
+    // Belastung 14 kostet 27 Minuten mehr, ruhige Tage nichts, die höchste mögliche 73.
+    expect([sleepNeed(nights, 480, 14).total, sleepNeed(nights, 480, 6).total, sleepNeed(nights, 480, 21).total]).toEqual([527, 500, 573]);
     expect(tonight(nights, 480)).toMatchObject({ wake: 420, asleep: 470, bed: 1350, later: 30 });
-    expect(tonight(nights, 480, 14, 360, 0.5)).toMatchObject({ wake: 360, usualWake: 420, asleep: 262, bed: 60 });
+    expect(tonight(nights, 480, 14, 360, 0.5)).toMatchObject({ wake: 360, usualWake: 420, asleep: 264, bed: 55 });
     expect(tonight([], 480)).toBeNull();
   });
   it("zählt die Woche von Montag bis Sonntag", () => {
