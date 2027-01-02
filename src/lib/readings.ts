@@ -2,7 +2,9 @@ import { local } from "./zone";
 import { useSyncExternalStore } from "react";
 import { complete, loadCoachKey, reasonOf } from "./coach";
 import { fallText } from "./cooldown";
+import { ownTip, tooSoft, type Demand } from "./demand";
 import { hours, num, span, timer } from "./format";
+import { dayKey } from "./model";
 import type { Day } from "./metrics";
 import { nameOf } from "./sports";
 
@@ -12,7 +14,7 @@ export type Reading = { fazit: string; teile: [Point[], Point[]]; tipps: Point[]
 export type Kind = "nacht" | "training";
 type Item = Day["workouts"][number];
 /** `of` sagt, zu welchem Stand der Werte der Text gehört. */
-type Stored = { of: string; reading: Reading };
+type Stored = { of: string; reading: Reading; /** Der Trainingstipp ist mit dem Belastungsziel abgeglichen. */ checked?: true };
 type State = { stored: Record<string, Stored>; read: string[]; /** Was gerade entsteht und was gescheitert ist, je Einblick. */ busy: string[]; errors: Record<string, string> };
 
 const PLACE = "pulswerk.einblicke", KEEP = 40;
@@ -29,7 +31,9 @@ export function parseReading(raw: string, kind: Kind): Reading | null {
 
 const load = (): Pick<State, "stored" | "read"> => {
   try {
-    const s = JSON.parse(localStorage.getItem(PLACE) ?? "null") as State | null, whole = Object.entries(s?.stored ?? {}).filter(([, x]) => text(x?.of) && text(x.reading?.fazit) && x.reading.teile?.length === 2 && x.reading.teile.every(points) && points(x.reading.tipps));
+    const s = JSON.parse(localStorage.getItem(PLACE) ?? "null") as State | null, whole = Object.entries(s?.stored ?? {}).filter(([, x]) => text(x?.of) && text(x.reading?.fazit) && x.reading.teile?.length === 2 && x.reading.teile.every(points) && points(x.reading.tipps))
+      // Der Rat für heute stammt noch aus der Zeit vor dem Abgleich und entsteht neu.
+      .filter(([k, x]) => x.checked || k !== `nacht-${dayKey(Date.now() / 1000)}`);
     return { stored: Object.fromEntries(whole), read: Array.isArray(s?.read) ? s.read.filter(text) : [] };
   } catch { return { stored: {}, read: [] }; }
 };
@@ -64,7 +68,7 @@ const TASK: Record<Kind, string> = {
 - fazit: ein Satz mit höchstens 12 Wörtern, das Wichtigste zuerst.
 - schlaf: ein bis zwei Punkte. Was an der Nacht auffällt, verglichen mit dem Üblichen.
 - erholung: ein bis zwei Punkte. Was Erholung, HRV und Ruhepuls erklärt, etwa die Belastung gestern oder das Tagebuch.
-- tipps: genau zwei Punkte für heute, einer zum Training und einer zum Schlaf heute Abend. Ist der Tag nach den Messwerten schon vorbei, gelten sie für jetzt und morgen.
+- tipps: genau zwei Punkte für heute, der erste zum Training und der zweite zum Schlaf heute Abend. Der Trainingstipp erfüllt die Zeile "TRAINING HEUTE" aus den Messwerten und nennt Art, Minuten und Zone. Ist der Tag nach den Messwerten schon vorbei, gelten sie für jetzt und morgen.
 Jeder Punkt hat ein stichwort aus ein bis zwei Wörtern, etwa "Tiefschlaf", und einen text mit höchstens 14 Wörtern, der das Stichwort nicht wiederholt.
 Dauer, Schlafwert, Erholung, HRV und Ruhepuls stehen schon daneben. Wiederhole sie nicht bloß, sondern ordne sie ein. Fehlt ein Wert, sag das kurz. Kein Markdown.`,
   training: `Schreib den Einblick zur genannten Aktivität als JSON.
@@ -90,7 +94,7 @@ export function describeWorkout(item: Item, days: Map<string, Day>): string {
 
 /** Einer nach dem anderen, sonst ist das Limit je Minute bei Groq sofort erreicht. */
 let queue: Promise<void> = Promise.resolve();
-export function write(kind: Kind, id: string, of: string, facts: () => string) {
+export function write(kind: Kind, id: string, of: string, facts: () => string, /** Was das Ziel heute verlangt. */ demand: () => Demand | null = () => null) {
   if (state.busy.includes(id) || !loadCoachKey()) return;
   const mine = round, { [id]: _, ...errors } = state.errors;
   void _;
@@ -101,9 +105,14 @@ export function write(kind: Kind, id: string, of: string, facts: () => string) {
     try {
       let reading: Reading | null = null;
       // Selten liefert Groq trotz Vorgabe kein gültiges JSON. Dann hilft ein zweiter Versuch.
-      for (let i = 0; i < 2 && !reading; i++) reading = parseReading(await complete(facts(), TASK[kind], schema(kind)), kind);
+      for (let i = 0, hint = ""; i < 2; i++) {
+        const next = parseReading(await complete(facts(), TASK[kind] + hint, schema(kind)), kind), want = demand(), soft = next?.tipps.filter((t) => tooSoft(t, want)) ?? [];
+        if (next) reading = want && soft.length ? { ...next, tipps: next.tipps.map((t) => (t === soft[0] ? ownTip(want) : t)).filter((t) => !soft.includes(t)) } : next;
+        if (next && !soft.length) break;
+        if (soft.length) hint = `\nDein letzter Versuch war falsch: „${soft[0].text}“ ist zu leicht für das Ziel von ${want!.lo} bis ${want!.hi}. Schlag ein Training vor, das hineinführt.`;
+      }
       if (!reading) return done({ errors: { ...state.errors, [id]: "Die Antwort war unvollständig." } });
-      done({ stored: Object.fromEntries([...Object.entries(state.stored).filter(([k]) => k !== id), [id, { of, reading }] as const].slice(-KEEP)) });
+      done({ stored: Object.fromEntries([...Object.entries(state.stored).filter(([k]) => k !== id), [id, { of, reading, checked: true as const }] as const].slice(-KEEP)) });
       if (mine === round) save();
     } catch (e) { done({ errors: { ...state.errors, [id]: reasonOf(e) } }); }
   });

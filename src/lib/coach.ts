@@ -1,6 +1,7 @@
 import { STATUS, statusOn, type StatusKind } from "./status";
 import { local } from "./zone";
 import { journalOf } from "./meals";
+import { demandOf, demandText } from "./demand";
 import { adviceFor, dayOver } from "./rest";
 import { weightTrend } from "./weight";
 import { useSyncExternalStore } from "react";
@@ -62,9 +63,10 @@ export function describe(days: Map<DayKey, Day>, data: Data, p: Profile, today: 
     current?.workouts.length ? `Heute schon trainiert: ${current.workouts.map(({ workout: w }) => `${nameOf(w)} von ${clock(w.start)} bis ${clock(w.end)} Uhr`).join(", ")}.` : "Heute noch keine Aktivität aufgezeichnet.",
     `Profil: Alter ${v(p.age)}, Geschlecht ${p.sex ?? "-"}, Gewicht ${v(p.weight)} kg, Höchstpuls ${maxHr(p)}, Untergrenzen der Pulszonen 1 bis 5: ${zoneBounds(p).join(", ")}, Schlafziel ${hours(p.sleepGoal)} h, Schlafbedarf ohne Zuschläge ${hours(current?.needs.goal ?? p.sleepGoal)} h.`,
     !advice?.target ? "Für heute gibt es keinen Erholungswert und darum kein Belastungsziel." : `Belastungsziel heute: ${advice.target.join(" bis ")}, bisher ${v(current?.strain, 1)}.${dayOver(now) ? " Das wird heute nicht mehr nachgeholt." : ""}`,
+    ...demandText(demandOf(current, days, p, now, advice)),
     night ? `Schlafplan heute Nacht: ins Bett um ${minuteClock(night.bed)}, aufstehen um ${minuteClock(night.wake)}. Bedarf ${hours(night.need.total)} h = Grundbedarf ${hours(night.need.goal)} + Schlafmangel ${night.need.debt} min + Belastung ${night.need.strain} min${night.need.nap ? ` - Schlaf am Tag ${night.need.nap} min` : ""}.${night.later ? ` Die Bettzeit rückt je Abend höchstens 30 min vor, ${night.later} min fehlen darum noch.` : ""}` : "Für einen Schlafplan fehlen Nächte.",
     ...statusLines(p, today), ...(advice?.limit === "zeichen" ? ["Mehrere Körperwerte weichen schon die zweite Nacht ungünstig ab. Rate heute höchstens zu lockerem Training."] : []),
-    ...(advice?.wait ? [`Nächste sehr harte Einheit nach Schätzung der App: ${advice.wait}. Bis dahin passt normales Training im Belastungsziel.`] : []),
+    ...(advice?.wait ? [`Nächste sehr harte Einheit nach Schätzung der App: ${advice.wait}. Bis dahin passt normales Training, das ins Belastungsziel führt.`] : []),
     ...((w) => (w === null ? [] : [`Gewicht im Trend der letzten vier Wochen: ${v(w, 1)} kg je Woche.`]))(weightTrend(data.weights, today)),
     age.age === null ? "Körperalter: noch zu wenig Daten." : `Körperalter ${v(age.age, 1)} Jahre, Alterungsfaktor ${v(age.pace, 1)}. Einfluss in Jahren (minus ist günstig): ${age.factors.filter((f) => f.years !== null).map((f) => `${{ sleep: "Schlafdauer", rhythm: "Schlafkonstanz", steps: "Schritte", easy: "Zone 1-3", hard: "Zone 4-5", strength: "Krafttraining", rhr: "Ruhepuls", vo2max: "VO2max" }[f.id]} ${v(f.years, 1)}`).join(", ")}.`,
     known.length ? `Tagebuch, Unterschied der Erholung am Morgen danach (mit minus ohne): ${known.map((e) => `${e.name} ${v(e.diff!.recovery, 1)} Punkte bei ${e.yes} zu ${e.no} Tagen${e.clear ? "" : " (nicht eindeutig)"}${e.sure.sleep ? `, Schlafwert ${v(e.diff!.sleep, 1)}` : ""}${e.sure.strain ? `, Belastung am selben Tag ${v(e.diff!.strain, 1)}` : ""}`).join("; ")}.` : "Tagebuch: noch zu wenige Einträge für einen Vergleich.",
@@ -96,6 +98,7 @@ So antwortest du:
 - Falsch: "Du hast 8 Stunden geschlafen, 9.000 Schritte gemacht und eine Belastung von 11." Richtig: "Du hast heute genau so viel gemacht, wie deine Erholung hergab. Weil du drei Nächte in Folge gut geschlafen hast, ist morgen ein harter Lauf drin."
 - Suche die Ursache in den Daten: Belastung am Vortag, Schlafdauer und Schlafzeiten, Tagebuch, Trend der letzten Tage. Sag, wie sicher du dir bist. Passt nichts, sag das.
 - Ende mit einem konkreten Schritt samt Dauer, Uhrzeit oder Pulszone, wenn einer sinnvoll ist. Halte dich dabei an Belastungsziel, Pause und Schlafplan aus den Messwerten.
+- Trainingsvorschläge für heute folgen immer der Zeile "TRAINING HEUTE", wenn es sie gibt. Ist das Ziel hoch, ist Dehnen oder lockere Bewegung kein passender Vorschlag, auch nicht "zur Sicherheit". Ein Vorschlag, der unter dem Ziel bleibt oder darüber hinausgeht, ist falsch.
 - Richte dich nach der Uhrzeit. Ist der Tag vorbei, frag nicht, was die Person heute noch vorhat oder wie viel Zeit sie für Training hat, und schlag für heute kein Training, keine Schritte und kein Belastungsziel mehr vor. Dann geht es um den Rückblick, den Schlaf und morgen.
 - Hat die Person heute schon trainiert, geh davon aus, dass das ihr Training war. Frag nicht, ob oder was sie heute noch trainiert, außer sie spricht es selbst an.
 - Nenne nur Zahlen, die unten stehen oder die du daraus ausrechnest. Fehlt etwas, sag das, statt zu schätzen. Kleine Schwankungen sind normal, mach daraus kein Problem.

@@ -1,6 +1,7 @@
 import { ArrowRight, Check, ChartNoAxesColumn, ChevronRight, HeartPulse, Moon, Sparkles } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { BAD_KEY, describe, loadCoachKey } from "../lib/coach";
+import { demandOf, type Demand } from "../lib/demand";
 import { knownText } from "../lib/knowledge";
 import { fallText } from "../lib/cooldown";
 import { fine, hours, num, span } from "../lib/format";
@@ -27,20 +28,21 @@ export const AiNote = () => <p className="mt-2 text-sm text-soft">Von einer KI g
 
 export type Shown = { on: boolean; running: boolean; error?: string; reading: Reading | null; start: () => void };
 /** Der Text der KI zu einer Nacht oder Aktivität. `auto`: entsteht von selbst, sobald ihn eine Ansicht braucht. */
-function useReading(kind: Kind, id: string, of: string, facts: () => string, auto: boolean): Shown {
+function useReading(kind: Kind, id: string, of: string, facts: () => string, auto: boolean, demand?: () => Demand | null): Shown {
   const { stored, busy, errors } = useReadings(), on = loadCoachKey() !== "";
-  const running = busy.includes(id), error = errors[id], reading = fits(stored[id], of) ? stored[id].reading : null, start = () => write(kind, id, of, facts);
+  const running = busy.includes(id), error = errors[id], reading = fits(stored[id], of) ? stored[id].reading : null, start = () => write(kind, id, of, facts, demand);
   const needed = auto && on && !reading && !running && !error;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- nur der Wechsel zu „jetzt nötig“ zählt
   useEffect(() => { if (needed) start(); }, [needed]);
   return { on, running, error, reading, start };
 }
-export const useNight = (day: Day, source: Source, ready: boolean) => useReading("nacht", nightId(day), nightOf(day), () => factsOf(source), ready && !source.demo);
+export const useNight = (day: Day, source: Source, ready: boolean) => useReading("nacht", nightId(day), nightOf(day), () => factsOf(source), ready && !source.demo, wanted(day, source));
+const wanted = (day: Day, { days, profile }: Source) => () => { const now = Date.now() / 1000; return day.key === dayKey(now) ? demandOf(day, days, profile, now) : null; };
 export const useWorkout = (item: Item, source: Source, ready: boolean) => useReading("training", workoutId(item), workoutOf(item), () => `${factsOf(source)}\n\n${describeWorkout(item, source.days)}`, ready && !source.demo);
 
 /** `auto`: entsteht von selbst, sonst auf Tipp. `check`: lässt sich abhaken und ist dann weg. */
-function Card({ kind, id, of, title, parts, facts, auto, check, go }: { kind: Kind; id: string; of: string; title: string; parts: [Part, Part]; facts: () => string; auto: boolean; check: boolean; go: (to: string) => void }) {
-  const { on, running, error, reading, start } = useReading(kind, id, of, facts, auto);
+function Card({ kind, id, of, title, parts, facts, demand, auto, check, go }: { demand?: () => Demand | null; kind: Kind; id: string; of: string; title: string; parts: [Part, Part]; facts: () => string; auto: boolean; check: boolean; go: (to: string) => void }) {
+  const { on, running, error, reading, start } = useReading(kind, id, of, facts, auto, demand);
   return (
     <section className="rounded-2xl bg-panel p-4" aria-busy={running}>
       <div className="flex items-start justify-between gap-3">
@@ -85,7 +87,7 @@ export function ReadingStack({ day, latest, ...rest }: Source & { day: Day; late
 function NightReading({ day, go, ...source }: Source & { day: Day; go: (to: string) => void }) {
   if (!day.sleep) return null;
   const s = day.sleep, r = day.recovery?.score ?? null;
-  return <Card kind="nacht" id={nightId(day)} of={nightOf(day)} title="Analyse am Morgen" facts={() => factsOf(source)} auto={!source.demo} check go={go} parts={[
+  return <Card kind="nacht" id={nightId(day)} of={nightOf(day)} title="Analyse am Morgen" facts={() => factsOf(source)} demand={wanted(day, source)} auto={!source.demo} check go={go} parts={[
     { icon: <Moon className="size-4 fill-current" aria-hidden />, name: "Schlaf", color: "var(--color-sleep)", values: [`${hours(s.asleep)} h`, day.sleepScore !== null && `${day.sleepScore} %`] },
     { icon: <HeartPulse className="size-4" aria-hidden />, name: "Erholung", color: r === null ? "var(--color-soft)" : BAND_COLOR[bandOf(r)], values: [r !== null && `${r} %`, s.hrv !== null && `HRV ${fine(s.hrv)}`, s.rhr !== null && `Ruhepuls ${fine(s.rhr)}`] },
   ]} />;

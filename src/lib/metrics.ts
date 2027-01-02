@@ -63,6 +63,10 @@ const trimp = (x: number, sex: Profile["sex"]) => (sex === "w" ? x * 0.86 * Math
 const MUSCLE: Record<string, number> = { strength: 0.6, climb: 0.4, hiit: 0.3 };
 const muscleLoad = (sport: string, seconds: number) => (MUSCLE[sport] ?? 0) * Math.min(90, seconds / 60);
 export const strainOf = (load: number) => 21 * (1 - Math.exp(-load / 180));
+/** Die Last hinter einer Belastung, umgekehrt zu `strainOf`. */
+export const loadOf = (strain: number) => -180 * Math.log(1 - Math.min(strain, 20.9) / 21);
+/** Last einer Minute bei diesem Puls. */
+export const minuteLoad = (hr: number, rest: number, p: Profile) => trimp(reserve(hr, rest, maxHr(p)), p.sex);
 
 /** Untergrenzen der Zonen 1 bis 5: selbst eingetragen oder ab 50 % des Höchstpulses in Schritten von 10 %. */
 export const zoneBounds = (p: Profile) => p.zones ?? [1, 2, 3, 4, 5].map((z) => Math.ceil((maxHr(p) * (4 + z)) / 10));
