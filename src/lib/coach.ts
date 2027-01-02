@@ -20,13 +20,26 @@ type Call = { id: string; type: "function"; function: { name: string; arguments:
 type Message = { role: "system" | "user" | "assistant"; content: string; tool_calls?: Call[] } | { role: "tool"; tool_call_id: string; content: string };
 /** Woraus ein Gespräch schöpft: feste Angaben, dazu das Nachschauen in allen gespeicherten Werten. */
 export type Source = { facts: () => string; tool?: object; look?: (args: unknown) => string; /** Was die Person erzählt, bleibt für spätere Gespräche. */ learn?: boolean };
+export type ProviderId = "groq" | "apinex";
+type Provider = { name: string; url: string; model: string; /** Springt ein, wenn das Limit des großen erreicht ist. */ spare: string; place: string; key: RegExp; /** Versteht die Zusätze von Groq: festes Schema, Denktiefe, verborgenes Denken. */ strict: boolean };
+/** Beide sprechen dieselbe Schnittstelle. APInex ist ein Zwischenhändler, dessen Gratis-Modelle mit free/ beginnen. */
+export const PROVIDERS: Record<ProviderId, Provider> = {
+  groq: { name: "Groq", url: "https://api.groq.com/openai/v1/chat/completions", model: "openai/gpt-oss-120b", spare: "openai/gpt-oss-20b", place: "pulswerk.groq", key: /^gsk_\w{20,}$/, strict: true },
+  apinex: { name: "APInex", url: "https://api.apinex.bond/v1/chat/completions", model: "free/gemini-3.8-flash", spare: "free/deepseek-v4.1-flash", place: "pulswerk.apinex", key: /^sk-apx-[\w-]{16,}$/, strict: false },
+};
+const CHOICE = "pulswerk.anbieter";
 /** Kostenlos sind bei Groq etwa 8.000 Tokens je Minute. Messwerte, Verlauf und ANSWER müssen zusammen darunter bleiben. */
-const URL = "https://api.groq.com/openai/v1/chat/completions", MODEL = "openai/gpt-oss-120b", /** Springt ein, wenn das Limit des großen erreicht ist. */ SPARE = "openai/gpt-oss-20b", PLACE = "pulswerk.groq", DAYS = 14, ANSWER = 2000, MEMORY = 4, /** So oft darf der Coach je Frage nachschauen, und so viele Zeichen bekommt er dabei zusammen. */ LOOKS = 2, LOOKED = 4500;
+const DAYS = 14, ANSWER = 2000, MEMORY = 4, /** So oft darf der Coach je Frage nachschauen, und so viele Zeichen bekommt er dabei zusammen. */ LOOKS = 2, LOOKED = 4500;
 try { localStorage.removeItem("pulswerk.coach"); } catch { /* der frühere Anbieter wird nicht mehr gebraucht */ }
 
-export const loadCoachKey = () => { try { return localStorage.getItem(PLACE) ?? ""; } catch { return ""; } };
-export const saveCoachKey = (key: string) => { try { if (key) localStorage.setItem(PLACE, key); else localStorage.removeItem(PLACE); } catch { /* gilt nur jetzt */ } };
-export const validCoachKey = (key: string) => /^gsk_\w{20,}$/.test(key);
+export const providerId = (): ProviderId => { try { return localStorage.getItem(CHOICE) === "apinex" ? "apinex" : "groq"; } catch { return "groq"; } };
+const provider = () => PROVIDERS[providerId()];
+export const providerName = () => provider().name;
+export const loadCoachKey = (id = providerId()) => { try { return localStorage.getItem(PROVIDERS[id].place) ?? ""; } catch { return ""; } };
+export const saveCoachKey = (key: string, id: ProviderId = "groq") => { try { localStorage.setItem(PROVIDERS[id].place, key); localStorage.setItem(CHOICE, id); } catch { /* gilt nur jetzt */ } };
+/** Beim Ausschalten bleibt von keinem Anbieter ein Schlüssel zurück. */
+export const dropCoachKeys = () => { try { for (const x of [...Object.values(PROVIDERS).map((p) => p.place), CHOICE]) localStorage.removeItem(x); } catch { /* nichts gespeichert */ } };
+export const validCoachKey = (key: string, id: ProviderId = "groq") => PROVIDERS[id].key.test(key);
 
 const v = (x: number | null | undefined, digits = 0) => (x == null ? "-" : num(x, digits));
 const minuteClock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
@@ -222,12 +235,16 @@ export function waitOf(message: string): number | null {
 }
 /** Bis wann das Limit eines Modells erreicht ist. Groq zählt je Modell, darum springt das kleinere ein, statt warten zu lassen. */
 const full = new Map<string, number>(), leftOf = (model: string) => Math.max(0, Math.ceil(((full.get(model) ?? 0) - Date.now()) / 1000));
-const freest = () => (leftOf(SPARE) < leftOf(MODEL) ? SPARE : MODEL);
+const freest = () => { const { model, spare } = provider(); return leftOf(spare) < leftOf(model) ? spare : model; };
+/** Was über die gemeinsame Schnittstelle hinausgeht. */
+const extras = (depth: "low" | "medium") => (provider().strict ? { max_completion_tokens: ANSWER, reasoning_effort: depth, include_reasoning: false } : { max_tokens: ANSWER * 2 });
+const sendTo = (body: object, signal: AbortSignal, p = provider(), key = loadCoachKey()) => fetch(p.url, { method: "POST", signal, headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
 /** Merkt sich ein volles oder gesperrtes Modell. Sagt, ob ein anderes Modell oder Warten hilft. */
 function filled(model: string, status: number, message: string) {
-  const barred = model === SPARE && (status === 403 || status === 404);
+  const p = provider(), barred = p.strict ? model === p.spare && (status === 403 || status === 404) : status === 404 && !leftOf(model === p.spare ? p.model : p.spare);
   if (status !== 429 && !barred) return false;
-  full.set(model, Date.now() + (barred ? 86400 : (waitOf(message) ?? 60) + 1) * 1000);
+  // APInex zählt Anfragen je Konto. Das andere Modell hilft dann nicht.
+  for (const x of p.strict || barred ? [model] : [p.model, p.spare]) full.set(x, Date.now() + (barred ? 86400 : (waitOf(message) ?? 60) + 1) * 1000);
   return true;
 }
 /** Ein Stück einer Abfrage, zusammengehalten durch `index`. */
@@ -254,21 +271,33 @@ export async function* pieces(body: ReadableStream<Uint8Array>): AsyncGenerator<
 }
 class Failure extends Error { constructor(readonly status: number, message: string) { super(message); } }
 /** Daran erkennen die Ansichten, dass nur ein neuer Schlüssel hilft. */
-export const BAD_KEY = "Groq nimmt deinen Schlüssel nicht an. Trag ihn neu ein, dann geht es hier weiter.";
-export const reasonOf = (e: unknown) => {
-  if (!(e instanceof Failure)) return e instanceof TypeError ? "Keine Verbindung zu Groq. Bist du online?" : "Das hat nicht geklappt. Versuche es noch einmal.";
+export const BAD_KEY = "Dein Schlüssel wird nicht angenommen. Trag ihn neu ein, dann geht es hier weiter.";
+export const reasonOf = (e: unknown, { name, strict } = provider()) => {
+  if (!(e instanceof Failure)) return e instanceof TypeError ? (strict || navigator.onLine === false ? `Keine Verbindung zu ${name}. Bist du online?` : `${name} ist von hier aus nicht erreichbar. Vielleicht lässt der Dienst keine Anfragen aus dem Browser zu.`) : e instanceof DOMException && e.name === "TimeoutError" ? `${name} antwortet nicht. Versuche es später noch einmal.` : "Das hat nicht geklappt. Versuche es noch einmal.";
   const wait = waitOf(e.message);
   if (e.status === 401) return BAD_KEY;
+  if (e.status === 402 || /check-?in/i.test(e.message)) return /check-?in/i.test(e.message) ? `${name} verlangt heute noch deine tägliche Anmeldung auf der Website. Danach geht es hier weiter.` : `Dein Konto bei ${name} hat kein Guthaben für dieses Modell.`;
   if (e.status === 403 || e.status === 404) return "Dieser Schlüssel darf das Modell nicht nutzen.";
-  if (e.status === 413) return "Das ist zu viel auf einmal für dein Groq-Konto. Beginne ein neues Gespräch oder frag kürzer.";
-  if (e.status === 429) return `Dein Limit bei Groq ist erreicht.${wait ? ` In etwa ${wait > 5400 ? `${Math.round(wait / 3600)} Stunden` : wait > 90 ? `${Math.round(wait / 60)} Minuten` : `${wait} Sekunden`} geht es weiter.` : " Versuche es später wieder."}`;
-  return `Groq meldet einen Fehler (${e.status}). Versuche es gleich noch einmal.`;
+  if (e.status === 413) return `Das ist zu viel auf einmal für dein Konto bei ${name}. Beginne ein neues Gespräch oder frag kürzer.`;
+  if (e.status === 429) return `Dein Limit bei ${name} ist erreicht.${wait ? ` In etwa ${wait > 5400 ? `${Math.round(wait / 3600)} Stunden` : wait > 90 ? `${Math.round(wait / 60)} Minuten` : `${wait} Sekunden`} geht es weiter.` : " Versuche es später wieder."}`;
+  return `${name} meldet einen Fehler (${e.status}). Versuche es gleich noch einmal.`;
 };
+
+/** Probiert einen Schlüssel aus, ohne etwas über die Person zu senden. Ergebnis ist der Grund, warum es nicht geht. */
+export async function tryKey(id: ProviderId, key: string): Promise<string | null> {
+  const p = PROVIDERS[id];
+  try {
+    const r = await sendTo({ model: p.model, max_tokens: 500, messages: [{ role: "user", content: "Antworte nur mit: OK" }] }, AbortSignal.timeout(30_000), p, key);
+    const body = (await r.json().catch(() => null)) as { choices?: unknown[]; error?: { message?: string } } | null;
+    if (!r.ok) throw new Failure(r.status, body?.error?.message ?? "");
+    return body?.choices?.length ? null : `${p.name} hat nicht verständlich geantwortet.`;
+  } catch (e) { return reasonOf(e, p); }
+}
 
 /** Eine einzelne Antwort als JSON, außerhalb des Gesprächs. Mit Schema kann Groq nicht stückweise antworten. Ist das Limit der Minute erreicht, wartet sie einmal. */
 export async function complete(facts: string, task: string, schema: object, again = 2, model = freest()): Promise<string> {
-  const r = await fetch(URL, { method: "POST", signal: AbortSignal.timeout(45_000), headers: { Authorization: `Bearer ${loadCoachKey()}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model, max_completion_tokens: ANSWER, reasoning_effort: "low", include_reasoning: false, response_format: { type: "json_schema", json_schema: { name: "analyse", strict: true, schema } }, messages: [{ role: "system", content: system(facts) }, { role: "user", content: task }] }) });
+  const { strict } = provider();
+  const r = await sendTo({ model, ...extras("low"), ...(strict && { response_format: { type: "json_schema", json_schema: { name: "analyse", strict: true, schema } } }), messages: [{ role: "system", content: system(facts) }, { role: "user", content: strict ? task : `${task}\n\nAntworte nur mit einem JSON-Objekt nach diesem Schema, ohne Text davor oder danach:\n${JSON.stringify(schema)}` }] }, AbortSignal.timeout(strict ? 45_000 : 90_000));
   const body = (await r.json().catch(() => null)) as { choices?: { message?: { content?: string | null } }[]; error?: { message?: string; code?: string } } | null;
   if (!r.ok && filled(model, r.status, body?.error?.message ?? "")) {
     const next = freest(), pause = leftOf(next);
@@ -278,7 +307,9 @@ export async function complete(facts: string, task: string, schema: object, agai
   }
   if (r.status === 400 && body?.error?.code === "json_validate_failed") return "";
   if (!r.ok) throw new Failure(r.status, body?.error?.message ?? "");
-  return body?.choices?.[0]?.message?.content ?? "";
+  const said = body?.choices?.[0]?.message?.content ?? "";
+  // Ohne festes Schema steht oft noch etwas um das Objekt herum.
+  return strict ? said : said.slice(Math.max(0, said.indexOf("{")), said.lastIndexOf("}") + 1);
 }
 
 const HIDDEN = ["Weiter", "Merken", "Vergessen"], pointsIn = (line: string) => line.split("|").map((x) => x.replace(/^[\s"„“*[-]+|[\s"“”*\]]+$/g, "")).filter((x) => x.length > 1);
@@ -314,7 +345,7 @@ export async function ask(question: string, source: Source, /** Die Frage nach s
   const id = ++round, before = chat.turns, control = new AbortController(), { signal } = control;
   const begun = Date.now(), views: string[] = [];
   let text = "", learned: string[] = [], thought: number | undefined, model = freest();
-  const show = (busy: boolean, note?: string, failed = false) => { if (id === round) { const { text: said, next } = splitAnswer(text); set({ turns: [...before, { who: "du", text: question, ...(opinion && { opinion }), ...(card && { card }) }, { who: "coach", text: said, next, note, failed, ...(learned.length && { learned }), ...(views.length && { looked: views }), ...(thought !== undefined && { thought }), ...(!busy && { at: Date.now() / 1000 }), ...(!busy && !failed && model === SPARE && { spare: true }) }], busy }); if (!busy) { record(); set({}); } } };
+  const show = (busy: boolean, note?: string, failed = false) => { if (id === round) { const { text: said, next } = splitAnswer(text); set({ turns: [...before, { who: "du", text: question, ...(opinion && { opinion }), ...(card && { card }) }, { who: "coach", text: said, next, note, failed, ...(learned.length && { learned }), ...(views.length && { looked: views }), ...(thought !== undefined && { thought }), ...(!busy && { at: Date.now() / 1000 }), ...(!busy && !failed && model === provider().spare && { spare: true }) }], busy }); if (!busy) { record(); set({}); } } };
   show(true);
   stop = () => control.abort();
   try {
@@ -328,9 +359,8 @@ export async function ask(question: string, source: Source, /** Die Frage nach s
       return [{ role: "system", content: prompt }, ...earlier, { role: "user", content: `${question}${found && `\n\nDazu nachgeschaut:\n${found}`}\n\n${stamp}` }, ...(able ? looked : [])];
     };
     const send = async (again: boolean, waited = false, swaps = 0): Promise<Response> => {
-      // Der Schlüssel gehört der Person am Gerät und geht nur an Groq. Darum ist der Aufruf aus dem Browser hier vertretbar.
-      const r = await fetch(URL, { method: "POST", signal, headers: { Authorization: `Bearer ${loadCoachKey()}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ model, stream: true, max_completion_tokens: ANSWER, reasoning_effort: "medium", include_reasoning: false, messages: messages(), ...(able && tool && { tools: [tool], tool_choice: looks < LOOKS ? "auto" : "none" }) }) });
+      // Der Schlüssel gehört der Person am Gerät und geht nur an seinen Anbieter. Darum ist der Aufruf aus dem Browser hier vertretbar.
+      const r = await sendTo({ model, stream: true, ...extras("medium"), messages: messages(), ...(able && tool && { tools: [tool], tool_choice: looks < LOOKS ? "auto" : "none" }) }, signal);
       if (r.ok) return r;
       const message = ((await r.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message ?? "";
       // Zu viel auf einmal: Das Gespräch davor und lange Tabellen weichen zuerst.
@@ -341,7 +371,7 @@ export async function ask(question: string, source: Source, /** Die Frage nach s
       if (!pause && swaps < 2) return send(again, waited, swaps + 1);
       if (waited || pause > 66) throw new Failure(429, `try again in ${pause}s`);
       for (let left = pause; left > 0; left--) {
-        show(true, `Groq braucht eine kurze Pause. Die Antwort kommt in ${left} Sekunden.`);
+        show(true, `${providerName()} braucht eine kurze Pause. Die Antwort kommt in ${left} Sekunden.`);
         await new Promise((ok, no) => { const t = setTimeout(ok, 1000); signal.addEventListener("abort", () => { clearTimeout(t); no(signal.reason); }, { once: true }); });
       }
       show(true);

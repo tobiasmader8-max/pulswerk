@@ -5,7 +5,7 @@ import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { FIBONACCI, spacing } from "./spacing";
 
-/** Nur im Build: Erlaubt sind nur Satellitenbilder von Esri und Anfragen an Groq, die erst der eingeschaltete Coach stellt, und nach dem Koppeln der Zwischenspeicher für Tagwaage. An andere Server kann die Seite nichts schicken. */
+/** Nur im Build: Erlaubt sind nur Satellitenbilder von Esri und Anfragen an Groq oder APInex, die erst der eingeschaltete Coach stellt, und nach dem Koppeln der Zwischenspeicher für Tagwaage. An andere Server kann die Seite nichts schicken. */
 const csp: Plugin = {
   name: "csp",
   apply: "build",
@@ -15,7 +15,7 @@ const csp: Plugin = {
       injectTo: "head-prepend",
       attrs: {
         "http-equiv": "Content-Security-Policy",
-        content: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://server.arcgisonline.com; font-src 'self'; connect-src 'self' https://api.groq.com https://training-bruecke.netlify.app; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'",
+        content: "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://server.arcgisonline.com; font-src 'self'; connect-src 'self' https://api.groq.com https://api.apinex.bond https://training-bruecke.netlify.app; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'",
       },
     },
   ],

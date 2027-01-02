@@ -35,7 +35,7 @@ function Thought({ seconds, looked }: { seconds: number; looked?: string[] }) {
 function Below({ text, at, spare }: { text: string; at: number; spare?: boolean }) {
   const [done, setDone] = useState(false);
   const copy = () => void navigator.clipboard.writeText(text.replaceAll("**", "").replace(/^## /gm, "")).then(() => { feel("erfolg"); setDone(true); setTimeout(() => setDone(false), 2000); }, () => {});
-  return <div className="flex items-center justify-between text-sm text-soft"><button type="button" className="-ml-3 grid size-11 place-items-center" aria-label={done ? "Kopiert" : "Antwort kopieren"} onClick={copy}>{done ? <Check className="size-5" aria-hidden /> : <Copy className="size-5" aria-hidden />}</button><span className="tabular-nums">{spare && "Kleineres Modell · "}{clock(at)}</span></div>;
+  return <div className="flex items-center justify-between text-sm text-soft"><button type="button" className="-ml-3 grid size-11 place-items-center" aria-label={done ? "Kopiert" : "Antwort kopieren"} onClick={copy}>{done ? <Check className="size-5" aria-hidden /> : <Copy className="size-5" aria-hidden />}</button><span className="tabular-nums">{spare && "Ersatzmodell · "}{clock(at)}</span></div>;
 }
 
 /** Das Gespräch samt Vorschlägen zum Antippen unter der letzten Antwort. */

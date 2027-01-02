@@ -38,7 +38,7 @@ describe("Coach", () => {
     expect([String(lat).slice(0, 6), String(lon).slice(0, 6), "demo-", "undefined", "NaN"].filter((x) => text.includes(x))).toEqual([]);
   });
   it("nimmt nur Schlüssel von Groq", () => {
-    expect(["gsk_" + "a1B".repeat(17), "sk-ant-api03-" + "a".repeat(40), "gsk_kurz", "00".repeat(16)].map(validCoachKey)).toEqual([true, false, false, false]);
+    expect(["gsk_" + "a1B".repeat(17), "sk-ant-api03-" + "a".repeat(40), "gsk_kurz", "00".repeat(16)].map((k) => validCoachKey(k))).toEqual([true, false, false, false]);
   });
   it("liest die Wartezeit aus der Meldung", () => {
     expect(["Please try again in 7.66s. Need more", "try again in 1m2.5s", "try again in 2h3m", "try again in 340ms", "Limit erreicht"].map(waitOf)).toEqual([8, 63, 7380, 1, null]);

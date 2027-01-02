@@ -10,7 +10,7 @@ Liest den Amazfit Helio Strap direkt per Bluetooth aus, im Browser oder als iPho
 - **Tagebuch und Wochenplan:** Gewohnheiten antippen und sehen, wie sie mit der Erholung zusammenhängen, eigene Ziele
 - **Körperalter:** Schätzung aus Schlaf, Bewegung und Fitness
 - **Bedienung wie eine App:** Wischen vom Rand und zwischen Tagen, Ziehen zum Aktualisieren, Start ohne Netz
-- **Coach:** Fragen zu den eigenen Werten an eine KI bei Groq, freiwillig und mit eigenem API-Schlüssel
+- **Coach:** Fragen zu den eigenen Werten an eine KI bei Groq oder wahlweise APInex, freiwillig und mit eigenem API-Schlüssel
 - **Einblicke:** kurze Einordnung von Schlaf und Erholung am Morgen und jeder neuen Aktivität durch dieselbe KI, zum Abhaken
 - **Nur in der App:** Bedienelemente aus Liquid Glass ab iOS 26, Mitteilungen, Vibration, GPS bei gesperrtem iPhone, Abruf im Hintergrund, wenn iOS es zulässt
 - **Radfahren indoor:** Watt, Kilometer und Trittfrequenz direkt vom Rad, für alle Geräte mit FTMS oder Leistungsmesser über Bluetooth
