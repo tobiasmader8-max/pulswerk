@@ -5,7 +5,7 @@ import { smallOf } from "../lib/activities";
 import { trainingsOf } from "../lib/bridge";
 import { buildDays } from "../lib/metrics";
 import { dayKey, dayStart, DEFAULT_PROFILE, Minutes, type Data, type Workout } from "../lib/model";
-import { join } from "../lib/twins";
+import { join, unite, withoutRunning } from "../lib/twins";
 
 const noon = dayStart(dayKey(Date.now() / 1000), -1) + 12 * 3600, profile = { ...DEFAULT_PROFILE, age: 30, weight: 75, sex: "m" as const, maxHr: 190 };
 const piece = (at: number, min: number, bpm = 100, o: Partial<Workout> = {}): Workout => ({ id: `s-${noon + at * 60}`, sport: "walk", name: "Gehen", start: noon + at * 60, end: noon + (at + min) * 60, pauses: [], hr: Array.from({ length: min * 60 }, (_, i) => [noon + at * 60 + i, bpm]), after: [], track: [], distance: 500, strap: { active: min * 60, kcal: 30 }, ...o });
@@ -61,4 +61,13 @@ it("speichert und löscht verbundene Stücke zusammen, der Abruf holt nichts zur
   await deleteWorkout(late.id, late.parts);
   expect(await getWorkoutIds()).toEqual([first.id]);
   expect(await getDeleted()).toHaveLength(3);
+});
+it("zeigt Erkanntes nicht, das zur laufenden Aktivität gehört", () => {
+  const before = piece(-60, 20), inside = piece(5, 20), ahead = piece(-3, 10), own = piece(5, 20, 100, { strap: undefined }), all = [before, inside, ahead, own], start = noon, now = noon + 30 * 60;
+  expect(withoutRunning(all, start, now)).toEqual([before, own]);
+  expect(withoutRunning(all, null, now)).toBe(all);
+  // Nach dem Beenden bleibt eine Aktivität, mit dem Puls des Straps.
+  const done = piece(0, 30, 100, { id: "eigen", strap: undefined, name: undefined, hr: [] }), list = unite([before, inside, ahead, done]);
+  expect(list.map((w) => w.id)).toEqual([before.id, "eigen"]);
+  expect(list[1].hr.length).toBeGreaterThan(0);
 });

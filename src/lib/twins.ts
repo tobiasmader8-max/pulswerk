@@ -1,7 +1,10 @@
 import type { Workout } from "./model";
 
 /** Dieselbe Aktivität: Mindestens die Hälfte dessen, was der Strap erkannt hat, liegt in der eigenen Aufzeichnung. */
-export const twin = (strap: Workout, own: Workout) => Math.min(strap.end, own.end) - Math.max(strap.start, own.start) >= (strap.end - strap.start) / 2;
+export const twin = (strap: Workout, own: Pick<Workout, "start" | "end">) => Math.min(strap.end, own.end) - Math.max(strap.start, own.start) >= (strap.end - strap.start) / 2;
+
+/** Solange hier eine Aktivität läuft, gehört dazu, was der Strap in dieser Zeit erkennt. Gespeichert bleibt es: Nach dem Beenden verbindet `unite` beides, nach dem Verwerfen steht es wieder da. */
+export const withoutRunning = (list: Workout[], from: number | null, to: number) => (from === null ? list : list.filter((w) => !w.strap || !twin(w, { start: from, end: to })));
 
 /** Nimmt der Strap mit auf, was hier schon gestartet wurde, bleibt eine Aktivität. Sein lückenloser Puls ergänzt die eigene. */
 export function unite(list: Workout[]): Workout[] {

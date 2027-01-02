@@ -9,6 +9,7 @@ import { demoData } from "./lib/demo";
 import { clock, dateShort, dayName, timer } from "./lib/format";
 import { keepStorage, remindersOf } from "./lib/care";
 import { Boundary } from "./ui/boundary";
+import { withoutRunning } from "./lib/twins";
 import { buildDays, keepPast, restingOf, zoneBounds, type Day } from "./lib/metrics";
 import { dayKey, DEFAULT_PROFILE, emptyData, type Data, type DayKey, type Journal } from "./lib/model";
 import { calm, go, goBack, replace, SHEET, useRoute, withoutMotion } from "./lib/nav";
@@ -121,7 +122,7 @@ export function App() {
     const n = await import("./native");
     if (!settings.notify) return n.deliver([]);
     const { expires } = await n.appInfo();
-    const { list, seen } = notices({ days: buildDays(stored.current, known.current), profile: known.current, now: Date.now() / 1000, stand: loadStand(), expires, battery: charge.current, nap: napOf(stored.current.journal[dayKey(Date.now() / 1000)]), hidden: document.visibilityState === "hidden", kinds: settings.kinds, seen: loadSeen() });
+    const { list, seen } = notices({ days: buildDays({ ...stored.current, workouts: withoutRunning(stored.current.workouts, recorder.get()?.draft.start ?? null, Date.now() / 1000) }, known.current), profile: known.current, now: Date.now() / 1000, stand: loadStand(), expires, battery: charge.current, nap: napOf(stored.current.journal[dayKey(Date.now() / 1000)]), hidden: document.visibilityState === "hidden", kinds: settings.kinds, seen: loadSeen() });
     saveSeen(seen);
     await n.deliver(list);
   }, []);
@@ -193,7 +194,8 @@ export function App() {
   useEffect(() => { const key = parseKey(loadKey()); if (key && hasBluetooth()) void auto(key); }, [auto]);
   const tapToConnect = () => { const key = parseKey(loadKey()); paused.current = false; if (key) void open(key, false, () => {}); else go("mehr/strap"); };
 
-  const invented = useMemo(() => (demo ? demoData() : null), [demo]), real = data?.workouts;
+  const invented = useMemo(() => (demo ? demoData() : null), [demo]), stock = data?.workouts, from = rec?.draft.start ?? draft?.start ?? null, until = rec ? null : draft && (draft.pausedSince ?? draft.saved);
+  const real = useMemo(() => stock && withoutRunning(stock, from, until ?? Date.now() / 1000), [stock, from, until]);
   const workouts = useMemo(() => (invented ? [...(real ?? []), ...invented.workouts].sort((a, b) => b.start - a.start) : real ?? []), [invented, real]);
   const source = invented ?? data, minutes = source?.minutes, nights = source?.nights, samples = source?.samples;
   // Ohne Tagebuch, damit ein Tipp darin nicht alle Tage neu rechnet. Nur Schlaf am Tag geht in die Rechnung ein.
